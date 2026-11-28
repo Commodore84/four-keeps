@@ -2055,7 +2055,7 @@ export function withUnifiedCarriedWeaponAttack(
   companionEncounter:{...result,
    weaponHands:selected.handPlan.hands,
    weaponObjectInteractionUsed:selected.handPlan.objectInteractionUsed,
-   log:[...result.log,...details]}
+   log:[...battle.log,...details,...result.log.slice(battle.log.length)]}
  };
 }
 
