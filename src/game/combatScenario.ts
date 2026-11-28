@@ -28,12 +28,15 @@ export const TACTICAL_PROFILES={
 } as const;
 export type TacticalProfile=keyof typeof TACTICAL_PROFILES;
 export type ScenarioActor={id:string;label:string;profile:TacticalProfile;side:'enemies'|'allies';square:Square;surprised?:boolean};
+export type ImprovisedScenarioObject={id:string;name:string;square:Square;hp:number;damageType:DamageType};
 export type CombatScenario={
  locationKey:string;size:number; battlefield?:Battlefield; objective:string;actors:ScenarioActor[];starts:Square[];obstacles:Square[];
  /** Optional, authored pre-initiative deployment choices. Default is starts[0]. */
  entryOptions?:{label:string;square:Square}[];
  cover:Square[];difficult:Square[];exits:Square[];surprised:boolean;
  darkness?:Square[];elevation?:Record<string,number>;artwork?:'forest-ruins-test.svg';
+ /** DM-authored, explicitly approved loose objects, not auto-generated scenery. */
+ improvisedObjects?:ImprovisedScenarioObject[];
 };
 export type TacticalRoll={actor:string;target:string;dice:number[];modifier:number;hit:boolean;critical:boolean;damage:number;mode?:'advantage'|'disadvantage'};
 export type IncomingHit={attacker:string;amount:number;type:DamageType;critical:boolean;attackTotal?:number;targetAC?:number;uncanny?:boolean;shield?:boolean};
@@ -120,9 +123,31 @@ export function validateCombatScenario(value:unknown,locationKey:string):CombatS
    return {label:label.trim(),square:point};
   });
  }
+ const improvisedObjects:ImprovisedScenarioObject[]=[];
+ if(input.improvisedObjects!==undefined){
+  if(!Array.isArray(input.improvisedObjects)||input.improvisedObjects.length>12)
+   throw Error('DM scene objects must be a list of at most twelve.');
+  const seen=new Set<string>();
+  const damageTypes=['Acid','Bludgeoning','Cold','Fire','Force','Lightning','Necrotic',
+   'Piercing','Poison','Psychic','Radiant','Slashing','Thunder'];
+  for(const raw of input.improvisedObjects){
+   if(!raw||typeof raw!=='object')throw Error('Invalid DM-confirmed improvised object');
+   const obj=raw as Record<string,unknown>;
+   const point=square(obj.square);
+   if(typeof obj.id!=='string'||!/^[a-z][a-z0-9-]{0,35}$/.test(obj.id)||
+      typeof obj.name!=='string'||!obj.name.trim()||obj.name.length>60||
+      !Number.isInteger(obj.hp)||Number(obj.hp)<1||Number(obj.hp)>1000||
+      !damageTypes.includes(String(obj.damageType))||seen.has(obj.id)||ids.has(obj.id)||obj.id==='nighthawk'||
+      obj.id in Object.prototype||!(Number.isInteger(point.x)&&Number.isInteger(point.y)&&point.x>=0&&point.y>=0&&point.x<(battlefield?.width??size)&&point.y<(battlefield?.height??size))||
+      walls.has(squareKey(point)))throw Error('Invalid improvised object placement or damage type');
+   seen.add(obj.id);
+   improvisedObjects.push({id:obj.id,name:obj.name.trim(),square:point,
+    hp:Number(obj.hp),damageType:obj.damageType as DamageType});
+  }
+ }
  const objective=typeof input.objective==='string'?input.objective.trim().slice(0,180):'';
  return {locationKey,size,...(battlefield?{battlefield}:{}),objective,actors,starts,obstacles,cover,difficult,exits,surprised:input.surprised===true,
   ...(darkness.length?{darkness}:{}),...(Object.keys(elevation).length?{elevation}:{}),
-  ...(entryOptions?{entryOptions}:{}),
+  ...(entryOptions?{entryOptions}:{}),...(improvisedObjects.length?{improvisedObjects}:{}),
   ...(input.artwork==='forest-ruins-test.svg'?{artwork:input.artwork}:{})};
 }

@@ -4,12 +4,12 @@ import {ClassicCombatMapFrame} from './ClassicCombatMapFrame';
 import {ClassicCombatGrid,ClassicCombatResources,ClassicInitiativeList,classicCombatCellBase} from './ClassicCombatPresentation';
 import {UserRound,Swords} from 'lucide-react';
 import {distanceFeet,squareKey,type Square} from '../game/combatScenario';
-import {nighthawkEquippedAttack,unifiedCarriedWeaponChoices,unifiedHeldWeapons,stowUnifiedHeldWeapon,pendingWebSave,previewCompanionMovement,primaryAttackLimit,resolveWebTurnSave,setPlayerLoadout,standCompanionFromProne} from '../game/companionEncounter';
+import {improvisedAttackChoices,pickUpImprovisedSceneObject,recoverImprovisedThrownAtLocation,nighthawkEquippedAttack,unifiedCarriedWeaponChoices,unifiedHeldWeapons,stowUnifiedHeldWeapon,pendingWebSave,previewCompanionMovement,primaryAttackLimit,resolveWebTurnSave,setPlayerLoadout,standCompanionFromProne} from '../game/companionEncounter';
 import {ITEM_BY_ID} from '../game/creationEquipment';
 import {weaponAttackProfile} from '../game/weaponAttackProfile';
 import {
  escapeTacticalGrapple,finishTacticalEncounter,resolveTacticalConcentration,resumeTacticalMovement,resolveTacticalReaction,rollDie,startTacticalEncounter,tacticalAction,tacticalDeathSave,tacticalEndTurn,tacticalMove,
- tacticalPlayerAttack,tacticalPlayerSpell,type TacticalAction,
+ tacticalImprovisedAttack,tacticalPlayerAttack,tacticalPlayerSpell,type TacticalAction,
 } from '../game/tacticalCombat';
 import {abilityModifier} from '../game/checks';
 
@@ -30,6 +30,8 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
  const [selectedAction,setSelectedAction]=useState<TacticalAction>('Dash');
  const [mode,setMode]=useState('weapon');
  const [attackWeaponId,setAttackWeaponId]=useState('');
+ const [improvisedChoiceId,setImprovisedChoiceId]=useState('');
+ const [improvisedType,setImprovisedType]=useState('');
  const [spell,setSpell]=useState('');
  const [error,setError]=useState('');
  const [zoom,setZoom]=useState(1);
@@ -86,7 +88,19 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
  const quickInRange=(!campaign.characterIdentity||!!quickAttack?.handPlan.eligible)&&targetDistance!==undefined&&
   targetDistance<=(quickProfile?.maximumRange??range??0);
  const held=battle?.mode==='unified'&&battle.status==='active'?unifiedHeldWeapons(campaign):{};
- const heldName=(id?:string)=>id?ITEM_BY_ID[id]?.name??id:'Empty';
+ const improvisedChoices=battle?.mode==='unified'&&battle.status==='active'&&campaign.characterIdentity?
+  improvisedAttackChoices(campaign):[];
+ const improvisedChoice=improvisedChoices.find(choice=>choice.key===improvisedChoiceId)??improvisedChoices[0];
+ const improvisedDamageType=improvisedChoice?.source.kind==='scene'?improvisedChoice.damageType:improvisedType;
+ const nearbyThrown=Object.entries(battle?.improvisedThrownLocations??{}).filter(([,object])=>
+  !!player&&!object.recovered&&distanceFeet(player,object)<=5);
+ const nearbyImprovised=Object.entries(battle?.improvisedScene??{}).filter(([id,object])=>
+  !!player&&object.state==='ground'&&!!battle?.objects?.[id]?.hp&&
+  distanceFeet(player,object)<=5);
+
+ const heldName=(id?:string)=>id?
+  id.startsWith('improvised:')?battle?.improvisedScene?.[id.slice(11)]?.name??id:
+  ITEM_BY_ID[id]?.name??id:'Empty';
  const rogue=campaign.characterIdentity?.classId==='rogue';
  const level=campaign.character?.level??1;
  const spells=['Fire Bolt','Magic Missile','Web','Cure Wounds'].filter(name=>campaign.character?.cantrips?.includes(name)||campaign.character?.preparedSpells?.includes(name));
@@ -209,6 +223,8 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
       const rough=scenario.difficult.some(tile=>squareKey(tile)===key)||!!web&&cell.x>=web.x&&cell.x<web.x+4&&cell.y>=web.y&&cell.y<web.y+4;
       const cover=scenario.cover.some(tile=>squareKey(tile)===key);
       const hazard=battle?.groundOil?.some(tile=>squareKey(tile)===key)||battle?.groundSupplies?.some(tile=>squareKey(tile)===key);
+      const improvisedAt=Object.values(battle?.improvisedScene??{}).find(item=>item.state==='ground'&&item.x===cell.x&&item.y===cell.y);
+      const thrownAt=Object.values(battle?.improvisedThrownLocations??{}).find(item=>!item.recovered&&item.x===cell.x&&item.y===cell.y);
       const dark=scenario.darkness?.some(tile=>squareKey(tile)===key);
       const height=scenario.elevation?.[key];
       const exit=scenario.exits.some(tile=>squareKey(tile)===key);
@@ -218,11 +234,11 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
       const terrain=obstacle?'bg-[#303235]':dark?'bg-[#171c23]':rough?'bg-[#31483a]':cover?'bg-[#544a3b]':height?'bg-[#46463d]':'bg-[#344039]';
       const decoration=(obstacle?'bg-stone-500/70 border-stone-300':id==='nighthawk'?'bg-gold text-ink border-gold':id&&!ally?'bg-red-700 text-white border-red-500':id?'bg-sky-700 text-white border-sky-300':selected?'bg-amber-200/85 border-white text-stone-950':reachable.has(key)?'bg-amber-300/20 border-amber-300/80':terrain+' border-white/15')+(selected?' ring-2 ring-inset ring-gold':start?' ring-1 ring-inset ring-teal-300/75':'')+(path.has(key)?' outline outline-2 outline-amber-300':'');
       const playerStart=!!setup&&!!activeStart&&start&&squareKey(activeStart)===key;
-      const summary=[playerStart?'Nighthawk selected starting position':'',id?label(id):'',obstacle?'obstacle':'',rough?'difficult terrain':'',dark?'darkness':'',height?height+' ft elevation':'',cover?'cover':'',hazard?'hazard':'',exit?'exit':'',start?'starting square':''].filter(Boolean).join(', ');
+      const summary=[playerStart?'Nighthawk selected starting position':'',id?label(id):'',obstacle?'obstacle':'',rough?'difficult terrain':'',dark?'darkness':'',height?height+' ft elevation':'',cover?'cover':'',hazard?'hazard':'',improvisedAt?improvisedAt.name+' (loose improvised weapon)':'',thrownAt?thrownAt.name+' (thrown weapon)':'',exit?'exit':'',start?'starting square':''].filter(Boolean).join(', ');
       return <button key={key} type="button" aria-label={'Square '+cell.x+', '+cell.y+(summary?', '+summary:'')} aria-pressed={selected}
        onClick={()=>pick(cell)} disabled={saving||obstacle||(!!setup&&!start)} className={classicCombatCellBase+' relative transition-colors '+(start?'touch-manipulation ':'')+decoration}>
        {playerStart?<span className="absolute inset-[8%] grid place-items-center rounded-full bg-sky-700 text-xs font-bold text-white ring-2 ring-amber-300 shadow-lg">You</span>:id?<span title={label(id)} className="relative grid h-full w-full place-items-center">{ally?<UserRound size={16} aria-label={label(id)}/>:<Swords size={16} aria-label={label(id)}/>} {battle?.participants[id]?.conditions.includes('Prone')&&<span aria-hidden="true" className="absolute -right-0.5 -top-1 rounded bg-amber-300 px-0.5 text-[9px] leading-3 font-extrabold text-black">P</span>}</span>:
-        <span aria-hidden="true" className={'text-lg font-bold '+(obstacle?'text-slate-300':exit?'text-amber-200':cover?'text-amber-200':'text-parchment/45')}>{obstacle?'▣':hazard?'!':exit?'↗':cover?'◢':rough?'≋':start?'●':''}</span>}
+        <span aria-hidden="true" className={'text-lg font-bold '+(obstacle?'text-slate-300':exit?'text-amber-200':cover?'text-amber-200':'text-parchment/45')}>{obstacle?'▣':hazard?'!':improvisedAt?'◇':thrownAt?'◇':exit?'↗':cover?'◢':rough?'≋':start?'●':''}</span>}
       </button>;
      })}
     </ClassicCombatGrid>
@@ -242,6 +258,33 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
     {!battle?.weaponObjectInteractionUsed&&(['main','off'] as const).filter(hand=>held[hand]).map(hand=>
       <button key={hand} type="button" className={button} disabled={saving} onClick={()=>void apply(()=>stowUnifiedHeldWeapon(campaign,hand),'Weapon stowed.')}>Stow {heldName(held[hand])}</button>)}
    </div>}
+   {campaign.characterIdentity&&<details aria-label="Improvised weapon controls" className="rounded-lg border border-white/20 p-2 text-xs">
+    <summary className="cursor-pointer font-semibold">Improvised weapons · 1d4</summary>
+    <div className="space-y-2 pt-2">
+     <p className="opacity-75">Objects must come from the DM's scene. Pickup uses the free object interaction; damage type needs DM approval. Throw range: 20/60 ft.</p>
+     {nearbyThrown.map(([key,object])=><button key={key} type="button" className={button}
+       disabled={saving||!!battle?.weaponObjectInteractionUsed}
+       onClick={()=>void apply(()=>recoverImprovisedThrownAtLocation(campaign,key),'Recovered '+object.name+'.')}>Recover {object.name}</button>)}
+     {nearbyImprovised.map(([id,object])=><button key={id} type="button" className={button}
+       disabled={saving||!!battle?.weaponObjectInteractionUsed} onClick={()=>void apply(()=>pickUpImprovisedSceneObject(campaign,id),'Picked up '+object.name+'.')}>Pick up {object.name}</button>)}
+     {improvisedChoices.length>0&&<div className="flex flex-wrap items-center gap-2">
+      <label>Improvised use <select aria-label="Choose improvised weapon" className={button} value={improvisedChoice?.key??''}
+       onChange={event=>{setImprovisedChoiceId(event.target.value);setImprovisedType('');}}>
+       {improvisedChoices.map(choice=><option value={choice.key} key={choice.key}>{choice.name} · {choice.mode}</option>)}
+      </select></label>
+      {improvisedChoice?.source.kind==='catalog'?
+       <label>DM damage type <select aria-label="Confirm improvised damage type" className={button} value={improvisedType} onChange={event=>setImprovisedType(event.target.value)}>
+        <option value="">Select</option>
+        {(['Bludgeoning','Piercing','Slashing','Fire','Acid'] as const).map(type=><option key={type}>{type}</option>)}
+       </select></label>:<span>DM-approved: {improvisedDamageType}</span>}
+      <button type="button" className={button} disabled={saving||!current||!improvisedChoice||!improvisedDamageType}
+       onClick={()=>improvisedChoice&&improvisedDamageType&&void apply(()=>tacticalImprovisedAttack(campaign,target,
+        improvisedChoice.source,improvisedChoice.mode,improvisedDamageType as import('../game/subclassCombatRules').DamageType),'Improvised attack resolved.')}>
+       Improvised attack</button>
+     </div>}
+     {!nearbyImprovised.length&&!nearbyThrown.length&&!improvisedChoices.length&&<p>No approved reachable object or carried weapon available for improvised use.</p>}
+    </div>
+   </details>}
    {!campaign.characterIdentity&&(!equipment||!!current&&!quickInRange)&&<div aria-label="Equip weapon for combat" className="rounded-lg border border-amber-400/50 bg-panel p-2 text-sm space-y-2">
     <p>{equipment?'Target is beyond this weapon’s range. Move closer or switch to another owned weapon.':'Equip an owned weapon to attack. Your other combat actions remain available.'}</p>
     {ownedWeapons.length?<select aria-label="Choose weapon" className="min-h-11 w-full rounded-lg border border-gold/50 bg-panel px-2" value="" disabled={saving}

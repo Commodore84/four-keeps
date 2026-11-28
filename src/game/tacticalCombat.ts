@@ -13,6 +13,7 @@ import {resumeAdventureExploration} from './adventureSession';
 import {settleEncounterRewards} from './encounterRewards';
 import {distanceFeet,fitsBattlefield,squareKey,TACTICAL_PROFILES,type ScenarioActor,type EncounterOutcome,type Square} from './combatScenario';
 import {
+ addCompanionObject,approveImprovisedSceneObject,attackImprovisedWeapon,improvisedAttackInfo,
  addCompanionEnemy,attackCompanion,attackCompanionWithVerifiedStats,attackImportedRogue,attackWithOffhandWeapon,attackWithThrownEquippedWeapon,
  castItemMagicMissile,castItemWeb,companionAttackRollMode,companionCanSee,companionLineOfSight,damageCompanion,declineTacticalOpportunity,endCompanionTurn,finishCompanionEncounter,healCompanion,
  importedRogueCunningAction,importedRogueSteadyAim,moveCompanion,nighthawkEquippedAttack,nighthawkEquippedDefense,pendingWebSave,primaryAttackLimit,resolveCompanionConcentrationSave,resolveCompanionDeathSave,resolveCompanionOpportunityAttack,
@@ -55,6 +56,14 @@ export function startTacticalEncounter(campaign:Campaign,start:Square,random=rol
  // The shared initializer accepts only verified positive legacy totals. The tactical
  // order below uses the actual checks, including totals of zero and below.
  let next=startUnifiedEncounter(campaign,{nighthawk:Math.max(1,entry.total)},{nighthawk:start},{},scenario);
+ for(const obj of scenario.improvisedObjects??[]){
+  next=addCompanionObject(next,obj.id,obj.square.x,obj.square.y,obj.hp);
+  next=approveImprovisedSceneObject(next,obj.id,obj.damageType);
+  const encounter=next.companionEncounter!;
+  next={...next,companionEncounter:{...encounter,improvisedScene:{
+   ...encounter.improvisedScene,[obj.id]:{...encounter.improvisedScene![obj.id],name:obj.name}
+  }}};
+ }
  for(const actor of scenario.actors){
   const profile=TACTICAL_PROFILES[actor.profile],weapon=profile.weapons[0];
   next=addCompanionEnemy(next,actor.id,1,actor.square,profile.hp,profile.ac,weapon.bonus,profile.speed,weapon.reach,weapon.modifier,weapon.dice,scenario);
@@ -96,6 +105,24 @@ function d20Pair(random:RollDie,advantage:boolean,disadvantage:boolean){
 }
 type TacticalPlayerWeaponOptions={offhand?:boolean;thrown?:boolean;sneak?:boolean;cunning?:'Trip'|'Poison';
  weaponId?:string;attackMode?:OrdinaryAttackMode};
+/** Rolls the existing tactical dice and delegates all actual damage,
+ * cover, action economy and object placement to unified combat. */
+export function tacticalImprovisedAttack(campaign:Campaign,targetId:string,
+ source:{kind:'scene'|'catalog';id:string},mode:'melee'|'thrown',
+ damageType:import('./subclassCombatRules').DamageType,random:RollDie=rollDie):Campaign{
+ const {battle}=requireTurn(campaign,'nighthawk');
+ const target=battle.participants[targetId];
+ if(!target||sameSide(battle,'nighthawk',targetId)||target.hp<=0)throw Error('Choose an active hostile target');
+ const stats=improvisedAttackInfo(campaign,source,mode,damageType);
+ const rollMode=companionAttackRollMode(campaign,'nighthawk',targetId,undefined,
+  mode==='thrown',mode==='thrown'?20:undefined);
+ const {a,b,kept}=d20Pair(random,!!rollMode.attackAdvantage,!!rollMode.attackDisadvantage);
+ const critical=kept===20||kept!==1&&target.conditions.includes('Unconscious')&&
+  distanceFeet(battle.participants.nighthawk,target)<=5;
+ const damage=die(random,4)+(critical?die(random,4):0);
+ if(stats.damageDice!=='1d4')throw Error('Improvised damage dice mismatch');
+ return attackImprovisedWeapon(campaign,source,mode,targetId,a,damage,damageType,b);
+}
 export function tacticalPlayerAttack(campaign:Campaign,targetId:string,options:TacticalPlayerWeaponOptions={},random=rollDie):Campaign{
  if(campaign.characterIdentity&&!options.offhand){
   const choices=unifiedCarriedWeaponChoices(campaign);

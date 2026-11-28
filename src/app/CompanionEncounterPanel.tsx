@@ -4,7 +4,8 @@ import {weaponAttackProfile} from '../game/weaponAttackProfile';
 import {ITEM_BY_ID} from '../game/creationEquipment';
 import {attackWithOffhandWeapon,resolveWeaponCleave,resolveWeaponPush,resolveWeaponTopple,
  unifiedCarriedWeaponChoices,unifiedHeldWeapons,stowUnifiedHeldWeapon,
- withUnifiedCarriedWeaponAttack,attackUnifiedCarriedWeapon} from '../game/companionEncounter';
+ withUnifiedCarriedWeaponAttack,attackUnifiedCarriedWeapon,improvisedAttackChoices,
+ approveImprovisedSceneObject,pickUpImprovisedSceneObject,recoverImprovisedThrownAtLocation,attackImprovisedWeapon} from '../game/companionEncounter';
 import {useState} from 'react';
 import {castArcaneTricksterHoldPerson,resolveArcaneTricksterHoldPersonEndSave} from '../game/companionEncounter';
 import {resolveImportedRogueEvasion,importedRogueSteadyAim,importedRogueHide,resolveImportedRogueDetection,importedRogueCunningAction,attackImportedRogue,resolveRoguePoisonSave,resolveRogueKnockoutSave,importedRogueUncannyDodge,useImportedMageHandLegerdemain,useImportedWarlockInvocation,attackImportedEldritchBlast,useImportedHealingLight,resolveWarlockEldritchMindSave,useImportedWizardPortentAttack,resolveImportedWizardSpell,resolveWizardHoldPersonEndSave,resolveWizardScorchingRayMulti,resolveWizardPortentSave,resolveWizardPortentAttack,resolveWizardMagicMissileMulti} from '../game/companionEncounter';
@@ -48,6 +49,10 @@ export function CompanionEncounterPanel({campaign,saving,onChange}:{campaign:Cam
  const [masterySize,setMasterySize]=useState(false);
  const [masteryGroundSaves,setMasteryGroundSaves]=useState('');
  const [versatile,setVersatile]=useState(false);
+ const [improvisedObjectId,setImprovisedObjectId]=useState('');
+ const [improvisedChoiceId,setImprovisedChoiceId]=useState('');
+ const [improvisedApprovalType,setImprovisedApprovalType]=useState<DamageType>('Bludgeoning');
+ const [improvisedAttackType,setImprovisedAttackType]=useState('');
  const [selectedCarriedAttack,setSelectedCarriedAttack]=useState('');
  const [attackRoll,setAttackRoll]=useState('');
  const [secondRoll,setSecondRoll]=useState('');
@@ -125,6 +130,13 @@ export function CompanionEncounterPanel({campaign,saving,onChange}:{campaign:Cam
  const battle=campaign.companionEncounter;
  const active=battle?.status==='active'?battle.order[battle.turnIndex]:undefined;
  const carriedAttacks=battle?.mode==='unified'&&battle.status==='active'&&campaign.characterIdentity?unifiedCarriedWeaponChoices(campaign):[];
+ const improvisedChoices=battle?.mode==='unified'&&battle.status==='active'&&campaign.characterIdentity?
+  improvisedAttackChoices(campaign):[];
+ const improvisedChoice=improvisedChoices.find(p=>p.key===improvisedChoiceId)??improvisedChoices[0];
+ const improvisedDamageType=improvisedChoice?.source.kind==='scene'?improvisedChoice.damageType:improvisedAttackType;
+ const looseImprovised=Object.entries(battle?.improvisedScene??{}).filter(([id,obj])=>
+  obj.state==='ground'&&!!battle?.objects?.[id]?.hp);
+
  const preferredCarriedAttack=carriedAttacks.find(p=>p.id===selectedCarriedAttack)?selectedCarriedAttack:
   carriedAttacks.find(p=>p.itemId===campaign.encounterLoadout?.weaponId&&p.mode!=='thrown'&&p.mode!=='versatile')?.id??carriedAttacks[0]?.id??'';
  const carriedAttack=carriedAttacks.find(p=>p.id===preferredCarriedAttack);
@@ -240,6 +252,42 @@ export function CompanionEncounterPanel({campaign,saving,onChange}:{campaign:Cam
   <p aria-label="Unified weapon interaction plan" className="text-xs opacity-75">{carriedAttack?.handPlan.eligible?carriedAttack.handPlan.summary:carriedAttack?.handPlan.reason??'No ordinary weapon carried'} · {battle.weaponObjectInteractionUsed?'Free interaction used':'Free interaction available'}</p>
   {!battle.weaponObjectInteractionUsed&&<div className="flex flex-wrap gap-2">{(['main','off'] as const).filter(hand=>weaponHands[hand]).map(hand=><button key={hand} type="button" disabled={saving} className="rounded border border-white/30 px-2 py-1 text-xs" onClick={()=>apply(()=>stowUnifiedHeldWeapon(campaign,hand),'Stowed '+weaponName(weaponHands[hand]))}>Stow {weaponName(weaponHands[hand])}</button>)}</div>}
  </div>}
+ {battle.mode==='unified'&&campaign.characterIdentity&&<details aria-label="Improvised weapon adjudication" className="space-y-2 rounded border border-white/20 p-2 text-sm">
+  <summary className="cursor-pointer">Improvised weapons (DM-confirmed)</summary>
+  <div className="flex flex-wrap items-center gap-2 pt-2">
+   <label>Scene object <select aria-label="Object for improvised approval" className="bg-panel p-2" value={improvisedObjectId} onChange={e=>setImprovisedObjectId(e.target.value)}>
+    <option value="">Choose an existing object</option>
+    {Object.entries(battle.objects??{}).filter(([,obj])=>obj.hp>0).map(([id])=><option key={id} value={id}>{id}</option>)}
+   </select></label>
+   <label>DM damage type <select aria-label="DM improvised object type" className="bg-panel p-2" value={improvisedApprovalType} onChange={e=>setImprovisedApprovalType(e.target.value as DamageType)}>
+    {(['Bludgeoning','Piercing','Slashing','Fire','Acid'] as const).map(type=><option key={type}>{type}</option>)}
+   </select></label>
+   <button disabled={saving||!improvisedObjectId} onClick={()=>apply(()=>approveImprovisedSceneObject(campaign,improvisedObjectId,improvisedApprovalType),'Improvised object approved')}>DM approves object</button>
+  </div>
+  {active==='nighthawk'&&<div className="flex flex-wrap items-center gap-2">
+   {Object.entries(battle.improvisedThrownLocations??{}).filter(([,drop])=>!drop.recovered).map(([key,drop])=>
+    <button key={key} type="button" disabled={saving||battle.weaponObjectInteractionUsed}
+     onClick={()=>apply(()=>recoverImprovisedThrownAtLocation(campaign,key),'Thrown weapon recovered')}>Recover {drop.name} at {drop.x},{drop.y}</button>)}
+   {looseImprovised.map(([id,obj])=><button key={id} type="button" disabled={saving||battle.weaponObjectInteractionUsed}
+    onClick={()=>apply(()=>pickUpImprovisedSceneObject(campaign,id),'Improvised object picked up')}>Pick up {obj.name}</button>)}
+   {improvisedChoices.length>0&&<>
+    <label>Use <select aria-label="Manual improvised weapon" className="bg-panel p-2" value={improvisedChoice?.key??''} onChange={e=>{setImprovisedChoiceId(e.target.value);setImprovisedAttackType('');}}>
+     {improvisedChoices.map(choice=><option key={choice.key} value={choice.key}>{choice.name} · {choice.mode}</option>)}
+    </select></label>
+    {improvisedChoice?.source.kind==='catalog'?
+    <label>DM approves damage type <select aria-label="Manual improvised damage type" className="bg-panel p-2" value={improvisedAttackType} onChange={e=>setImprovisedAttackType(e.target.value)}>
+     <option value="">Choose</option>
+     {(['Bludgeoning','Piercing','Slashing','Fire','Acid'] as const).map(type=><option key={type}>{type}</option>)}
+    </select></label>:<span>DM approved {improvisedDamageType}</span>}
+    <button type="button" disabled={saving||!target||!improvisedDamageType||!improvisedChoice}
+     onClick={()=>improvisedChoice&&improvisedDamageType&&apply(()=>attackImprovisedWeapon(campaign,
+      improvisedChoice.source,improvisedChoice.mode,target,Number(attackRoll),Number(damage),
+      improvisedDamageType as DamageType,secondRoll?Number(secondRoll):undefined),'Improvised attack resolved')}>
+      Attack with improvised weapon</button>
+   </>}
+  </div>}
+  <p className="text-xs opacity-75">Roll a d4 (2d4 on a critical hit). Melee uses Strength; a throw uses Dexterity at 20/60 ft. Generic improvised weapons grant no mastery. A DM-declared ordinary-weapon equivalent needs separate adjudication.</p>
+ </details>}
  {battle.mode==='unified'&&<p aria-label="Verified equipped combat calculations">Verified weapon: {nighthawkEquippedAttack(campaign)?.name??'unverified'} · Attack bonus: {nighthawkEquippedAttack(campaign)?.attackModifier??'unverified'} · Damage dice: {nighthawkEquippedAttack(campaign)?.damageDice??'unverified'} · Equipped AC: {nighthawkEquippedDefense(campaign)?.armorClass??'unverified'} ({nighthawkEquippedDefense(campaign)?.source??'unknown'})</p>}
  {active==='nighthawk'&&campaign.characterIdentity?.classId==='rogue'&&(armorEffects(campaign).stealthDisadvantage||armorEffects(campaign).untrainedArmor)&&<label className="block">Second Stealth total for armor disadvantage <input type="number" value={rogueHideSecond} onChange={event=>setRogueHideSecond(event.target.value)}/></label>}
  {active==='nighthawk'&&campaign.characterIdentity?.classId==='rogue'&&battle.lightAttack&&!battle.lightAttack.used&&campaign.encounterLoadout?.offhandWeaponId&&<label className="flex gap-1"><input type="checkbox" checked={rogueOffhand} onChange={event=>setRogueOffhand(event.target.checked)}/> Use offhand weapon for Sneak Attack</label>}

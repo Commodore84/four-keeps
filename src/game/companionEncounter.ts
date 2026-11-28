@@ -15,6 +15,7 @@ import {abilityModifier} from './checks';
 import {classSummary} from './creationClasses';
 import {ITEMS} from './creationEquipment';
 import {accessibleOrdinaryAttacks,planOrdinaryWeaponAttack,type OrdinaryAttackMode,type CombatWeaponHands} from './ordinaryWeaponCombat';
+import {originBenefits} from './creationOrigins';
 import {resolveRogueMagicalAmbushSave} from './rogueMagicalAmbush';
 
 /** Isolated companion skirmish. Never mutates Campaign.combat (the Nighthawk training encounter). */
@@ -28,6 +29,11 @@ export interface CompanionEncounter {
  weaponHands?:CombatWeaponHands;
  /** Normal once-per-turn object interaction (not the Attack interaction). */
  weaponObjectInteractionUsed?:boolean;
+ /** Only DM-approved scene objects can be made into improvised weapons. */
+ improvisedScene?:Record<string,{name:string;hp:number;damageType:DamageType;x:number;y:number;state:'ground'|'held'}>;
+ /** Physical landing squares for wrong-mode thrown catalog weapons. */
+ improvisedThrownLocations?:Record<string,{name:string;itemId:string;x:number;y:number;recovered?:boolean}>;
+
  /** Last character-sheet HP observed at encounter creation or explicit synchronization. */
  nighthawkSheetHpSnapshot?:number;
  round:number;
@@ -2020,8 +2026,15 @@ export function stowUnifiedHeldWeapon(campaign:Campaign,hand:'main'|'off'):Campa
  const hands=unifiedHeldWeapons(campaign);
  const weaponId=hands[hand];
  if(!weaponId)throw Error('That hand is already empty');
- const name=ITEMS.find(item=>item.id===weaponId)?.name??weaponId;
- return save(campaign,{...battle,weaponHands:{...hands,[hand]:undefined},
+ const improvisedId=weaponId.startsWith('improvised:')?weaponId.slice('improvised:'.length):undefined;
+ const scene=improvisedId?battle.improvisedScene?.[improvisedId]:undefined;
+ const player=battle.participants.nighthawk;
+ const sceneUpdate=scene&&improvisedId?{
+  improvisedScene:{...battle.improvisedScene,[improvisedId]:{...scene,state:'ground' as const,x:player.x,y:player.y}},
+  objects:{...battle.objects,[improvisedId]:{x:player.x,y:player.y,hp:scene.hp}}
+ }:{};
+ const name=scene?.name??ITEMS.find(item=>item.id===weaponId)?.name??weaponId;
+ return save(campaign,{...battle,...sceneUpdate,weaponHands:{...hands,[hand]:undefined},
   weaponObjectInteractionUsed:true,log:[...battle.log,'Nighthawk stows '+name+' (free object interaction)']});
 }
 
@@ -2073,4 +2086,180 @@ export function attackUnifiedCarriedWeapon(
    attackWithThrownEquippedWeapon(using,'nighthawk',targetId,roll,damageRoll,damageType,rangeFeet,secondD20):
    attackCompanionWithVerifiedStats(using,'nighthawk',targetId,roll,damageRoll,damageType,rangeFeet,secondD20,elvenAccuracyReroll,undefined,false,mode==='versatile')
  );
+}
+
+export type ImprovisedWeaponSource={kind:'scene'|'catalog';id:string};
+export type ImprovisedAttackMode='melee'|'thrown';
+
+/** The DM explicitly approves an existing, physically placed, intact scene
+ * object and adjudicates its damage type. There is no fabricated scenery or
+ * automatic ordinary-weapon equivalence. */
+export function approveImprovisedSceneObject(campaign:Campaign,id:string,damageType:DamageType):Campaign{
+ const battle=encounter(campaign);
+ const object=Object.hasOwn(battle.objects??{},id)?battle.objects?.[id]:undefined;
+ if(battle.mode!=='unified'||battle.status!=='active'||!object||object.hp<=0)
+  throw Error('DM must identify an intact encounter object first');
+ if(!IMPROVISED_DAMAGE_TYPES.includes(damageType))throw Error('Invalid DM-approved damage type');
+ if(battle.improvisedScene?.[id]?.state==='held')throw Error('Object is already being held');
+ return save(campaign,{...battle,improvisedScene:{...battle.improvisedScene,
+  [id]:{name:id,hp:object.hp,x:object.x,y:object.y,damageType,state:'ground'}},
+  log:[...battle.log,'DM approved '+id+' as a 1d4 improvised weapon ('+damageType+')']});
+}
+const IMPROVISED_DAMAGE_TYPES:DamageType[]=['Acid','Bludgeoning','Cold','Fire','Force','Lightning','Necrotic','Piercing','Poison','Psychic','Radiant','Slashing','Thunder'];
+const sceneToken=(id:string)=>'improvised:'+id;
+const stepFeet=(a:{x:number;y:number},b:{x:number;y:number})=>Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y))*5;
+
+/** Pick up a verified loose object using the character's one free object
+ * interaction. This is not a free Attack-action weapon draw. */
+export function pickUpImprovisedSceneObject(campaign:Campaign,id:string):Campaign{
+ const battle=activeActor(campaign,'nighthawk');
+ if(battle.mode!=='unified'||!campaign.characterIdentity)throw Error('Imported character required');
+ const scene=Object.hasOwn(battle.improvisedScene??{},id)?battle.improvisedScene?.[id]:undefined;
+ const ground=Object.hasOwn(battle.objects??{},id)?battle.objects?.[id]:undefined;
+ if(!scene||scene.state!=='ground'||!ground||ground.hp<=0)throw Error('DM-approved object is not on the ground');
+ if(battle.weaponObjectInteractionUsed)throw Error('Object interaction already used this turn');
+ const player=battle.participants.nighthawk;
+ if(stepFeet(player,ground)>5||!companionLineOfSight(battle,player,ground))
+  throw Error('Move within 5 feet of the improvised weapon');
+ const hands=unifiedHeldWeapons(campaign);
+ const hand=!hands.main?'main':!hands.off&&!campaign.encounterLoadout?.shieldId?'off':null;
+ if(!hand)throw Error('Free a hand before picking up the object');
+ const objects={...battle.objects};delete objects[id];
+ return save(campaign,{...battle,objects,improvisedScene:{...battle.improvisedScene,
+  [id]:{...scene,hp:ground.hp,state:'held',x:player.x,y:player.y}},
+  weaponHands:{...hands,[hand]:sceneToken(id)},weaponObjectInteractionUsed:true,
+  log:[...battle.log,'Nighthawk picked up '+scene.name+' (object interaction)']});
+}
+
+function trainedWithImprovised(campaign:Campaign):boolean{
+ const selected=campaign.characterBuild?.selections;
+ const trained=selected?originBenefits(selected,campaign.characterBuild?.rules.allowCompatibleLegacy??false).originFeat==='Tavern Brawler':false;
+ return trained||!!campaign.importedEarnedFeats?.some(feat=>feat.name==='Tavern Brawler'&&
+  feat.level<=(campaign.character?.level??0)&&feat.legacyApproved);
+}
+export function improvisedAttackChoices(campaign:Campaign){
+ const battle=encounter(campaign),hands=battle.weaponHands??{};
+ if(battle.status!=='active'||battle.mode!=='unified'||!campaign.characterIdentity)return [];
+ const scene=Object.entries(battle.improvisedScene??{}).filter(([id,o])=>o.state==='held'&&
+  (hands.main===sceneToken(id)||hands.off===sceneToken(id))).flatMap(([id,o])=>[
+   {key:'scene:'+id+':melee',name:o.name,source:{kind:'scene' as const,id},mode:'melee' as const,damageType:o.damageType},
+   {key:'scene:'+id+':thrown',name:o.name,source:{kind:'scene' as const,id},mode:'thrown' as const,damageType:o.damageType}
+  ]);
+ const catalog=accessibleOrdinaryAttacks(campaign).filter(p=>p.itemId&&p.mode!=='unarmed').flatMap<{key:string;name:string;source:ImprovisedWeaponSource;mode:ImprovisedAttackMode;damageType:DamageType}>(p=>{
+  if(p.mode==='ranged')return [{key:'catalog:'+p.itemId+':melee',name:p.name+' (melee)',
+   source:{kind:'catalog' as const,id:p.itemId!},mode:'melee' as const,damageType:'Bludgeoning' as DamageType}];
+  if(p.mode==='melee'&&!p.ranged&&!ITEMS.find(w=>w.id===p.itemId)?.properties?.some(v=>v.startsWith('Thrown ')))
+   return [{key:'catalog:'+p.itemId+':thrown',name:p.name+' (improvised throw)',
+    source:{kind:'catalog' as const,id:p.itemId!},mode:'thrown' as const,damageType:'Bludgeoning' as DamageType}];
+  return [];
+ });
+ return [...scene,...catalog.filter((p,index,items)=>items.findIndex(q=>q.key===p.key)===index)];
+}
+
+export function improvisedAttackInfo(campaign:Campaign,source:ImprovisedWeaponSource,mode:ImprovisedAttackMode,damageType:DamageType){
+ const battle=encounter(campaign),actor=battle.participants.nighthawk,ch=campaign.character;
+ if(battle.mode!=='unified'||battle.status!=='active'||!actor||!ch||!campaign.characterIdentity)
+  throw Error('Active imported-character encounter required');
+ if(!IMPROVISED_DAMAGE_TYPES.includes(damageType))throw Error('Invalid DM-approved damage type');
+ let hands=unifiedHeldWeapons(campaign),objectUsed=!!battle.weaponObjectInteractionUsed;
+ if(source.kind==='scene'){
+  const scene=Object.hasOwn(battle.improvisedScene??{},source.id)?battle.improvisedScene?.[source.id]:undefined;
+  if(!scene||scene.state!=='held'||scene.damageType!==damageType||
+   ![hands.main,hands.off].includes(sceneToken(source.id)))
+   throw Error('Hold a DM-approved object with its approved damage type first');
+ }else{
+  const item=ITEMS.find(w=>w.id===source.id&&w.category==='weapon');
+  if(!item)throw Error('Ordinary weapon not found');
+  const wrongUse=mode==='melee'?weaponAttackProfile(item).rangedWeapon:
+   !weaponAttackProfile(item).rangedWeapon&&!item.properties?.some(p=>p.startsWith('Thrown '));
+  if(!wrongUse)throw Error('Use the ordinary weapon attack for its normal attack mode');
+  const profile=accessibleOrdinaryAttacks(campaign).find(p=>p.itemId===item.id&&
+   (mode==='melee'?p.mode==='ranged':p.mode==='melee'));
+  if(!profile)throw Error('Weapon is not carried');
+  // A weapon lacking Thrown is not drawn for free as part of the throw.
+  const plan=planOrdinaryWeaponAttack(campaign,{...profile,mode:'melee',ammoName:undefined,action:'action'},{
+   hands,objectInteractionUsed:objectUsed});
+  if(!plan.eligible)throw Error(plan.reason??'Insufficient weapon interactions');
+  hands=plan.hands;objectUsed=plan.objectInteractionUsed;
+ }
+ const modifier=abilityModifier(ch.scores[mode==='thrown'?'dex':'str']);
+ return {hands,objectUsed,attackModifier:modifier+(trainedWithImprovised(campaign)?ch.proficiencyBonus:0),
+  damageModifier:modifier,proficient:trainedWithImprovised(campaign),damageDice:'1d4' as const,
+  maximumRange:mode==='thrown'?60:5,normalRange:mode==='thrown'?20:5};
+}
+
+/** Attack resolution uses the original action/cover/condition/damage/mastery
+ * pipeline. Fake improvised IDs count toward Extra Attack without granting a
+ * catalog weapon mastery, Finesse, Light, ammo or Sneak Attack. */
+export function attackImprovisedWeapon(campaign:Campaign,source:ImprovisedWeaponSource,
+ mode:ImprovisedAttackMode,targetId:string,roll:number,damageDice:number,
+ damageType:DamageType,secondD20?:number):Campaign{
+ const battle=activeActor(campaign,'nighthawk');
+ const stats=improvisedAttackInfo(campaign,source,mode,damageType);
+ const actor=battle.participants.nighthawk,target=battle.participants[targetId];
+ if(!target||target.faction===actor.faction||target.hp<=0)throw Error('Choose a living hostile target');
+ const distance=stepFeet(actor,target);
+ if(distance>stats.maximumRange)throw Error('Target outside improvised weapon range');
+ const modes=companionAttackRollMode(campaign,'nighthawk',targetId,undefined,mode==='thrown',mode==='thrown'?20:undefined);
+ const kept=modes.attackAdvantage!==modes.attackDisadvantage&&secondD20!==undefined?
+  (modes.attackAdvantage?Math.max(roll,secondD20):Math.min(roll,secondD20)):roll;
+ const crit=kept===20||target.conditions.includes('Unconscious')&&distance<=5;
+ if(!Number.isInteger(damageDice)||damageDice<1||damageDice>(crit?8:4))
+  throw Error('Roll 1d4 (or 2d4 on a verified critical hit)');
+ const resolved=attackCompanion(campaign,'nighthawk',targetId,roll,stats.attackModifier,
+  target.armorClass??0,damageDice,stats.damageModifier,damageType,stats.maximumRange,
+  secondD20,undefined,sceneToken(source.id),undefined,undefined,
+  mode==='thrown'?'thrown':'weapon',mode==='thrown'?20:undefined);
+ const applied=resolved.companionEncounter!;
+ let hands={...stats.hands};
+ if(mode==='thrown'){
+  if(hands.main===(source.kind==='scene'?sceneToken(source.id):source.id))hands.main=undefined;
+  else if(hands.off===(source.kind==='scene'?sceneToken(source.id):source.id))hands.off=undefined;
+ }
+ const extra:Partial<CompanionEncounter>={weaponHands:hands,weaponObjectInteractionUsed:stats.objectUsed};
+ if(source.kind==='scene'&&mode==='thrown'){
+  const scene=applied.improvisedScene?.[source.id];
+  if(!scene)throw Error('Improvised object disappeared');
+  extra.improvisedScene={...applied.improvisedScene,[source.id]:{...scene,state:'ground',x:target.x,y:target.y}};
+  extra.objects={...applied.objects,[source.id]:{x:target.x,y:target.y,hp:scene.hp}};
+ }
+ if(source.kind==='catalog'&&mode==='thrown'){
+  const item=ITEMS.find(i=>i.id===source.id)!;
+  const key=source.id+':'+battle.round+':'+battle.turnIndex+':'+battle.log.length;
+  extra.improvisedThrownLocations={...applied.improvisedThrownLocations,
+   [key]:{name:item.name,itemId:item.id,x:target.x,y:target.y}};
+ }
+ // Inventory expenditure occurs on hit and miss; never duplicate a lost weapon.
+ const spent=source.kind==='catalog'&&mode==='thrown'?
+  spendThrownWeapon(resolved,ITEMS.find(i=>i.id===source.id)!):resolved;
+ const completed=spent.companionEncounter!;
+ return save(spent,{...completed,...extra,log:[
+  ...battle.log,'Nighthawk used '+source.id+' as an improvised '+mode+' weapon',
+  ...completed.log.slice(battle.log.length)]});
+}
+
+
+/** Unlike DM post-encounter reconciliation, an in-combat retrieval requires
+ * reaching the actual landing square and spending the normal interaction. */
+export function recoverImprovisedThrownAtLocation(campaign:Campaign,key:string):Campaign{
+ const battle=activeActor(campaign,'nighthawk');
+ if(battle.mode!=='unified'||!campaign.characterIdentity)throw Error('Unified imported character required');
+ const drop=Object.hasOwn(battle.improvisedThrownLocations??{},key)?
+  battle.improvisedThrownLocations?.[key]:undefined;
+ if(!drop||drop.recovered)throw Error('Thrown weapon is not on the battlefield');
+ if(battle.weaponObjectInteractionUsed)throw Error('Object interaction already used this turn');
+ const player=battle.participants.nighthawk;
+ if(stepFeet(player,drop)>5||!companionLineOfSight(battle,player,drop))
+  throw Error('Move within 5 feet of the thrown weapon to recover it');
+ const hands=unifiedHeldWeapons(campaign);
+ if(hands.main&&(hands.off||campaign.encounterLoadout?.shieldId))
+  throw Error('Free a hand to recover the thrown weapon');
+ if((battle.thrownWeaponsPendingRecovery?.[drop.name]??0)<1)
+  throw Error('Thrown weapon was already recovered');
+ const returned=recoverEncounterThrownWeapons(campaign,drop.name,1);
+ const current=returned.companionEncounter!;
+ return save(returned,{...current,weaponObjectInteractionUsed:true,
+  improvisedThrownLocations:{...current.improvisedThrownLocations,
+   [key]:{...drop,recovered:true}},
+  log:[...current.log,'Nighthawk recovered '+drop.name+' at ('+drop.x+', '+drop.y+')']});
 }
