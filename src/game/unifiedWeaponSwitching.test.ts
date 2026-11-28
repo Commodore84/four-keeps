@@ -61,7 +61,8 @@ describe('unified class-feature combat uses 2024 carried/held weapon interaction
   expect(unifiedHeldWeapons(next)).toEqual({main:'shortbow',off:'dagger'});
   expect(next.companionEncounter?.weaponObjectInteractionUsed).toBe(false);
   expect(next.companionEncounter?.participants.nighthawk.actionUsed).toBe(true);
-  expect(next.companionEncounter?.log.at(-1)).toContain('draw Dagger');
+  expect(next.companionEncounter?.log.some(row=>row.includes('draw Dagger'))).toBe(true);
+  expect(next.companionEncounter?.log.at(-1)).toContain('miss');
   expect(item(next,'Dagger')).toBe(2);
   expect(c).toEqual(snapshot);
  });
