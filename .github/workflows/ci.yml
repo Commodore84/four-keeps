@@ -21,9 +21,9 @@ concurrency:
 
 jobs:
   check:
-    name: Build, Vitest and iPhone Chromium Playwright
+    name: TypeScript, production build and Vitest
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,6 +38,24 @@ jobs:
         run: npm test
       - name: Production build and TypeScript
         run: npm run build
+
+  iphone:
+    name: iPhone Chromium Playwright (shard ${{ matrix.shard }}/4)
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
       - name: Restore Playwright Chromium browser cache
         uses: actions/cache@v4
         with:
@@ -45,13 +63,15 @@ jobs:
           key: chromium-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - name: Install Chromium for iPhone-emulated browser tests
         run: npx playwright install --with-deps chromium
-      - name: Full iPhone-emulated Playwright suite
-        run: npm run test:e2e
+      # Fully parallel is required: large spec files must distribute by test,
+      # not concentrate 85 class tests in one worker.
+      - name: Full iPhone-emulated Playwright suite shard
+        run: npm run test:e2e -- --fully-parallel --workers=1 --shard=${{ matrix.shard }}/4
       - name: Upload browser evidence
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: playwright-iphone-evidence
+          name: playwright-iphone-evidence-${{ matrix.shard }}
           path: |
             test-results/
             playwright-report/

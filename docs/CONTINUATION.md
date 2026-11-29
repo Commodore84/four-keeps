@@ -357,3 +357,5 @@ User priority: **finish the regular weapons and equipment integration before mov
 - Travel pace, terrain/navigation/forage DC, journey time, once-per-day foraging, ration/waterskin acquisition, navigation failure, Constitution forced-march saves, exhaustion, persistent travel history, opt-in iPhone UI and safe DM travel integration are implemented for three local sites.
 - Full-region travel distances, hazardous weather damage, mounted/ship travel, generalized spell effects, structured social/faction, crafting/downtime, companions and multiclassing remain later foundations.
 - Tier 2 code/data/campaign changes; complete exact-SHA CI, all browser evidence, matching Vercel READY and nonforced foundation fast-forward required before publication.
+
+- Wilderness release verification recovery: initial exact-SHA run 46255604811 was cancelled after full browser-suite timeouts. Fixed a conditional React Hook and split CI into one unit/build gate plus four fully-parallel iPhone browser shards. Require all four shards green on corrected SHA before promotion; initial candidate 8d03ad5... remains unpromoted.

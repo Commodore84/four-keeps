@@ -21,3 +21,8 @@ Rules references: D&D 2024 Basic Rules Playing the Game, Travel Pace, and DM's T
 - src/game/adventure-session.test.ts and src/game/campaign.test.ts regressions.
 - iPhone class-playtests: imported Rogue starts local travel, reaches the road junction, reloads, attempts off-road Forest stage and forages.
 - Require full exact-SHA GitHub Actions build/Vitest/iPhone Playwright, browser evidence and matching Vercel READY before release.
+
+## Release verification performance
+- The first exact-SHA run 46255604811 timed out because file-level Playwright scheduling concentrated the class and shell playtests on two workers. The browser artifact recorded multiple timeouts and the job was cancelled at its 60-minute limit.
+- CI now runs four fully-parallel iPhone shards with one browser worker per runner, following one unit-and-build gate. All four shards must pass and upload evidence.
+- React Hooks fix: WildernessTravelPanel useState declarations are unconditional, including the forced-march confirmation state. This avoids Hook-order changes when a local travel session begins.

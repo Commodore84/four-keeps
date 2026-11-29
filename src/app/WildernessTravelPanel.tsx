@@ -18,6 +18,7 @@ export function WildernessTravelPanel({campaign,saving,onChange}:{
  const [forage,setForage]=useState(false);
  const [error,setError]=useState('');
  const [working,setWorking]=useState(false);
+ const [acceptForcedMarch,setAcceptForcedMarch]=useState(false);
  const session=campaign.adventureSession;
  if(!session)return <details className="rounded-lg border border-gold/25 bg-panel/70 p-3" aria-label="Wilderness travel">
   <summary className="cursor-pointer text-sm font-medium text-gold">Wilderness travel · pace, navigation and foraging</summary>
@@ -35,7 +36,6 @@ export function WildernessTravelPanel({campaign,saving,onChange}:{
  const neighbors=ADVENTURE_SITES[session.site].neighbors;
  const target=neighbors.includes(destination)?destination:neighbors[0];
  let preview:ReturnType<typeof travelPreview>|undefined,paceError='';
- const [acceptForcedMarch,setAcceptForcedMarch]=useState(false);
  try{preview=travelPreview(session.site,target,pace,offRoad)}catch(e){paceError=e instanceof Error?e.message:String(e)}
  const marchDCs=preview?forcedMarchSaveDCs(campaign,preview.minutes):[];
  const last=campaign.wilderness?.legs.at(-1);
