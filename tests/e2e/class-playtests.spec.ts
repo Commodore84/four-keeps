@@ -3761,3 +3761,113 @@ test('iPhone DM-approved bottle is picked up and thrown on the actual tactical m
  expect(reloaded.companionEncounter.improvisedScene.bottle.state).toBe('ground');
  expect(reloaded.companionEncounter.objects.bottle.hp).toBe(2);
 });
+
+test('iPhone tactical Ready weapon and Opportunity reaction use real held gear',async({page})=>{
+ test.setTimeout(90000);
+ await page.setViewportSize({width:390,height:844});
+ await page.addInitScript(()=>{Math.random=()=>0.5;});
+ await createAndImport(page,'rogue');
+ await page.evaluate(async()=>{
+  const db=await new Promise<IDBDatabase>((resolve,reject)=>{
+   const r=indexedDB.open('four-keeps-local',1);
+   r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
+  });
+  const tx=db.transaction('campaigns','readwrite'),store=tx.objectStore('campaigns');
+  const campaigns=await new Promise<any[]>(resolve=>{const r=store.getAll();r.onsuccess=()=>resolve(r.result);});
+  const c=campaigns[0];
+  const gear=c.inventoryLedger?.gear??[];
+  for(const [name,count] of [['Shortbow',1],['Dagger',2],['Arrows',20]] as const){
+   const existing=gear.find((row:{name:string})=>row.name===name);
+   if(existing)existing.quantity=Math.max(existing.quantity,count);
+   else gear.push({name,quantity:count});
+  }
+  c.inventoryLedger={...(c.inventoryLedger??{currency:{CP:0,SP:0,EP:0,GP:0,PP:0}}),gear};
+  c.encounterLoadout={...c.encounterLoadout,weaponId:'shortbow',offhandWeaponId:undefined,shieldId:undefined};
+  store.put(c);
+  await new Promise<void>((resolve,reject)=>{tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);});
+  db.close();
+  localStorage.setItem('four-keeps-access-code','browser-test-code');
+  localStorage.setItem('four-keeps-dm-mode','on');
+ });
+ await page.route('**/api/dm',async route=>{
+  const request=route.request().postDataJSON();
+  const shared={worldUpdates:{},newFacts:[]};
+  if(request.tacticalTurn){
+   const actor=request.gameState.tactical.active;
+   await route.fulfill({json:{...shared,narration:'The enemy holds position.',tacticalActions:[
+    {kind:'action',actor,action:'Dodge'},{kind:'end',actor}
+   ]}});return;
+  }
+  if(request.opening){await route.fulfill({json:{...shared,narration:'A bandit guards a narrow path.'}});return;}
+  await route.fulfill({json:{...shared,narration:'The bandit approaches with a weapon ready.',
+   combatStart:{enemyName:'Road bandit',battlefield:{
+    size:8,objective:'Survive the bandit.',artwork:'forest-ruins-test.svg',
+    actors:[{id:'bandit',label:'Road bandit',profile:'bandit',side:'enemies',square:{x:2,y:1}},
+     {id:'guard',label:'Watchguard',profile:'guard',side:'allies',square:{x:6,y:5}}],
+    starts:[{x:1,y:1}],difficult:[],obstacles:[],exits:[{x:0,y:1}]
+   }}
+  }});
+ });
+ await page.reload();
+ await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+ await page.getByRole('button',{name:'Continue Adventure'}).click();
+ await expect.poll(async()=> (await saved(page))?.journal?.some((entry:any)=>entry.id?.endsWith('-dm-opening'))).toBe(true);
+ const composer=page.getByLabel('Message the Dungeon Master');
+ await composer.fill('The bandit advances. I prepare to fight.');
+ await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
+ const panel=page.getByRole('region',{name:'Tactical battlefield'});
+ await expect(panel.getByRole('button',{name:'Roll initiative'})).toBeVisible();
+ await panel.getByRole('button',{name:'Roll initiative'}).click();
+
+ const actions=panel.locator('#tactical-action');
+ await actions.selectOption('Ready');
+ const readyWeapon=panel.getByLabel('Choose ready attack weapon');
+ await expect(readyWeapon).toBeVisible();
+ await expect(readyWeapon.locator('option[value="dagger"]')).toHaveCount(1);
+ await readyWeapon.selectOption('dagger');
+ await panel.screenshot({path:'test-results/iphone-held-readied-reaction-select.png'});
+ await panel.getByRole('button',{name:'Use Action'}).click();
+ await expect.poll(async()=> (await saved(page))?.companionEncounter?.phaseThree?.readiedWeaponId).toBe('dagger');
+ const prepared=await saved(page);
+ expect(prepared.companionEncounter.weaponHands).toMatchObject({main:'shortbow'});
+ expect(prepared.companionEncounter.participants.nighthawk.actionUsed).toBe(true);
+ await page.reload();
+ expect((await saved(page)).companionEncounter.phaseThree.readiedWeaponId).toBe('dagger');
+ // Inject the already-verifiable interruption state to test the compact
+ // reaction UI; real enemy movement and 2024 reach logic have deterministic unit tests.
+ await page.evaluate(async()=>{
+  const db=await new Promise<IDBDatabase>((resolve,reject)=>{
+   const r=indexedDB.open('four-keeps-local',1);
+   r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
+  });
+  const tx=db.transaction('campaigns','readwrite'),store=tx.objectStore('campaigns');
+  const campaigns=await new Promise<any[]>(resolve=>{const r=store.getAll();r.onsuccess=()=>resolve(r.result);});
+  const c=campaigns[0],battle=c.companionEncounter;
+  battle.weaponHands={main:'shortbow',off:'dagger'};
+  battle.participants.bandit.x=2;battle.participants.bandit.y=1;
+  battle.phaseThree.readied=undefined;battle.phaseThree.readiedWeaponId=undefined;
+  battle.pendingOpportunity={moverId:'bandit',attackerIds:['nighthawk'],
+   from:{x:2,y:1},to:{x:3,y:1},destination:{x:3,y:1}};
+  store.put(c);
+  await new Promise<void>((resolve,reject)=>{tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);});
+  db.close();
+ });
+ await page.reload();
+ await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+ await page.getByRole('button',{name:'Continue Adventure'}).click();
+ const activePanel=page.getByRole('region',{name:'Tactical battlefield'});
+ const opportunity=activePanel.getByRole('group',{name:'Opportunity attack reaction'});
+ await expect(opportunity).toBeVisible();
+ const reactionWeapon=opportunity.getByLabel('Opportunity weapon');
+ await expect(reactionWeapon.locator('option[value="dagger"]')).toHaveCount(1);
+ await expect(reactionWeapon.locator('option[value="longsword"]')).toHaveCount(0);
+ await reactionWeapon.selectOption('dagger');
+ await activePanel.screenshot({path:'test-results/iphone-held-opportunity-weapon-picker.png'});
+ await opportunity.getByRole('button',{name:'Opportunity attack'}).click();
+ await expect.poll(async()=> (await saved(page))?.companionEncounter?.participants?.nighthawk?.reactionUsed).toBe(true);
+ const hit=await saved(page);
+ expect(hit.companionEncounter.weaponHands).toMatchObject({main:'shortbow',off:'dagger'});
+ expect(hit.encounterLoadout.weaponId).toBe('shortbow');
+ await page.reload();
+ expect((await saved(page)).companionEncounter.participants.nighthawk.reactionUsed).toBe(true);
+});

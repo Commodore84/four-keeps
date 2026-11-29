@@ -9,7 +9,7 @@ import {ITEM_BY_ID} from '../game/creationEquipment';
 import {weaponAttackProfile} from '../game/weaponAttackProfile';
 import {
  escapeTacticalGrapple,finishTacticalEncounter,resolveTacticalConcentration,resumeTacticalMovement,resolveTacticalReaction,rollDie,startTacticalEncounter,tacticalAction,tacticalDeathSave,tacticalEndTurn,tacticalMove,
- tacticalImprovisedAttack,tacticalPlayerAttack,tacticalPlayerSpell,type TacticalAction,
+ tacticalImprovisedAttack,tacticalPlayerAttack,tacticalPlayerSpell,tacticalReactionWeaponChoices,type TacticalAction,
 } from '../game/tacticalCombat';
 import {abilityModifier} from '../game/checks';
 
@@ -30,6 +30,8 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
  const [selectedAction,setSelectedAction]=useState<TacticalAction>('Dash');
  const [mode,setMode]=useState('weapon');
  const [attackWeaponId,setAttackWeaponId]=useState('');
+ const [readyWeaponChoice,setReadyWeaponChoice]=useState('');
+ const [opportunityWeaponChoice,setOpportunityWeaponChoice]=useState('');
  const [improvisedChoiceId,setImprovisedChoiceId]=useState('');
  const [improvisedType,setImprovisedType]=useState('');
  const [spell,setSpell]=useState('');
@@ -42,6 +44,16 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
  const gesture=useRef<{distance:number;x:number;y:number;left:number;top:number;scale:number}>();
  const auto=useRef('');
  const pending=battle?.pendingOpportunity;
+ const readyChoices=battle?.status==='active'&&campaign.characterIdentity?
+  tacticalReactionWeaponChoices(campaign,'ready'):[];
+ const readyChoice=readyChoices.find(choice=>choice.id===readyWeaponChoice)?readyWeaponChoice:
+  readyChoices.find(choice=>choice.held&&!!choice.itemId)?.id??'unarmed';
+ const opportunityChoices=battle?.status==='active'&&campaign.characterIdentity&&pending?.attackerIds.includes('nighthawk')?
+  tacticalReactionWeaponChoices(campaign,'opportunity',pending.moverId):[];
+ const opportunityChoice=opportunityChoices.find(choice=>choice.id===opportunityWeaponChoice)?opportunityWeaponChoice:
+  opportunityChoices.find(choice=>choice.held&&!!choice.itemId)?.id??
+  opportunityChoices.find(choice=>choice.id==='unarmed')?.id??'';
+
  const incoming=tactical?.pendingHit;
  const isPlayer=active==='nighthawk';
  const awaitingPlayer=!!incoming||!!tactical?.pendingReady||!!tactical?.concentrationCheck||!!pending?.attackerIds.includes('nighthawk');
@@ -345,13 +357,21 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
    </div>}
    {tactical?.pendingReady&&<div role="group" aria-label="Readied attack reaction" className="text-sm">
     <p>{label(tactical.pendingReady.target)} ended a move within your reach.</p>
+    {campaign.characterIdentity&&<p aria-label="Readied reaction weapon">
+     Readied: {readyChoices.find(choice=>choice.id===tactical.readiedWeaponId)?.name??tactical.readiedWeaponId??'Unarmed Strike'} · only the permitted Attack interaction can draw or stow a weapon</p>}
     <button className={button} disabled={saving} onClick={()=>void apply(()=>resolveTacticalReaction(campaign,true),'Readied attack resolved.')}>Take readied attack</button>
     <button className={button} disabled={saving} onClick={()=>void apply(()=>resolveTacticalReaction(campaign,false),'Readied attack declined.')}>Decline</button>
    </div>}
    {tactical?.concentrationCheck&&<button className={button} disabled={saving} onClick={()=>void apply(()=>resolveTacticalConcentration(campaign),'Concentration save resolved.')}>Roll concentration save</button>}
    {pending?.attackerIds.includes('nighthawk')&&!incoming&&<div role="group" aria-label="Opportunity attack reaction" className="rounded border border-amber-500/50 p-2 text-sm">
     <p>{label(pending.moverId)} is leaving your reach.</p>
-    <button className={button} disabled={saving} onClick={()=>void apply(()=>resolveTacticalReaction(campaign,true),'Reaction resolved.')}>Opportunity attack</button>
+    {campaign.characterIdentity&&<label>Held reaction weapon
+     <select aria-label="Opportunity weapon" className={button} value={opportunityChoice} onChange={e=>setOpportunityWeaponChoice(e.target.value)}>
+      {opportunityChoices.map(choice=><option key={choice.id} value={choice.id}>{choice.name}</option>)}
+     </select>
+     <span className="block text-xs opacity-75">Opportunity attacks cannot draw or stow a weapon.</span>
+    </label>}
+    <button className={button} disabled={saving||!!campaign.characterIdentity&&!opportunityChoice} onClick={()=>void apply(()=>resolveTacticalReaction(campaign,true,rollDie,opportunityChoice),'Reaction resolved.')}>Opportunity attack</button>
     <button className={button} disabled={saving} onClick={()=>void apply(()=>resolveTacticalReaction(campaign,false),'Reaction declined.')}>Decline</button>
    </div>}
    {!!pending?.destination&&!pending.attackerIds.length&&!incoming&&<button className={button} disabled={saving} onClick={()=>void apply(()=>resumeTacticalMovement(campaign),'Interrupted movement continued.')}>Continue movement</button>}
@@ -377,7 +397,12 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
       </div>
       <div className="flex flex-wrap gap-1">
        <label className="sr-only" htmlFor="tactical-action">Action</label><select id="tactical-action" className={button} value={selectedAction} onChange={event=>setSelectedAction(event.target.value as TacticalAction)}>{actionNames.map(name=><option key={name}>{name}</option>)}</select>
-       <button className={button} disabled={saving||player?.actionUsed} onClick={()=>void apply(()=>tacticalAction(campaign,'nighthawk',selectedAction,{target}),selectedAction+' resolved.')}>Use Action</button>
+       {selectedAction==='Ready'&&campaign.characterIdentity&&<label className="text-xs">Ready weapon
+        <select aria-label="Choose ready attack weapon" className={button} value={readyChoice} onChange={e=>setReadyWeaponChoice(e.target.value)}>
+         {readyChoices.map(choice=><option key={choice.id} value={choice.id}>{choice.name}{choice.held?' · held':' · draw at trigger'}</option>)}
+        </select></label>}
+       <button className={button} disabled={saving||player?.actionUsed||selectedAction==='Ready'&&!!campaign.characterIdentity&&!readyChoices.some(choice=>choice.id===readyChoice)}
+        onClick={()=>void apply(()=>tacticalAction(campaign,'nighthawk',selectedAction,{target,weaponId:selectedAction==='Ready'?readyChoice:undefined}),selectedAction+' resolved.')}>Use Action</button>
        {rogue&&level>=2&&['Dash','Disengage','Hide'].includes(selectedAction)&&<button className={button} disabled={saving||player?.bonusActionUsed} onClick={()=>void apply(()=>tacticalAction(campaign,'nighthawk',selectedAction,{bonus:true}),selectedAction+' resolved.')}>Cunning Action</button>}
        {rogue&&level>=3&&<button className={button} disabled={saving||player?.bonusActionUsed} onClick={()=>void apply(()=>tacticalAction(campaign,'nighthawk','Steady Aim'),'Steady Aim ready.')}>Steady Aim</button>}
        {tactical?.grapples?.nighthawk&&<button className={button} disabled={saving||player?.actionUsed} onClick={()=>void apply(()=>escapeTacticalGrapple(campaign,'nighthawk'),'Escape checked.')}>Escape grapple</button>}

@@ -1,5 +1,6 @@
 import {unifiedCarriedWeaponChoices,withUnifiedCarriedWeaponAttack} from './companionEncounter';
-import type {OrdinaryAttackMode} from './ordinaryWeaponCombat';
+import {accessibleOrdinaryAttacks,ordinaryAttackProfile,planOrdinaryWeaponAttack,type OrdinaryAttackMode} from './ordinaryWeaponCombat';
+import {unifiedHeldWeapons} from './companionEncounter';
 import {magicProtectionBonus} from './magicEquipment';
 import {getMonster} from './monsterCompendium';
 import {recordMonsterSighting,recordMonsterAbility} from './monsterKnowledge';
@@ -179,12 +180,65 @@ export function tacticalMove(campaign:Campaign,id:string,destination:Square,rand
  return markReadiedTrigger(campaign,moved,id);
 }
 
+export type TacticalReactionWeaponChoice={
+ id:string;itemId?:string;name:string;reach:number;damageDice:string;
+ attackBonus:number;damageModifier:number;damageType:import('./subclassCombatRules').DamageType;
+ hands:{main?:string;off?:string};interactions:string[];held:boolean;
+};
+/** Reaction attacks do not receive the Attack action's weapon interaction;
+ * a readied Attack action does, but no free object interaction occurs off-turn.
+ * Attack choices are derived from physical hands, not encounterLoadout. */
+export function tacticalReactionWeaponChoices(campaign:Campaign,kind:'opportunity'|'ready',
+ targetId?:string):TacticalReactionWeaponChoice[]{
+ const battle=campaign.companionEncounter;
+ if(!battle||battle.mode!=='unified'||!campaign.characterIdentity||battle.status!=='active')return [];
+ const hands=unifiedHeldWeapons(campaign),actor=battle.participants.nighthawk;
+ if(!actor)return [];
+ const target=targetId?battle.participants[targetId]:undefined;
+ const candidate=(reach=5)=>{
+  if(!target)return true;
+  if(kind==='ready')return distanceFeet(actor,target)<=reach;
+  const movement=battle.pendingOpportunity;
+  return !!movement&&movement.moverId===targetId&&distanceFeet(actor,movement.from)<=reach&&distanceFeet(actor,movement.to)>reach;
+ };
+ const unarmed=ordinaryAttackProfile(campaign,'unarmed','unarmed');
+ const result:TacticalReactionWeaponChoice[]=[];
+ if(unarmed&&candidate(5))result.push({
+  id:'unarmed',name:'Unarmed Strike',reach:5,damageDice:unarmed.damageDice,
+  attackBonus:unarmed.attackBonus,damageModifier:unarmed.damageModifier,
+  damageType:'Bludgeoning',hands,interactions:[],held:true
+ });
+ for(const option of accessibleOrdinaryAttacks(campaign)){
+  if(!option.itemId||option.mode!=='melee'&&option.mode!=='versatile')continue;
+  const item=ITEM_BY_ID[option.itemId];
+  if(!item||weaponAttackProfile(item).rangedWeapon)continue;
+  const held=[hands.main,hands.off].includes(item.id);
+  if(kind==='opportunity'&&!held)continue;
+  const plan=planOrdinaryWeaponAttack(campaign,kind==='opportunity'?{...option,action:'bonus'}:option,{
+   hands,objectInteractionUsed:true
+  });
+  if(!plan.eligible||plan.interactions.some(step=>step.includes('improvised:')))continue;
+  if(!candidate(option.reach))continue;
+  const verified=nighthawkEquippedAttack(campaign,item.id);
+  if(!verified)continue;
+  result.push({
+   id:option.id,itemId:item.id,name:option.name,reach:option.reach,
+   damageDice:option.damageDice,attackBonus:verified.attackModifier,
+   damageModifier:verified.damageModifier,
+   damageType:weaponAttackProfile(item).damageType??'Bludgeoning',
+   hands:plan.hands,interactions:plan.interactions,held
+  });
+ }
+ return result;
+}
 function markReadiedTrigger(before:Campaign,after:Campaign,id:string):Campaign{
  const battle=after.companionEncounter,state=battle?.phaseThree,old=before.companionEncounter;
  if(!battle||!state?.readied||id==='nighthawk'||state.readied!=='*'&&state.readied!==id||sameSide(battle,'nighthawk',id)||battle.pendingOpportunity)return after;
  const player=battle.participants.nighthawk,target=battle.participants[id],previous=old?.participants[id];
- const weapon=ITEM_BY_ID[before.encounterLoadout?.weaponId??''];
- const reach=weapon?weaponAttackProfile(weapon).reach:5;
+ const readyId=state.readiedWeaponId;
+ const readyChoices=tacticalReactionWeaponChoices(before,'ready');
+ const selected=readyChoices.find(choice=>choice.id===readyId)??(!readyId?readyChoices.find(choice=>choice.held&&choice.itemId):undefined);
+ const reach=selected?.reach??5;
  if(!previous||!target||target.hp<=0||player.hp<=0||player.reactionUsed||
   distanceFeet(player,previous)<=reach||distanceFeet(player,target)>reach||!companionLineOfSight(battle,player,target))return after;
  return {...after,companionEncounter:{...battle,phaseThree:{...state,pendingReady:{target:id}}}};
@@ -225,7 +279,7 @@ function useMonsterNimbleEscape(campaign:Campaign,id:string,action:'Hide'|'Disen
   log:[...battle.log,id+' uses Nimble Escape ('+action+').']}};
  return recordMonsterAbility(next,profile.profile,'nimble-escape');
 }
-export function tacticalAction(campaign:Campaign,id:string,action:TacticalAction,options:{bonus?:boolean;target?:string;detail?:string}={},random=rollDie):Campaign{
+export function tacticalAction(campaign:Campaign,id:string,action:TacticalAction,options:{bonus?:boolean;target?:string;detail?:string;weaponId?:string}={},random=rollDie):Campaign{
  const {battle,state}=requireTurn(campaign,id);
  const actor=battle.participants[id],target=options.target?battle.participants[options.target]:undefined;
  const player=id==='nighthawk';
@@ -264,7 +318,15 @@ export function tacticalAction(campaign:Campaign,id:string,action:TacticalAction
  const used=useCompanionAction(campaign,id,action);
  const next=used.companionEncounter!;
  if(action==='Help')return {...used,companionEncounter:{...next,phaseThree:{...state,help:{by:id,target:options.target!},note:'Help is available to the next ally attacking the distracted target.'}}};
- if(action==='Ready'&&player)return {...used,companionEncounter:{...next,phaseThree:{...state,readied:'*',note:'You have readied a melee attack when a hostile ends a move within reach.'}}};
+ if(action==='Ready'&&player){
+  const choices=tacticalReactionWeaponChoices(campaign,'ready');
+  const selected=options.weaponId?choices.find(choice=>choice.id===options.weaponId):
+   choices.find(choice=>choice.held&&choice.itemId)??choices.find(choice=>choice.id==='unarmed');
+  if(!selected)throw Error('Choose an available melee weapon for the readied Attack action');
+  return {...used,companionEncounter:{...next,phaseThree:{...state,readied:'*',
+   readiedWeaponId:selected.id,note:'Readied melee Attack with '+selected.name+
+   ' (reaction uses the selected weapon and any legal Attack draw).'}}};
+ }
  // Contextual actions reserve their action here. Any additional effect must
  // be supplied by a supported DM transaction.
  return {...used,companionEncounter:{...next,phaseThree:{...state,note:options.detail?.trim().slice(0,120)||action+' recorded for DM adjudication.'}}};
@@ -311,23 +373,43 @@ export function tacticalPlayerSpell(campaign:Campaign,spell:string,targetId:stri
  throw Error('This spell requires DM adjudication.');
 }
 
-export function resolveTacticalReaction(campaign:Campaign,accept:boolean|'shield',random=rollDie):Campaign{
+export function resolveTacticalReaction(campaign:Campaign,accept:boolean|'shield',random=rollDie,weaponChoiceId?:string):Campaign{
  const {battle,state}=combat(campaign);
  if(state.pendingHit)return resolveTacticalIncomingHit(campaign,accept);
  const pending=battle.pendingOpportunity,readied=state.pendingReady;
  const id=readied?.target??pending?.moverId;
  if(!id||!readied&&!pending?.attackerIds.includes('nighthawk'))throw Error('No player reaction attack is available.');
- if(accept===false)return readied?{...campaign,companionEncounter:{...battle,phaseThree:{...state,pendingReady:undefined,readied:undefined}}}:declineTacticalOpportunity(campaign,'nighthawk');
+ if(accept===false)return readied?{...campaign,companionEncounter:{...battle,phaseThree:{...state,pendingReady:undefined,readied:undefined,readiedWeaponId:undefined}}}:declineTacticalOpportunity(campaign,'nighthawk');
  if(accept==='shield')throw Error('Shield requires an incoming hit.');
- const attack=nighthawkEquippedAttack(campaign),item=ITEM_BY_ID[attack?.weaponId??''],target=battle.participants[id];
+ const target=battle.participants[id];
  if(!target||target.armorClass===undefined)throw Error('No reaction target is available.');
+ if(campaign.characterIdentity){
+  const kind=readied?'ready':'opportunity';
+  const choices=tacticalReactionWeaponChoices(campaign,kind,id);
+  const selectedId=readied?state.readiedWeaponId:weaponChoiceId;
+  const selected=selectedId?choices.find(choice=>choice.id===selectedId):
+   choices.find(choice=>choice.held&&!!choice.itemId)??choices.find(choice=>choice.id==='unarmed');
+  if(!selected)throw Error(readied?'Readied weapon is no longer available':'Cannot draw or change weapons during an Opportunity Attack');
+  const mode=companionAttackRollMode(campaign,'nighthawk',id,selected.itemId);
+  const {kept}=d20Pair(random,!!mode.attackAdvantage,!!mode.attackDisadvantage);
+  const damage=selected.damageDice==='1'?1:rollDamage(selected.damageDice,kept===20,random);
+  const resolved=resolveCompanionOpportunityAttack(campaign,'nighthawk',id,kept,
+   selected.attackBonus,target.armorClass,damage,selected.damageModifier,selected.damageType,!!readied);
+  const current=resolved.companionEncounter!;
+  return {...resolved,companionEncounter:{...current,weaponHands:selected.hands,
+   // No free object interaction can be consumed outside the player's turn.
+   weaponObjectInteractionUsed:battle.weaponObjectInteractionUsed,
+   log:[...battle.log,...selected.interactions.map(entry=>'Readied attack: '+entry),
+    ...current.log.slice(battle.log.length)]}};
+ }
+ // Legacy non-imported encounters retain their established handoff.
+ const attack=nighthawkEquippedAttack(campaign),item=ITEM_BY_ID[attack?.weaponId??''];
  const melee=attack&&item&&!weaponAttackProfile(item).rangedWeapon;
  const mode=companionAttackRollMode(campaign,'nighthawk',id);
  const {kept}=d20Pair(random,!!mode.attackAdvantage,!!mode.attackDisadvantage);
  const strength=npcAbility(campaign,'nighthawk','str');
  return resolveCompanionOpportunityAttack(campaign,'nighthawk',id,kept,melee?attack.attackModifier:strength+(campaign.character?.proficiencyBonus??2),target.armorClass,
   melee?rollDamage(attack.damageDice,kept===20,random):1,melee?attack.damageModifier:strength,melee?weaponAttackProfile(item).damageType??'Bludgeoning':'Bludgeoning',!!readied);
-
 }
 
 export function tacticalEndTurn(campaign:Campaign,random=rollDie):Campaign{

@@ -46,7 +46,7 @@ export type TacticalState={
  shield?:true;concentrationCheck?:number;
  grapples?:Record<string,{by:string;dc:number}>;
  help?:{by:string;target:string};
- readied?:string;pendingReady?:{target:string};
+ readied?:string;readiedWeaponId?:string;pendingReady?:{target:string};
  pendingHit?:IncomingHit;outcome?:EncounterOutcome;note?:string;
  actors:Record<string,{ammunition:number;hidden?:number;spellUses?:Record<string,number>}>;
 };

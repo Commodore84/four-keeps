@@ -376,7 +376,18 @@ export function companionOpportunityCandidates(battle:CompanionEncounter,moverId
  const mover=battle.participants[moverId];
  if(!mover||mover.disengaged)return [];
  const within=(a:Cell,b:Cell,feet:number)=>Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y))*5<=feet;
- return Object.entries(battle.participants).filter(([id,actor])=>id!==moverId&&actor.hp>0&&!actor.reactionUsed&&(!mover.faction||!actor.faction||mover.faction!==actor.faction)&&(!battle.phaseThree||companionCanSee(battle,actor,{...mover,...from}))&&within(actor,from,actor.reachFeet??5)&&!within(actor,to,actor.reachFeet??5)).map(([id])=>id);
+ const threatReach=(id:string,actor:CompanionEncounter['participants'][string])=>{
+  if(id!=='nighthawk'||battle.mode!=='unified'||!battle.phaseThree)return [actor.reachFeet??5];
+  const hands=battle.weaponHands??{};
+  return [5,...[hands.main,hands.off].flatMap(held=>{
+   const item=ITEMS.find(w=>w.id===held&&w.category==='weapon');
+   if(!item||weaponAttackProfile(item).rangedWeapon)return [];
+   // A two-handed weapon cannot threaten while both hands are occupied.
+   if(item.properties?.includes('Two-Handed')&&hands.main&&hands.off)return [];
+   return [weaponAttackProfile(item).reach];
+  })];
+ };
+ return Object.entries(battle.participants).filter(([id,actor])=>id!==moverId&&actor.hp>0&&!actor.reactionUsed&&(!mover.faction||!actor.faction||mover.faction!==actor.faction)&&(!battle.phaseThree||companionCanSee(battle,actor,{...mover,...from}))&&threatReach(id,actor).some(reach=>within(actor,from,reach)&&!within(actor,to,reach))).map(([id])=>id);
 }
 /** Explicit faction and melee reach configuration. Unset factions remain unknown. */
 /** Explicit DM-defined enemy. Statistics are required; no monster stat block is invented. */
@@ -773,7 +784,7 @@ export function endCompanionTurn(campaign:Campaign,actorId:string,rollBurning=()
  const ammunitionPoisonExpired=!!battle.poisonedAmmunition&&nextId==='nighthawk'&&nextRound>=battle.poisonedAmmunition.expiresRound;
  const poisonExpired=basicPoison&&nextId==='nighthawk'&&nextRound>=basicPoison.expiresRound;
  const advanced=save(clocked,{...afterOil,...(afterOil.phaseThree?{phaseThree:{...afterOil.phaseThree,
-  ...(nextId==='nighthawk'?{shield:undefined,readied:undefined}:{}),
+  ...(nextId==='nighthawk'?{shield:undefined,readied:undefined,readiedWeaponId:undefined}:{}),
   ...(afterOil.phaseThree.help?.by===nextId?{help:undefined}:{})}}:{}),web:afterOil.web?{...afterOil.web,checked:[]}:undefined,...{weaponFollowup:undefined},...(nextId==='nighthawk'?{lightAttack:undefined,cleaveUsed:undefined,weaponSlow:undefined,weaponObjectInteractionUsed:false}:{}),groundOil:afterOil.groundOil?.filter(o=>o.ignitedRound===undefined?nextRound<o.expiresRound:nextRound<o.ignitedRound+2||nextRound===o.ignitedRound+2&&next<=o.ignitedTurn!).map(o=>({...o,damagedActorsThisTurn:[]})),...(poisonExpired?{basicPoison:undefined}:{}),...(ammunitionPoisonExpired?{poisonedAmmunition:undefined}:{}),...(objects?{objects}:{}),participants,groundEntries:undefined,turnIndex:next,round:battle.round+(next===0?1:0),log:[...battle.log,actorId+' ended turn']});
  if(!battle.burningCreatures?.includes(nextId)||participants[nextId].deathSaves?.dead||
     (participants[nextId].actorKind==='enemy'&&participants[nextId].hp===0))return advanced;
@@ -1130,7 +1141,7 @@ export function resolveCompanionOpportunityAttack(campaign:Campaign,attackerId:s
  const hit=roll===20||(roll!==1&&roll+modifier>=targetAC);
  const raw=hit?Math.max(0,damage+damageModifier):0;
  const {taken,updated}=resolveTypedCompanionDamage(campaign,targetId,target,raw,damageType,roll===20);
- return save(campaign,{...battle,...(readied&&battle.phaseThree?{phaseThree:{...battle.phaseThree,pendingReady:undefined,readied:undefined}}:{}),pendingOpportunity:battle.pendingOpportunity?.destination?{...battle.pendingOpportunity,attackerIds:battle.pendingOpportunity.attackerIds.filter(id=>id!==attackerId)}:battle.pendingOpportunity&&battle.pendingOpportunity.attackerIds.some(id=>id!==attackerId)?{...battle.pendingOpportunity,attackerIds:battle.pendingOpportunity.attackerIds.filter(id=>id!==attackerId)}:undefined,participants:{...battle.participants,[attackerId]:{...attacker,reactionUsed:true},[targetId]:updated},log:[...battle.log,attackerId+' opportunity attack vs '+targetId+': '+(hit?'hit for '+taken:'miss')+' (DM verified reach trigger)']});
+ return save(campaign,{...battle,...(readied&&battle.phaseThree?{phaseThree:{...battle.phaseThree,pendingReady:undefined,readied:undefined,readiedWeaponId:undefined}}:{}),pendingOpportunity:battle.pendingOpportunity?.destination?{...battle.pendingOpportunity,attackerIds:battle.pendingOpportunity.attackerIds.filter(id=>id!==attackerId)}:battle.pendingOpportunity&&battle.pendingOpportunity.attackerIds.some(id=>id!==attackerId)?{...battle.pendingOpportunity,attackerIds:battle.pendingOpportunity.attackerIds.filter(id=>id!==attackerId)}:undefined,participants:{...battle.participants,[attackerId]:{...attacker,reactionUsed:true},[targetId]:updated},log:[...battle.log,attackerId+' opportunity attack vs '+targetId+': '+(hit?'hit for '+taken:'miss')+' (DM verified reach trigger)']});
 }
 export function finishCompanionEncounter(campaign:Campaign):Campaign{
  const battle=encounter(campaign);
