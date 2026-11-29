@@ -22,25 +22,30 @@ export function performNpcClassAction(campaign:Campaign,id:string,name:string,ta
   throw Error('A conscious class NPC must act on its own tactical turn.');
  const cls=ally.classId,level=ally.level;
  const allowed:Record<string,string[]>={
-  'Rage':['barbarian'],'Second Wind':['fighter'],'Action Surge':['fighter'],
+  'Rage':['barbarian'],'Reckless Attack':['barbarian'],'Sacred Weapon':['paladin'],'Second Wind':['fighter'],'Action Surge':['fighter'],
   'Lay on Hands':['paladin'],'Healing Word':['bard','cleric','druid'],
   'Cure Wounds':['bard','cleric','druid','paladin','ranger'],
   'Fire Bolt':['wizard','sorcerer'],'Eldritch Blast':['warlock'],
   'Produce Flame':['druid'],'Sacred Flame':['cleric'],'Vicious Mockery':['bard'],
   'Hunter’s Mark':['ranger'],'Divine Smite':['paladin'],'Bardic Inspiration':['bard'],
-  'Martial Arts':['monk'], 'Patient Defense':['monk'], 'Divine Spark':['cleric'], 'Innate Sorcery':['sorcerer']
+  'Preserve Life':['cleric'], 'Land’s Aid':['druid'], 'Flurry of Blows':['monk'], 'Martial Arts':['monk'], 'Patient Defense':['monk'], 'Divine Spark':['cleric'], 'Innate Sorcery':['sorcerer']
  };
  if(!allowed[name]?.includes(cls))throw Error('Unverified NPC class action.');
+ if(name==='Preserve Life'&&(level<3||ally.subclassId!=='life'))throw Error('Preserve Life requires a level-three Life Domain Cleric.');
+ if(name==='Land’s Aid'&&(level<3||ally.subclassId!=='land'))throw Error('Land’s Aid requires a level-three Circle of the Land Druid.');
+ if(name==='Sacred Weapon'&&(level<3||ally.subclassId!=='devotion'))throw Error('Sacred Weapon requires a level-three Oath of Devotion Paladin.');
+ if(name==='Flurry of Blows'&&level<2)throw Error('Flurry of Blows requires a level-two Monk.');
  if((['Divine Smite','Action Surge','Patient Defense','Divine Spark'].includes(name))&&level<2)throw Error('This NPC class action unlocks at level two.');
- const bonus=['Rage','Second Wind','Lay on Hands','Healing Word','Hunter’s Mark','Divine Smite','Bardic Inspiration','Martial Arts','Patient Defense','Innate Sorcery'].includes(name);
- if(bonus?actor.bonusActionUsed:actor.actionUsed&&name!=='Action Surge')throw Error('This NPC already spent that action.');
+ const free=name==='Reckless Attack'||name==='Sacred Weapon';
+ const bonus=['Rage','Second Wind','Lay on Hands','Healing Word','Hunter’s Mark','Divine Smite','Bardic Inspiration','Martial Arts','Flurry of Blows','Patient Defense','Innate Sorcery'].includes(name);
+ if(!free&&(bonus?actor.bonusActionUsed:actor.actionUsed&&name!=='Action Surge'))throw Error('This NPC already spent that action.');
  if(name==='Action Surge'&&(!actor.actionUsed||state.actionSurge))throw Error('Action Surge requires a spent action and is once per turn.');
  const cap=npcClassResourceCaps(cls,level);
  const key=({
   Rage:'Rage','Second Wind':'Second Wind','Action Surge':'Action Surge',
   'Lay on Hands':'Lay on Hands','Healing Word':'Spell Slot 1','Cure Wounds':'Spell Slot 1',
   'Hunter’s Mark':'Spell Slot 1','Divine Smite':'Spell Slot 1',
-  'Bardic Inspiration':'Bardic Inspiration','Patient Defense':'Focus Point','Divine Spark':'Channel Divinity','Innate Sorcery':'Innate Sorcery'
+  'Bardic Inspiration':'Bardic Inspiration','Flurry of Blows':'Focus Point','Patient Defense':'Focus Point','Divine Spark':'Channel Divinity','Preserve Life':'Channel Divinity','Sacred Weapon':'Channel Divinity','Land’s Aid':'Wild Shape','Innate Sorcery':'Innate Sorcery'
  } as Record<string,NpcClassResource>)[name];
  let chosenKey=key;
  if(name==='Hunter’s Mark'&&(state.classUsed?.['Favored Enemy']??0)<(cap['Favored Enemy']??0))chosenKey='Favored Enemy';
@@ -54,30 +59,47 @@ export function performNpcClassAction(campaign:Campaign,id:string,name:string,ta
  const target=targetId?battle.participants[targetId]:undefined;
  const allied=targetId==='nighthawk'||!!target&&target.faction===actor.faction;
  const inRange=(feet:number)=>!!target&&distanceFeet(actor,target)<=feet;
- if(['Healing Word','Cure Wounds','Lay on Hands','Bardic Inspiration'].includes(name)&&
+ if(['Healing Word','Cure Wounds','Lay on Hands','Bardic Inspiration','Preserve Life'].includes(name)&&
   (!target||!allied||!inRange(name==='Healing Word'||name==='Bardic Inspiration'?60:5)))
   throw Error('Choose a legal allied target in range.');
  if(name==='Bardic Inspiration'&&(targetId==='nighthawk'||targetId===id||target?.hp===0))
   throw Error('Player Bardic Inspiration resolution is not yet supported.');
- if(['Fire Bolt','Eldritch Blast','Produce Flame','Sacred Flame','Vicious Mockery','Hunter’s Mark'].includes(name)&&
-  (!target||allied||target.hp<=0||!inRange(name==='Hunter’s Mark'?90:name==='Produce Flame'||name==='Sacred Flame'||name==='Vicious Mockery'?60:120)))
+ if(['Fire Bolt','Eldritch Blast','Produce Flame','Sacred Flame','Vicious Mockery','Hunter’s Mark','Land’s Aid'].includes(name)&&
+  (!target||allied||target.hp<=0||!inRange(name==='Hunter’s Mark'?90:name==='Produce Flame'||name==='Sacred Flame'||name==='Vicious Mockery'||name==='Land’s Aid'?60:120)))
   throw Error('Choose a living enemy in range.');
  if(name==='Rage'&&state.rageActive)throw Error('This Barbarian is already raging.');
+ if(name==='Reckless Attack'&&(state.recklessAttack||actor.actionUsed||state.attacksThisTurn||!state.rageActive))throw Error('Reckless Attack must be declared before the first attack while raging.');
+ if(name==='Sacred Weapon'&&(state.sacredWeapon||actor.actionUsed||(state.attacksThisTurn??0)>0))throw Error('Sacred Weapon must be activated with the next Attack action.');
  if(name==='Divine Smite'&&(!target||allied||!phase.lastRoll?.hit||
   phase.lastRoll.actor!==id||phase.lastRoll.target!==targetId||!inRange(5)||state.divineSmiteUsed))
   throw Error('Divine Smite requires the Paladin’s latest successful melee hit.');
  if(name==='Second Wind'&&targetId!==undefined&&targetId!==id)throw Error('Second Wind only heals its user.');
+ if(name==='Preserve Life'&&(!target||target.hp<=0||!allied||!inRange(30)||target.hp>=Math.ceil(target.maxHp/2)))throw Error('Preserve Life requires a bloodied ally within 30 feet.');
  if(name==='Divine Spark'&&(!target||!inRange(30)||target.hp<=0))
   throw Error('Divine Spark needs a creature in range.');
  if(name==='Innate Sorcery'&&state.innateSorcery)throw Error('Innate Sorcery is already active.');
 
- if(name==='Martial Arts'&&(!target||allied||!inRange(5)||target.hp<=0))
+ if((name==='Martial Arts'||name==='Flurry of Blows')&&(!target||allied||!inRange(5)||target.hp<=0))
   throw Error('Martial Arts requires a living hostile target within 5 feet.');
  let next=campaign;
  if(name==='Second Wind')next=healCompanion(next,id,roll(random,10)+level);
  else if(name==='Lay on Hands')next=healCompanion(next,targetId!,cost);
- else if(name==='Healing Word')next=healCompanion(next,targetId!,roll(random,4)+roll(random,4)+3);
- else if(name==='Cure Wounds')next=healCompanion(next,targetId!,roll(random,8)+roll(random,8)+3);
+ else if(name==='Preserve Life')next=healCompanion(next,targetId!,Math.min(5*level,Math.max(0,Math.ceil(target!.maxHp/2)-target!.hp)));
+ else if(name==='Healing Word')next=healCompanion(next,targetId!,roll(random,4)+roll(random,4)+3+(ally.subclassId==='life'?3:0));
+ else if(name==='Cure Wounds')next=healCompanion(next,targetId!,roll(random,8)+roll(random,8)+3+(ally.subclassId==='life'?3:0));
+ else if(name==='Land’s Aid'){
+  // Simplified target-centered choice: affect the chosen foe, and heal the most
+  // injured conscious ally inside the same 10-foot sphere.
+  const foe=phase.scenario.actors.find(a=>a.id===targetId);
+  const con=foe?Math.floor(((getMonster(foe.profile)?.abilities.con??10)-10)/2):0;
+  const necrotic=roll(random,6)+roll(random,6);
+  const saved=roll(random,20)+con>=13;
+  next=damageCompanion(next,targetId!,saved?Math.floor(necrotic/2):necrotic,'Necrotic');
+  const candidates=Object.entries(battle.participants).filter(([,member])=>
+   member.faction===actor.faction&&member.hp>0&&member.hp<member.maxHp&&distanceFeet(member,target!)<=10);
+  candidates.sort((a,b)=>(b[1].maxHp-b[1].hp)-(a[1].maxHp-a[1].hp));
+  if(candidates.length)next=healCompanion(next,candidates[0][0],roll(random,6)+roll(random,6));
+ }
  else if(name==='Divine Smite')next=damageCompanion(next,targetId!,roll(random,8)+roll(random,8),'Radiant');
  else if(name==='Divine Spark'){
   const amount=roll(random,8)+3;
@@ -89,6 +111,9 @@ export function performNpcClassAction(campaign:Campaign,id:string,name:string,ta
    else next=damageCompanion(next,targetId!,Math.floor(amount/2),'Radiant');
   }
  }
+ else if(name==='Reckless Attack'||name==='Sacred Weapon'){
+  // Status is recorded below; combat attack resolution consumes the effect.
+ }
  else if(name==='Innate Sorcery'){
   // The first-wave effect is stored on the combat actor; no spell or damage is invented.
  }
@@ -98,6 +123,34 @@ export function performNpcClassAction(campaign:Campaign,id:string,name:string,ta
    [id]:{...self,disengaged:true,dodging:true}}}};
  }
 
+ else if(name==='Flurry of Blows'){
+  const before=next.companionEncounter!,original=before.participants[id];
+  for(let strike=0;strike<2;strike++){
+   const current=next.companionEncounter!,foe=current.participants[targetId!];
+   if(!foe||foe.hp<=0)break;
+   const allowed={...next,companionEncounter:{...current,participants:{...current.participants,
+    [id]:{...current.participants[id],actionUsed:false}}}};
+   const mode=companionAttackRollMode(allowed,id,targetId!);
+   const first=roll(random,20),second=mode.attackAdvantage!==mode.attackDisadvantage?roll(random,20):undefined;
+   const kept=second===undefined?first:mode.attackAdvantage?Math.max(first,second):Math.min(first,second);
+   next=attackCompanion(allowed,id,targetId!,first,5,foe.armorClass??10,
+    roll(random,6)+(kept===20?roll(random,6):0),3,'Bludgeoning',5,second);
+   const hit=!!next.companionEncounter?.phaseThree?.lastRoll?.hit;
+   if(hit&&ally.subclassId==='open-hand'&&
+      !next.companionEncounter!.participants[targetId!].conditions.includes('Prone')){
+    const dex=phase.scenario.actors.find(a=>a.id===targetId);
+    const modifier=dex?Math.floor(((getMonster(dex.profile)?.abilities.dex??10)-10)/2):0;
+    if(roll(random,20)+modifier<13){
+     const battle2=next.companionEncounter!,victim=battle2.participants[targetId!];
+     next={...next,companionEncounter:{...battle2,participants:{...battle2.participants,
+      [targetId!]:{...victim,conditions:[...victim.conditions,'Prone']}}}};
+    }
+   }
+  }
+  const after=next.companionEncounter!;
+  next={...next,companionEncounter:{...after,participants:{...after.participants,
+   [id]:{...after.participants[id],actionUsed:original.actionUsed}}}};
+ }
  else if(name==='Martial Arts'){
   const before=next.companionEncounter!,old=before.participants[id];
   // Allow a distinct Unarmed Strike as a Bonus Action via the existing hit
@@ -150,20 +203,27 @@ export function performNpcClassAction(campaign:Campaign,id:string,name:string,ta
    const a=roll(random,20),second=advantage!==mode.attackDisadvantage?roll(random,20):undefined;
    const kept=second===undefined?a:advantage?Math.max(a,second):Math.min(a,second);
    const faces=name==='Produce Flame'?8:10;
+   const cantripDamage=roll(random,faces)+(kept===20?roll(random,faces):0);
    next=attackCompanion(next,id,targetId!,a,5,target!.armorClass??10,
-    roll(random,faces)+(kept===20?roll(random,faces):0),0,
-    name==='Eldritch Blast'?'Force':'Fire',name==='Produce Flame'?60:120,second);
+    cantripDamage,0,name==='Eldritch Blast'?'Force':'Fire',
+    name==='Produce Flame'?60:120,second);
+   // 2024 Evoker Potent Cantrip (level 3): missed damaging cantrips still deal half.
+   if(ally.subclassId==='evoker'&&level>=3&&
+      !next.companionEncounter?.phaseThree?.lastRoll?.hit)
+    next=damageCompanion(next,targetId!,Math.floor(cantripDamage/2),'Fire');
   }
  }
  const updated=next.companionEncounter!,current=updated.phaseThree!,used=current.actors[id];
  return {...next,companionEncounter:{...updated,
   participants:{...updated.participants,[id]:{...updated.participants[id],
-   ...(bonus?{bonusActionUsed:true}:{actionUsed:name==='Action Surge'?false:true})}},
+   ...(free?{}:bonus?{bonusActionUsed:true}:{actionUsed:name==='Action Surge'?false:true})}},
   phaseThree:{...current,actors:{...current.actors,[id]:{
    ...used,
    ...(chosenKey?{classUsed:{...used.classUsed,[chosenKey]:(used.classUsed?.[chosenKey]??0)+cost}}:{}),
    ...(name==='Hunter’s Mark'?{markedTarget:targetId}:{}),
    ...(name==='Rage'?{rageActive:true}:{}),
+   ...(name==='Reckless Attack'?{recklessAttack:true}:{}),
+   ...(name==='Sacred Weapon'?{sacredWeapon:true}:{}),
    ...(name==='Innate Sorcery'?{innateSorcery:true,innateExpiresRound:updated.round+9}:{}),
    ...((chosenKey==='Spell Slot 1'||chosenKey==='Spell Slot 2')?{spellSlotExpendedThisTurn:true}:{}),
    ...(name==='Action Surge'?{actionSurge:true,attacksThisTurn:0}:{}),

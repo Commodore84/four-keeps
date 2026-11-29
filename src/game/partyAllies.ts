@@ -4,11 +4,12 @@ import {battlefieldBlocked} from './battlefield';
 import {validateBattlefieldAccess} from './battlefieldGenerator';
 import {NPC_CLASS_IDS,npcCombatProfile,type NpcClassId} from './npcClassKits';
 import {npcLevelHp,validNpcResourceUsage,type NpcClassResource} from './npcClassResources';
+import {validNpcSubclass,type NpcSubclassId} from './npcSubclasses';
 
 /** Trial NPC allies are not full 2024 PC class sheets and do not inflate XP budgets. */
 export type PartyAllyProfile='guard'|'scout'|'bandit'|(`npc-${NpcClassId}`);
 export interface PartyAlly{
- id:string;name:string;profile:PartyAllyProfile;classId?:NpcClassId;level?:number;resourceUsed?:Partial<Record<NpcClassResource,number>>;active:boolean;
+ id:string;name:string;profile:PartyAllyProfile;classId?:NpcClassId;level?:number;subclassId?:NpcSubclassId;resourceUsed?:Partial<Record<NpcClassResource,number>>;active:boolean;
  currentHp:number;maxHp:number;joinedAt:string;
 }
 const profiles=['guard','scout','bandit'];
@@ -17,11 +18,11 @@ const valid=(a:unknown):a is PartyAlly=>{
  const v=a as PartyAlly;
  return typeof v.id==='string'&&/^ally-[a-z0-9]{5,16}$/.test(v.id)&&
   typeof v.name==='string'&&v.name.trim()===v.name&&v.name.length>=2&&v.name.length<=40&&
-  (profiles.includes(v.profile)?v.classId===undefined&&v.level===undefined&&v.resourceUsed===undefined:
-   v.classId!==undefined&&NPC_CLASS_IDS.includes(v.classId)&&v.profile===npcCombatProfile(v.classId)&&Number.isInteger(v.level)&&v.level!>=1&&v.level!<=3&&
+  (profiles.includes(v.profile)?v.classId===undefined&&v.level===undefined&&v.subclassId===undefined&&v.resourceUsed===undefined:
+   v.classId!==undefined&&NPC_CLASS_IDS.includes(v.classId)&&v.profile===npcCombatProfile(v.classId)&&Number.isInteger(v.level)&&v.level!>=1&&v.level!<=3&&(v.level===3?validNpcSubclass(v.classId,v.level!,v.subclassId):v.subclassId===undefined)&&
     (v.resourceUsed===undefined||validNpcResourceUsage(v.classId,v.level!,v.resourceUsed)))&&
   typeof v.active==='boolean'&&
-  Number.isInteger(v.maxHp)&&v.maxHp===(v.classId?npcLevelHp(v.classId,v.level!):(TACTICAL_PROFILES as Record<string,{hp:number}>)[v.profile]?.hp)&&
+  Number.isInteger(v.maxHp)&&v.maxHp===(v.classId?npcLevelHp(v.classId,v.level!)+(v.subclassId==='draconic'?3:0):(TACTICAL_PROFILES as Record<string,{hp:number}>)[v.profile]?.hp)&&
   Number.isInteger(v.currentHp)&&v.currentHp>=0&&v.currentHp<=v.maxHp&&
   typeof v.joinedAt==='string'&&!Number.isNaN(Date.parse(v.joinedAt));
 };
@@ -112,14 +113,16 @@ export function savePartyBattleHealth(campaign:Campaign):Campaign{
 
 
 /** During development, DM confirms a companion has earned level 2 or 3. */
-export function advancePartyAlly(campaign:Campaign,id:string,confirmed:boolean):Campaign{
+export function advancePartyAlly(campaign:Campaign,id:string,confirmed:boolean,subclassId?:NpcSubclassId):Campaign{
  if(!confirmed)throw Error('DM approval required for companion advancement.');
  if(campaign.companionEncounter?.status==='active'||campaign.adventureSession?.status==='encounter')
   throw Error('Advance companions outside combat.');
  const ally=campaign.partyAllies?.find(a=>a.id===id);
  if(!ally?.classId||!ally.level||ally.level>=3)throw Error('NPC class level 1–3 advancement only.');
- const maxHp=npcLevelHp(ally.classId,ally.level+1),gain=maxHp-ally.maxHp;
- return {...campaign,partyAllies:campaign.partyAllies!.map(a=>a.id===id?{...a,level:ally.level!+1,maxHp,currentHp:Math.min(maxHp,a.currentHp+gain)}:a)};
+ if(ally.level===2&&!validNpcSubclass(ally.classId,3,subclassId))throw Error('Choose a level-three subclass matching the NPC class.');
+ if(ally.level===1&&subclassId!==undefined)throw Error('Subclasses begin at level three.');
+ const maxHp=npcLevelHp(ally.classId,ally.level+1)+(subclassId==='draconic'?3:0),gain=maxHp-ally.maxHp;
+ return {...campaign,partyAllies:campaign.partyAllies!.map(a=>a.id===id?{...a,level:ally.level!+1,...(subclassId?{subclassId}:{}),maxHp,currentHp:Math.min(maxHp,a.currentHp+gain)}:a)};
 }
 export function restorePartyAllyResources(campaign:Campaign,id:string,confirmed:boolean):Campaign{
  if(!confirmed)throw Error('The DM must confirm a long rest.');
@@ -142,7 +145,7 @@ export function restorePartyAllyShortRest(campaign:Campaign,id:string,confirmed:
  if(ally.classId==='warlock')used['Pact Slot']=0;
  if(ally.classId==='monk')used['Focus Point']=0;
  if(ally.classId==='fighter')recoverOne('Second Wind');
- if(ally.classId==='cleric')recoverOne('Channel Divinity');
+ if(ally.classId==='cleric'||ally.classId==='paladin'&&ally.level>=3)recoverOne('Channel Divinity');
  if(ally.classId==='druid')recoverOne('Wild Shape');
  return {...campaign,partyAllies:campaign.partyAllies!.map(a=>a.id===id?{...a,resourceUsed:used}:a)};
 }

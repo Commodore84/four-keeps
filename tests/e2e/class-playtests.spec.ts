@@ -4719,6 +4719,7 @@ test('iPhone player approves NPC level 2 and 3 and confirms resource recovery',a
  await ally.getByRole('button',{name:'Confirm level'}).click();
  await expect.poll(async()=> (await saved(page))?.partyAllies?.[0]?.level).toBe(2);
  await ally.getByRole('button',{name:'Advance to level 3'}).click();
+ await ally.getByLabel('Companion subclass').selectOption('champion');
  await ally.getByRole('button',{name:'Confirm level'}).click();
  await expect.poll(async()=> (await saved(page))?.partyAllies?.[0]?.level).toBe(3);
  expect((await saved(page)).partyAllies[0].maxHp).toBeGreaterThan(12);

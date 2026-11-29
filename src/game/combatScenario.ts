@@ -53,7 +53,7 @@ export type TacticalState={
  guidedTarget?:{id:string;source:string;expiresRound:number};
  actors:Record<string,{ammunition:number;hidden?:number;spellUses?:Record<string,number>;
   attacksThisTurn?:number;attackNames?:string[];npcExtraAttackAvailable?:boolean;
-  classUsed?:Record<string,number>;markedTarget?:string;inspiration?:number;mocked?:boolean;sneakAttackUsed?:boolean;actionSurge?:boolean;divineSmiteUsed?:boolean;rageActive?:boolean;innateSorcery?:boolean;innateExpiresRound?:number;spellSlotExpendedThisTurn?:boolean}>;
+  classUsed?:Record<string,number>;markedTarget?:string;inspiration?:number;mocked?:boolean;sneakAttackUsed?:boolean;hunterPreyUsed?:boolean;actionSurge?:boolean;divineSmiteUsed?:boolean;rageActive?:boolean;recklessAttack?:boolean;frenzyUsed?:boolean;sacredWeapon?:boolean;innateSorcery?:boolean;innateExpiresRound?:number;spellSlotExpendedThisTurn?:boolean}>;
 };
 export const squareKey=(s:Square)=>s.x+','+s.y;
 export const distanceFeet=(a:Square,b:Square)=>Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y))*5;

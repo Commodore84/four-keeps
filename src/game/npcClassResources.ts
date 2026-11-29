@@ -11,7 +11,7 @@ export function npcClassResourceCaps(id:NpcClassId,level:number):Partial<Record<
  case 'cleric':return {'Spell Slot 1':spellSlots,...(level>=2?{'Channel Divinity':2}:{}),...(level>=3?{'Spell Slot 2':2}:{})};
  case 'druid':return {'Spell Slot 1':spellSlots,...(level>=2?{'Wild Shape':2}:{}),...(level>=3?{'Spell Slot 2':2}:{})};
  case 'monk':return level>=2?{'Focus Point':level}:{};
- case 'paladin':return {'Lay on Hands':5*level,'Spell Slot 1':level>=3?3:2,...(level>=2?{'Divine Smite Free':1}: {})};
+ case 'paladin':return {'Lay on Hands':5*level,'Spell Slot 1':level>=3?3:2,...(level>=2?{'Divine Smite Free':1}: {}),...(level>=3?{'Channel Divinity':2}:{})};
  case 'ranger':return {'Spell Slot 1':level>=3?3:2,'Favored Enemy':2};
  case 'sorcerer':return {'Innate Sorcery':2,'Spell Slot 1':spellSlots,...(level>=2?{'Sorcery Point':level}:{}),...(level>=3?{'Spell Slot 2':2}:{})};
  case 'warlock':return {'Pact Slot':level>=3?2:1};

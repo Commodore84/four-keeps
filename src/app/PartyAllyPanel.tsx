@@ -2,6 +2,7 @@ import {useState} from 'react';
 import type {Campaign} from '../game/campaign';
 import {recruitPartyAlly,setPartyAllyActive,dismissPartyAlly,updatePartyAllyHp,advancePartyAlly,restorePartyAllyResources,restorePartyAllyShortRest} from '../game/partyAllies';
 import {npcClassResourceCaps} from '../game/npcClassResources';
+import {npcSubclassForClass,type NpcSubclassId} from '../game/npcSubclasses';
 import {proposePartyPractice} from '../game/partyPracticeEncounter';
 import type {TargetDifficulty} from '../game/encounterPlanner2024';
 import type {BattlefieldEnvironment} from '../game/battlefieldGenerator';
@@ -18,6 +19,7 @@ export function PartyAllyPanel({campaign,saving,onChange}:{
  const [working,setWorking]=useState(false);
  const [healConfirm,setHealConfirm]=useState('');
  const [advanceConfirm,setAdvanceConfirm]=useState('');
+ const [subclassChoice,setSubclassChoice]=useState<NpcSubclassId|''>('');
  const [restConfirm,setRestConfirm]=useState('');
  const [shortRestConfirm,setShortRestConfirm]=useState('');
  const [practiceDifficulty,setPracticeDifficulty]=useState<TargetDifficulty>('Low');
@@ -50,8 +52,9 @@ export function PartyAllyPanel({campaign,saving,onChange}:{
       onChange={value=>void apply(()=>setPartyAllyActive(campaign,ally.id,value.target.checked),'Updated '+ally.name+' in party')}/>Active in combat</label>
      <button type="button" className="text-xs text-gold underline" disabled={saving||working||unavailable}
       onClick={()=>void apply(()=>dismissPartyAlly(campaign,ally.id,true),'Dismissed '+ally.name)}>Dismiss</button>
+     {ally.subclassId&&<span className="text-xs">Subclass: {npcSubclassForClass(ally.classId!)[0]?.label} — {npcSubclassForClass(ally.classId!)[0]?.automated.length??0} verified feature(s); remaining effects require DM adjudication</span>}
      {ally.classId&&ally.level&&ally.level<3&&<button type="button" className="text-xs text-gold underline"
-      disabled={saving||working||unavailable} onClick={()=>setAdvanceConfirm(ally.id)}>Advance to level {ally.level+1}</button>}
+      disabled={saving||working||unavailable} onClick={()=>{setSubclassChoice('');setAdvanceConfirm(ally.id)}}>Advance to level {ally.level+1}</button>}
      {ally.classId&&<button type="button" className="text-xs text-gold underline"
       disabled={saving||working||unavailable} onClick={()=>setRestConfirm(ally.id)}>Restore class resources after long rest</button>}
      {ally.classId&&<button type="button" className="text-xs text-gold underline"
@@ -61,7 +64,8 @@ export function PartyAllyPanel({campaign,saving,onChange}:{
     </div>
     {advanceConfirm===ally.id&&<div className="flex items-center gap-2 text-xs">
      <span>DM confirms {ally.name} earned level {(ally.level??1)+1}? Class advancement remains partially implemented.</span>
-     <button type="button" disabled={saving||working} onClick={()=>{setAdvanceConfirm('');void apply(()=>advancePartyAlly(campaign,ally.id,true),'Advanced NPC companion')}}>Confirm level</button>
+     {ally.level===2&&ally.classId&&<label>Subclass <select aria-label="Companion subclass" value={subclassChoice} onChange={e=>setSubclassChoice(e.target.value as NpcSubclassId)}><option value="">Choose subclass</option>{npcSubclassForClass(ally.classId).map(s=><option key={s.id} value={s.id}>{s.label}</option>)}</select></label>}
+     <button type="button" disabled={saving||working||(ally.level===2&&!subclassChoice)} onClick={()=>{setAdvanceConfirm('');void apply(()=>advancePartyAlly(campaign,ally.id,true,subclassChoice||undefined),'Advanced NPC companion')}}>Confirm level</button>
      <button type="button" onClick={()=>setAdvanceConfirm('')}>Cancel</button>
     </div>}
     {shortRestConfirm===ally.id&&<div className="flex items-center gap-2 text-xs">
