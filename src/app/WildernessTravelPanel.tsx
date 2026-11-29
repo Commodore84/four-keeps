@@ -2,6 +2,7 @@ import {useState} from 'react';
 import type {Campaign} from '../game/campaign';
 import {ADVENTURE_SITES,adventureSiteForCampaign,beginAdventureSession,travelAdventure,type AdventureSite} from '../game/adventureSession';
 import {resolveWildernessLeg,travelPreview,forcedMarchSaveDCs,TRAVEL_PACES,type TravelPace,type TravelWeather} from '../game/wildernessTravel';
+import {isExtremeWeather,weatherExposurePlan} from '../game/weatherExposure';
 
 function secureDie(faces:number){
  const bytes=new Uint8Array(1),ceiling=Math.floor(256/faces)*faces;
@@ -19,6 +20,10 @@ export function WildernessTravelPanel({campaign,saving,onChange}:{
  const [error,setError]=useState('');
  const [working,setWorking]=useState(false);
  const [acceptForcedMarch,setAcceptForcedMarch]=useState(false);
+ const [exposed,setExposed]=useState(true);
+ const [drinkableWater,setDrinkableWater]=useState(false);
+ const [protectedByResistance,setProtectedByResistance]=useState(false);
+ const [acceptExposure,setAcceptExposure]=useState(false);
  const session=campaign.adventureSession;
  if(!session)return <details className="rounded-lg border border-gold/25 bg-panel/70 p-3" aria-label="Wilderness travel">
   <summary className="cursor-pointer text-sm font-medium text-gold">Wilderness travel · pace, navigation and foraging</summary>
@@ -38,6 +43,7 @@ export function WildernessTravelPanel({campaign,saving,onChange}:{
  let preview:ReturnType<typeof travelPreview>|undefined,paceError='';
  try{preview=travelPreview(session.site,target,pace,offRoad)}catch(e){paceError=e instanceof Error?e.message:String(e)}
  const marchDCs=preview?forcedMarchSaveDCs(campaign,preview.minutes):[];
+ const exposurePlan=preview&&isExtremeWeather(weather)?weatherExposurePlan(campaign,weather,preview.minutes,{exposed,drinkableWater,protectedByResistance}):undefined;
  const last=campaign.wilderness?.legs.at(-1);
  async function embark(){
   if(!preview||working||saving)return;
@@ -47,6 +53,8 @@ export function WildernessTravelPanel({campaign,saving,onChange}:{
    const next=resolveWildernessLeg(campaign,{
     id:crypto.randomUUID(),to:target,pace,weather,offRoad,now,
     ...(marchDCs.length?{forcedMarchRolls:marchDCs.map(()=>secureDie(20))}:{}),
+    ...(exposurePlan?{exposure:{exposed,drinkableWater,protectedByResistance,
+     rolls:exposurePlan.DCs.map(()=>({d20:secureDie(20),...(exposurePlan.disadvantage?{secondD20:secureDie(20)}:{})}))}}:{}),
     ...(offRoad?{navigation:{d20:secureDie(20),secondD20:secureDie(20)}}:{}),
     ...(forage?{forage:{d20:secureDie(20),secondD20:secureDie(20),
       foodD6:secureDie(6),waterD6:secureDie(6)}}:{})
@@ -88,14 +96,21 @@ export function WildernessTravelPanel({campaign,saving,onChange}:{
     <p>{preview.route.distanceMiles} miles · {preview.route.terrain} · {preview.minutes} minutes · maximum {preview.maximum} pace</p>
     <p>{TRAVEL_PACES[pace].notes}</p>
     <p>Navigation DC {preview.navigationDC} (off-road) · Foraging DC {preview.foragingDC}. Checks use the character's Survival modifier.</p>
-    {weather!=='clear'&&<p>Weather is recorded for DM hazard adjudication; no unverified automatic damage.</p>}
+    {weather!=='clear'&&!isExtremeWeather(weather)&&<p>Weather recorded for DM narration; no automatic damage.</p>}
+    {exposurePlan&&<p>Extreme weather: {exposurePlan.DCs.length} hourly Constitution save(s) at DC {exposurePlan.DCs.join(', ')||'none'}{exposurePlan.disadvantage?' (Medium/Heavy armor: Disadvantage)':''}. Failed saves add Exhaustion.</p>}
     {!!marchDCs.length&&<p role="status">Extended march: {marchDCs.length} Constitution save(s) at DC {marchDCs.join(', ')}; failed saves grant Exhaustion.</p>}
    </div>:<p role="alert" className="text-sm text-amber-300">{paceError}</p>}
+   {exposurePlan&&<div className="rounded border border-white/15 p-2 space-y-2 text-xs" aria-label="Severe weather exposure">
+    <label className="flex gap-2 items-center"><input type="checkbox" checked={exposed} onChange={e=>setExposed(e.target.checked)}/>DM confirms exposure to severe temperatures</label>
+    {weather==='extreme-heat'&&<label className="flex gap-2 items-center"><input type="checkbox" checked={drinkableWater} onChange={e=>setDrinkableWater(e.target.checked)}/>Drinkable water accessible throughout this stage (DM-confirmed)</label>}
+    <label className="flex gap-2 items-center"><input type="checkbox" checked={protectedByResistance} onChange={e=>setProtectedByResistance(e.target.checked)}/>DM confirms relevant Cold/Fire Resistance or Immunity</label>
+    {!!exposurePlan.DCs.length&&<label className="flex gap-2 items-center"><input type="checkbox" checked={acceptExposure} onChange={e=>setAcceptExposure(e.target.checked)}/>Roll and record {exposurePlan.DCs.length} severe weather save(s)</label>}
+   </div>}
    {!!marchDCs.length&&<label className="flex gap-2 items-center text-xs">
     <input aria-label="Confirm forced march saves" type="checkbox" checked={acceptForcedMarch} onChange={e=>setAcceptForcedMarch(e.target.checked)}/>
     Attempt the extended march; roll and record Constitution saves
    </label>}
-   <button type="button" disabled={!preview||saving||working||!campaign.character||!!marchDCs.length&&!acceptForcedMarch} onClick={()=>void embark()}
+   <button type="button" disabled={!preview||saving||working||!campaign.character||!!marchDCs.length&&!acceptForcedMarch||!!exposurePlan?.DCs.length&&!acceptExposure} onClick={()=>void embark()}
     className="rounded-lg border border-gold/60 px-4 py-2 text-gold disabled:opacity-50">
     {working?'Recording stage…':'Travel this stage'}
    </button>
@@ -105,6 +120,7 @@ export function WildernessTravelPanel({campaign,saving,onChange}:{
     {last.navigation&&<p>Navigation {last.navigation.total} vs DC {last.navigation.dc}; dice {last.navigation.dice.join(' / ')}</p>}
     {last.foraging&&<p>Foraging {last.foraging.total} vs DC {last.foraging.dc}: {last.foraging.foodPounds} lb food, {last.foraging.waterGallons} gal water located</p>}
     {!!last.forcedMarch?.length&&<p>Forced march: {last.forcedMarch.map(v=>v.total+' vs '+v.dc+(v.success?' pass':' failure')).join('; ')}</p>}
+    {last.exposure&&<p>Weather exposure: {last.exposure.checks.length} save(s), {last.exposure.exhaustionGained} exhaustion level(s). {last.exposure.checks.map(v=>v.dice.join('/')+' → '+v.total+' vs DC '+v.dc+(v.success?' pass':' fail')).join('; ')}</p>}
    </div>}
   </div>
  </details>;

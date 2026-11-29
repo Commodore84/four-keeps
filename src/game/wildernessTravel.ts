@@ -2,6 +2,7 @@ import type {Campaign} from './campaign';
 import type {AdventureSite} from './adventureSession';
 import {advanceProvisionsClock} from './provisionsClock';
 import {skillModifier,savingThrowModifier} from './checks';
+import {resolveWeatherExposure,validWeatherExposureRecord,type WeatherExposureRequest,type WeatherExposureRecord} from './weatherExposure';
 
 // D&D 2024 DMG terrain Navigation/Foraging DC and maximum overland pace.
 export const TRAVEL_TERRAIN={
@@ -30,7 +31,8 @@ export interface WildernessLeg{
  navigation?:{dice:number[];total:number;dc:number;success:boolean};
  foraging?:{dice:number[];total:number;dc:number;success:boolean;foodPounds:number;waterGallons:number};
  forcedMarch?:{die:number;total:number;dc:number;success:boolean}[];
- arrived:boolean;startDay:number;createdAt:string;
+ exposure?:WeatherExposureRecord;
+ arrived:boolean;startDay:number;createdAt:string;endMinute?:number;
 }
 export interface WildernessState{
  pace:TravelPace;weather:TravelWeather;
@@ -40,6 +42,7 @@ export type WildernessRoll={d20:number;secondD20?:number;foodD6?:number;waterD6?
 export interface WildernessLegRequest{
  id:string;to:AdventureSite;pace:TravelPace;weather:TravelWeather;
  offRoad?:boolean;navigation?:WildernessRoll;forage?:WildernessRoll;forcedMarchRolls?:number[];
+ exposure?:WeatherExposureRequest;
  now?:string;
 }
 // Small local *playtest* roads outside Dasahi. These are not new Anchamida map landmarks.
@@ -110,6 +113,7 @@ export function resolveWildernessLeg(c:Campaign,request:WildernessLegRequest):Ca
    foodPounds:success?Math.max(0,r.foodD6!+wisdom):0,
    waterGallons:success?Math.max(0,r.waterD6!+wisdom):0};
  }
+ const exposure=resolveWeatherExposure(c,request.weather,preview.minutes,request.exposure);
  const forcedDCs=forcedMarchSaveDCs(c,preview.minutes);
  if(forcedDCs.length!==(request.forcedMarchRolls?.length??0)||
   (request.forcedMarchRolls??[]).some(roll=>!isRoll(roll,20)))
@@ -125,7 +129,8 @@ export function resolveWildernessLeg(c:Campaign,request:WildernessLegRequest):Ca
   weather:request.weather,terrain:preview.route.terrain,distanceMiles:preview.route.distanceMiles,
   goodRoad:!request.offRoad,minutes:preview.minutes,startDay:Math.floor((c.elapsedMinutes??0)/1440),
   ...(navigation?{navigation}:{}),...(foraging?{foraging}:{}),
-  ...(forcedMarch.length?{forcedMarch}:{}),arrived,createdAt:now};
+  ...(forcedMarch.length?{forcedMarch}:{}),...(exposure?{exposure}:{}),arrived,createdAt:now,
+  endMinute:(c.elapsedMinutes??0)+preview.minutes};
  const old=c.wilderness??{pace:'normal' as const,weather:'clear' as const,legs:[]};
  const newGear=foraging?.foodPounds&&c.inventoryLedger?
   [...c.inventoryLedger.gear.filter(x=>x.name!=='Rations'),
@@ -143,9 +148,10 @@ export function resolveWildernessLeg(c:Campaign,request:WildernessLegRequest):Ca
    text:(arrived?'Travelled':'Became lost while travelling')+' toward '+request.to+' from '+from+
     ' at '+request.pace+' pace through '+preview.route.terrain.toLowerCase()+
     ' ('+leg.minutes+' minutes, '+request.weather+').'+
-    (foraging?' Foraging '+(foraging.success?'succeeded; found '+foraging.foodPounds+' lb food and '+foraging.waterGallons+' gal water.':'failed.'):'')}]};
+    (foraging?' Foraging '+(foraging.success?'succeeded; found '+foraging.foodPounds+' lb food and '+foraging.waterGallons+' gal water.':'failed.'):'')+
+    (exposure?' Weather exposure: '+exposure.checks.length+' save(s), '+exposure.exhaustionGained+' exhaustion gained.':'')}]};
  const withProvisions=advanceProvisionsClock(c,next);
- const failed=forcedMarch.filter(roll=>!roll.success).length;
+ const failed=forcedMarch.filter(roll=>!roll.success).length+(exposure?.exhaustionGained??0);
  if(!failed||!withProvisions.character)return withProvisions;
  const character=withProvisions.character,exhaustionLevel=Math.min(6,(character.exhaustionLevel??0)+failed);
  return {...withProvisions,character:{...character,exhaustionLevel,
@@ -171,8 +177,10 @@ export function validWildernessState(state:unknown):state is WildernessState{
    !Number.isInteger(v.startDay)||v.startDay<0||
    !Number.isInteger(v.minutes)||v.minutes<1||v.minutes>1440||
    !Number.isFinite(v.distanceMiles)||v.distanceMiles<0.1||v.distanceMiles>40||
-   typeof v.createdAt!=='string'||Number.isNaN(Date.parse(v.createdAt)))return false;
+   typeof v.createdAt!=='string'||Number.isNaN(Date.parse(v.createdAt))||
+   (v.endMinute!==undefined&&(!Number.isInteger(v.endMinute)||v.endMinute<v.minutes)))return false;
   ids.add(v.id);
+  if(v.exposure&&!validWeatherExposureRecord(v.weather,v.minutes,v.exposure))return false;
   if(v.navigation&&(!Array.isArray(v.navigation.dice)||v.navigation.dice.length!==2||
    !v.navigation.dice.every(x=>isRoll(x,20))||!Number.isInteger(v.navigation.total)||
    typeof v.navigation.success!=='boolean'||v.navigation.dc!==TRAVEL_TERRAIN[v.terrain].navigationDC))return false;

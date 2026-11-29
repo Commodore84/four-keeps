@@ -4567,3 +4567,37 @@ test('iPhone Rogue can travel from Dasahi with saved pace, navigation, weather a
  expect(state.journal.some((entry:any)=>entry.id===state.wilderness.legs[1].id)).toBe(true);
  await page.screenshot({path:'test-results/iphone-rogue-wilderness-travel.png',fullPage:false});
 });
+
+test('iPhone Rogue records severe weather hourly saves and preserves exhaustion after reload',async({page})=>{
+ test.setTimeout(120000);
+ await page.setViewportSize({width:390,height:844});
+ await createAndImport(page,'rogue');
+ await navigate(page,'Adventure');
+ const panel=page.getByLabel('Wilderness travel');
+ await panel.locator('summary').click();
+ await panel.getByRole('button',{name:'Start local travel'}).click();
+ await expect.poll(async()=> (await saved(page))?.adventureSession?.site).toBe('frontier');
+ const travel=page.getByLabel('Wilderness travel');
+ if(!(await travel.getByLabel('Wilderness destination').isVisible()))
+  await travel.locator('summary').click();
+ await travel.getByLabel('Wilderness pace').selectOption('slow');
+ await travel.getByLabel('Wilderness weather').selectOption('extreme-cold');
+ await expect(travel).toContainText('1 hourly Constitution save(s) at DC 10');
+ await expect(travel.getByRole('button',{name:'Travel this stage'})).toBeDisabled();
+ await travel.getByRole('checkbox',{name:/Roll and record 1 severe weather save/}).check();
+ await travel.getByRole('button',{name:'Travel this stage'}).click();
+ await expect.poll(async()=> (await saved(page))?.wilderness?.legs?.length).toBe(1);
+ const recorded=await saved(page);
+ expect(recorded.wilderness.legs[0].exposure).toMatchObject({exposed:true,
+  checks:[{dc:10}],priorExposureMinutes:0});
+ expect(recorded.wilderness.legs[0].exposure.exhaustionGained).toBe(
+  recorded.wilderness.legs[0].exposure.checks[0].success?0:1);
+ await expect(travel.getByLabel('Last wilderness travel result')).toContainText('Weather exposure: 1 save(s)');
+ await page.screenshot({path:'test-results/iphone-severe-weather-travel.png',fullPage:false});
+ await page.reload();
+ await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+ await page.getByRole('button',{name:'Continue Adventure'}).click();
+ await navigate(page,'Adventure');
+ expect((await saved(page)).wilderness.legs[0].exposure).toEqual(recorded.wilderness.legs[0].exposure);
+});
+

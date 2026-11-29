@@ -359,3 +359,10 @@ User priority: **finish the regular weapons and equipment integration before mov
 - Tier 2 code/data/campaign changes; complete exact-SHA CI, all browser evidence, matching Vercel READY and nonforced foundation fast-forward required before publication.
 
 - Wilderness release verification recovery: initial exact-SHA run 46255604811 was cancelled after full browser-suite timeouts. Fixed a conditional React Hook and split CI into one unit/build gate plus four fully-parallel iPhone browser shards. Require all four shards green on corrected SHA before promotion; initial candidate 8d03ad5... remains unpromoted.
+
+### Four Keeps v32 — Severe weather exposure (2026-11-29)
+- Verified prior foundation: 1ded3876649402a7564dd948884cf3985d08586c; full release run 46263993890 succeeded, including four iPhone shards, and Vercel SHA READY. The prior worktree /vercel/four-keeps-v32-wilderness (d797ad5) diverged from the published foundation and was left untouched.
+- New isolated candidate: feat/v32-weather-exposure-20261129, worktree /vercel/four-keeps-v32-weather, based on exact foundation 1ded387. Preserve untracked shared node_modules and root merchant dirty work.
+- Adds 2024 environmental exposure for confirmed extreme cold/heat in WildernessTravelPanel and game engine, with verified hourly Con saves, armor Disadvantage, DM-confirmed water/temperature protections, cumulative uninterrupted exposure across local stages, exhaustion, idempotent history and save validation. No invented automatic weather damage for ordinary rain or snow.
+- Tests: new weatherExposure.test.ts, existing wildernessTravel and adventure-session tests, imported Rogue iPhone severe-weather save/reload plus existing wilderness travel. Tier 2 gameplay/campaign change: run complete exact-SHA CI and require Vercel READY before protected fast-forward. See docs/WILDERNESS_TRAVEL.md.
+

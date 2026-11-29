@@ -26,3 +26,12 @@ Rules references: D&D 2024 Basic Rules Playing the Game, Travel Pace, and DM's T
 - The first exact-SHA run 46255604811 timed out because file-level Playwright scheduling concentrated the class and shell playtests on two workers. The browser artifact recorded multiple timeouts and the job was cancelled at its 60-minute limit.
 - CI now runs four fully-parallel iPhone shards with one browser worker per runner, following one unit-and-build gate. All four shards must pass and upload evidence.
 - React Hooks fix: WildernessTravelPanel useState declarations are unconditional, including the forced-march confirmation state. This avoids Hook-order changes when a local travel session begins.
+
+## v32 environmental exposure follow-up (2026-11-29)
+- Extreme cold (0°F or below, exposed) uses a DC 10 Constitution save at the end of each exposed hour; extreme heat (100°F or above, exposed without drinkable water) uses DC 5 for the first hour and increases by 1 for each subsequent hour, as in the 2024 DMG.
+- Actual travel requests record verified d20 rolls and apply a single Exhaustion level per failed save, combined with existing forced march Exhaustion and capped by the normal character condition rules. Medium/Heavy armor gives Disadvantage on heat saves when the equipped armor is owned; the iPhone travel panel rolls both dice.
+- DM establishes whether exposure is real, drinkable water is accessible for the whole leg, or actual Fire/Cold Resistance or Immunity protects the traveler. These conditions are explicitly confirmed in the UI; weather labels are not inferred from biome. No water is silently consumed or created.
+- Contiguous severe-weather stages carry unfinished minutes across leg boundaries using saved endMinute and priorExposureMinutes. Rest/other time advancement or a sheltered/water-protected leg interrupts exposure continuity. Replays and malformed saved records do not grant repeat effects.
+- Non-extreme rain, snow and storms remain narrative context unless the DM calls for an applicable effect. Cover from natural and improvised shelter, heavy precipitation perception, strong winds, deep/frigid water, altitude, and broader vehicle/party hazards remain beyond this first pass.
+- Regression: src/game/weatherExposure.test.ts, src/game/wildernessTravel.test.ts, and an imported-Rogue iPhone severe-weather travel, save/reload scenario in tests/e2e/class-playtests.spec.ts. Tier 2 exact-SHA full GitHub CI and READY Vercel preview required for release.
+
