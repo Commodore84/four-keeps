@@ -1,3 +1,4 @@
+import {createCharacterDraft} from '../app/CharacterCreator';
 import {moveCompanionForced,bindCompanionWithRope,escapeCompanionRope,moveCompanion,attackCompanion,addCompanionObject,recordCompanionObjectFire,igniteGroundOil,resolveGroundOilHazard,damageCompanion,endCompanionTurn,extinguishCompanionFire,resolveCompanionSavingThrow} from './companionEncounter';
 import {advanceConsumableTime,antitoxinSecondsRemaining,equipmentLightRemaining,provisionsToday} from './consumables';
 import {describe,it,expect} from 'vitest';
@@ -537,5 +538,40 @@ describe('ground Oil combat turn integration',()=>{
   const dry={...c,companionEncounter:{...b,round:11,turnIndex:1,groundOil:[{id:'dry',x:3,y:2,expiresRound:12}],participants:{...b.participants,ally:{...b.participants.ally,actorKind:'enemy' as const,hp:8}}}} as Campaign;
   const advanced=endCompanionTurn(dry,'ally');
   expect(advanced.companionEncounter!.groundOil).toEqual([]);
+ });
+});
+
+describe('2024 Healer Battle Medic',()=>{
+ const healer=()=>{
+  const c=encounter(),draft=createCharacterDraft();draft.selections.backgroundId='hermit';
+  return {...c,characterBuild:draft,characterIdentity:{name:'Hero',classId:'rogue',speciesId:'elf',backgroundId:'hermit',draftId:draft.id,pronouns:'',appearance:'',personality:'',backstory:''},
+   hitDiceRemaining:1,character:{...c.character!,level:1,proficiencyBonus:2,classId:'rogue'}};
+ };
+ const request={name:"Healer's Kit" as const,requestId:'battle-medic-1',confirmed:true,
+  expectedQuantity:1,expectedElapsedMinutes:100,expectedKitUses:10,expectedHitDiceRemaining:1,
+  targetId:'nighthawk',expectedTargetHP:12,expectedActorPosition:{x:2,y:2},expectedRound:2,
+  expectedTurnIndex:0,healerHitDieRoll:4};
+ it('spends only one real Hit Die, kit use and action, heals 1d8+PB, and is idempotent',()=>{
+  const c=healer(),n=useOwnedConsumable(c,request);
+  expect(n.character?.currentHitPoints).toBe(18);
+  expect(n.companionEncounter?.participants.nighthawk.hp).toBe(18);
+  expect(n.companionEncounter?.participants.nighthawk.actionUsed).toBe(true);
+  expect(n.hitDiceRemaining).toBe(0);expect(n.healerKitUsesRemaining).toBe(9);
+  expect(n.inventoryLedger?.gear.find(g=>g.name==="Healer's Kit")?.quantity).toBe(1);
+  expect(useOwnedConsumable(n,request)).toBe(n);
+  expect(n.consumableUseIds).toContain(request.requestId);
+ });
+ it('rejects unearned, spent, stale or forged Battle Medic uses',()=>{
+  const c=healer();
+  expect(()=>useOwnedConsumable({...c,characterBuild:undefined},request)).toThrow('Battle Medic');
+  expect(()=>useOwnedConsumable({...c,hitDiceRemaining:0},request)).toThrow('Battle Medic');
+  expect(()=>useOwnedConsumable(c,{...request,expectedHitDiceRemaining:0})).toThrow('Battle Medic');
+  expect(()=>useOwnedConsumable(c,{...request,healerHitDieRoll:9})).toThrow('Battle Medic');
+  expect(()=>useOwnedConsumable(c,{...request,expectedRound:1})).toThrow();
+ });
+ it('uses a valid reroll of a 1 and rejects illegal rerolls',()=>{
+  const c=healer(),n=useOwnedConsumable(c,{...request,healerHitDieRoll:1,healerReroll:7});
+  expect(n.character?.currentHitPoints).toBe(20);
+  expect(()=>useOwnedConsumable(c,{...request,healerHitDieRoll:4,healerReroll:8})).toThrow('Battle Medic');
  });
 });

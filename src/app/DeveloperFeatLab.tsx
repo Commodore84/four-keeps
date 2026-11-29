@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import type {Campaign} from '../game/campaign';
-import {FEAT_REGISTRY,evaluateFeatLab} from '../game/featEngine';
+import {FEAT_REGISTRY,evaluateFeatLab,previewOriginMechanic} from '../game/featEngine';
 
 type LabClass='rogue'|'fighter'|'cleric'|'wizard'|'monk'|'warlock';
 const classes:LabClass[]=['rogue','fighter','cleric','wizard','monk','warlock'];
@@ -14,11 +14,12 @@ export function DeveloperFeatLab({campaign}:{campaign?:Campaign}){
  const [d20,setD20]=useState(12);
  const [second,setSecond]=useState(16);
  const [third,setThird]=useState(19);
+ const [hitDie,setHitDie]=useState(4);
  const [luckyUsed,setLuckyUsed]=useState(0);
  const [result,setResult]=useState<ReturnType<typeof evaluateFeatLab>>();
  const isGranted=granted.includes(selected);
  const feat=FEAT_REGISTRY.find(f=>f.id===selected)!;
- function reset(){setGranted([]);setResult(undefined);setD20(12);setSecond(16);setThird(19);setLuckyUsed(0);setLevel(1);setSelected('alert');setCls('rogue');}
+ function reset(){setGranted([]);setResult(undefined);setD20(12);setSecond(16);setThird(19);setHitDie(4);setLuckyUsed(0);setLevel(1);setSelected('alert');setCls('rogue');}
  function test(){
   const eligible=selected!=='lucky'||luckyUsed<Math.ceil(level/4)+1;
   setResult(isGranted&&eligible?evaluateFeatLab(selected,level,d20,second,third,luckyUsed):undefined);
@@ -56,11 +57,19 @@ export function DeveloperFeatLab({campaign}:{campaign?:Campaign}){
     {selected==='elven-accuracy'&&<label>Third d20<input aria-label="Feat Lab third d20" type="number" min={1} max={20} className="block w-full rounded border border-white/25 bg-panel p-2" value={third} onChange={e=>{setThird(Number(e.target.value));setResult(undefined)}}/></label>}
     {selected==='lucky'&&<p className="col-span-2 text-xs">Test Luck Points remaining: {Math.max(0,Math.ceil(level/4)+1-luckyUsed)}. This is a dice example, not a live combat roll.</p>}
    </div>}
+   {['healer','musician','tavern-brawler'].includes(selected)&&
+    <label className="flex items-center gap-2 text-xs">Test Hit Die
+      <input type="number" aria-label="Feat Lab Hit Die" min="1" max="12" value={hitDie}
+       className="w-20 rounded border border-white/25 bg-panel p-2"
+       onChange={e=>{setHitDie(Number(e.target.value));setResult(undefined)}}/>
+    </label>}
    {result&&<div aria-label="Feat Lab result" className="space-y-1 rounded-lg border border-gold/30 p-3">
     <strong>{result.feat.name} — level {result.level}</strong>
     <p>Proficiency Bonus: +{result.proficiencyBonus} · Dice: {result.dice.join(' / ')} · Highest: {result.bestD20}</p>
     <p>Initiative modifier from feat: +{result.initiativeBonus} · test total: {result.totalInitiative}</p>
     <p>Maximum HP from feat: +{result.hpBonus}</p>
+    {['healer','musician','tavern-brawler'].includes(selected)||selected.startsWith('magic-initiate-')?
+      <p aria-label="Feat Lab Origin mechanics" className="text-xs text-parchment/80">{previewOriginMechanic(selected,level,hitDie)}</p>:null}
     <p className="text-xs text-parchment/70">{result.note}</p>
     <p className="text-xs text-parchment/60">Other class modifiers and situational benefits are not part of this isolated passive-effect probe.</p>
    </div>}

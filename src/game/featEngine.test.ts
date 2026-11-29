@@ -5,7 +5,7 @@ import {merchantUnitCost} from './frontierShop';
 import {OFFICIAL_EQUIPMENT_2024} from './officialEquipment2024';
 import {reviewCharacter,reviewErrors} from './creationReview';
 import {playerSheetSummary,playerToolTraining} from './playerSheetSummary';
-import {earnedFeats,hasEarnedFeat,featInitiativeBonus,featHitPointBonus,evaluateFeatLab,ORIGIN_FEAT_REGISTRY,GENERAL_FEAT_REGISTRY,EPIC_BOON_REGISTRY,FIGHTING_STYLE_REGISTRY,validateOriginFeatChoices,originFeatChoices} from './featEngine';
+import {earnedFeats,hasEarnedFeat,featInitiativeBonus,featHitPointBonus,evaluateFeatLab,ORIGIN_FEAT_REGISTRY,GENERAL_FEAT_REGISTRY,EPIC_BOON_REGISTRY,FIGHTING_STYLE_REGISTRY,previewOriginMechanic,validateOriginFeatChoices,originFeatChoices} from './featEngine';
 function fixture(feat:'Alert'|'Tough',level=1):Campaign{
  const build=createCharacterDraft();
  build.selections.backgroundId=feat==='Alert'?'criminal':'farmer';
@@ -78,7 +78,11 @@ describe('unified feat source and passive effects',()=>{
   expect(evaluateFeatLab('lucky',5,3,17,12,0)).toMatchObject({bestD20:17,dice:[3,17],luckRemaining:3});
   expect(evaluateFeatLab('lucky',5,3,17,12,3)).toMatchObject({bestD20:3,dice:[3],luckRemaining:0});
   expect(evaluateFeatLab('elven-accuracy',4,2,4,19)).toMatchObject({bestD20:19,dice:[2,4,19]});
-  expect(evaluateFeatLab('healer',1,7).note).toContain('Catalog only');
+  expect(previewOriginMechanic('healer',9,4)).toContain('restores 8 HP');
+  expect(previewOriginMechanic('musician',9,4)).toContain('up to 4');
+  expect(previewOriginMechanic('magic-initiate-wizard',2,4)).toContain('one free casting');
+  expect(previewOriginMechanic('tavern-brawler',1,4)).toContain('1d4');
+  expect(evaluateFeatLab('healer',1,7).note).toContain('Battle Medic');
   expect(()=>evaluateFeatLab('alert',21,10)).toThrow();
  });
 });

@@ -1,3 +1,4 @@
+import {SPELL_BY_ID} from '../game/creationMagic';
 import {hasEarnedFeat} from '../game/featEngine';
 import {useEffect,useMemo,useRef,useState,type TouchEvent} from 'react';
 import type {Campaign} from '../game/campaign';
@@ -50,6 +51,7 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
  const [improvisedChoiceId,setImprovisedChoiceId]=useState('');
  const [improvisedType,setImprovisedType]=useState('');
  const [spell,setSpell]=useState('');
+ const [freeOrigin,setFreeOrigin]=useState(false);
  const [error,setError]=useState('');
  const [zoom,setZoom]=useState(1);
  const [showKey,setShowKey]=useState(false);
@@ -490,8 +492,13 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
        </select>
        <button className={button} disabled={saving||!current||!equipment||(!!campaign.characterIdentity&&!chosenAttack?.handPlan.eligible&&mode!=='offhand')||!!player?.actionUsed&&mode!=='offhand'&&((player.primaryAttacks??0)===0||(player.primaryAttacks??0)>=primaryAttackLimit(campaign))}
         onClick={()=>{const lucky=luckyAttack,savageAttacker=savageAttack;setLuckyAttack(false);setSavageAttack(false);void apply(()=>tacticalPlayerAttack(campaign,target,{offhand:mode==='offhand',lucky,savageAttacker,thrown:mode==='thrown'||chosenAttack?.mode==='thrown',weaponId:chosenAttack?.itemId,attackMode:mode==='thrown'?'thrown':chosenAttack?.mode,sneak:['sneak','trip','poison'].includes(mode),cunning:mode==='trip'?'Trip':mode==='poison'?'Poison':undefined}),'Attack resolved.')}}>Attack</button>
-       {!!spells.length&&<><label className="sr-only" htmlFor="tactical-spell">Spell</label><select id="tactical-spell" className={button} value={spell} onChange={event=>setSpell(event.target.value)}><option value="">Spell</option>{spells.map(name=><option key={name}>{name}</option>)}</select>
-        <button className={button} disabled={saving||player?.actionUsed||!spell||spell!=='Web'&&!target||spell==='Web'&&!destination} onClick={()=>void apply(()=>tacticalPlayerSpell(campaign,spell,target||'nighthawk',rollDie,destination),'Spell resolved.')}>Cast</button></>}
+       {!!spells.length&&<><label className="sr-only" htmlFor="tactical-spell">Spell</label><select id="tactical-spell" className={button} value={spell} onChange={event=>{setSpell(event.target.value);setFreeOrigin(false)}}><option value="">Spell</option>{spells.map(name=><option key={name}>{name}</option>)}</select>
+        {campaign.characterBuild?.selections.originMagic?.spell&&
+         SPELL_BY_ID[campaign.characterBuild.selections.originMagic.spell]?.name===spell&&
+         <label className="flex items-center gap-1 text-xs"><input type="checkbox" aria-label="Use Magic Initiate free cast" checked={freeOrigin}
+          disabled={(campaign.character?.resources?.['Magic Initiate']?.used??0)>=(campaign.character?.resources?.['Magic Initiate']?.maximum??0)}
+          onChange={e=>setFreeOrigin(e.target.checked)}/> Free Origin casting ({Math.max(0,(campaign.character?.resources?.['Magic Initiate']?.maximum??0)-(campaign.character?.resources?.['Magic Initiate']?.used??0))} remaining)</label>}
+        <button className={button} disabled={saving||player?.actionUsed||!spell||spell!=='Web'&&!target||spell==='Web'&&!destination} onClick={()=>void apply(()=>tacticalPlayerSpell(campaign,spell,target||'nighthawk',rollDie,destination,freeOrigin),'Spell resolved.')}>Cast</button></>}
       </div>
       {campaign.characterIdentity&&lightExtraChoices.length>0&&
        <div className="flex flex-wrap items-center gap-1 rounded border border-gold/20 p-1 text-xs" aria-label="Light and Dual Wielder extra attacks">

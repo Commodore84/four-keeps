@@ -40,6 +40,8 @@ export interface Campaign {
   encounterJournal?: EncounterRecord[];
   /** Original reviewed build; independent of later draft edits and advancement plans. */
   characterBuild?:CharacterDraft;
+  /** Heroic Inspiration from a recorded rest, keyed by player/ally ID. */
+  heroicInspiration?:Record<string,boolean>;
   /** New imports account for Tough in their base HP. Legacy saves are corrected on next advancement. */
   originToughApplied?:boolean;
   importedSubclassId?:string;
@@ -140,7 +142,7 @@ const stableSceneJson=(value:unknown):string|undefined=>JSON.stringify(value,(_k
 export function isCampaign(value: unknown): value is Campaign {
   if (!value || typeof value !== 'object') return false;
   const c = value as Partial<Campaign>;
-  return validCampaignBuild(c) && c.schemaVersion === 1 && typeof c.id === 'string' && typeof c.title === 'string'
+  return (c.heroicInspiration===undefined||(typeof c.heroicInspiration==='object'&&c.heroicInspiration!==null&&Object.entries(c.heroicInspiration).every(([id,value])=>id.length>0&&typeof value==='boolean'))) && validCampaignBuild(c) && c.schemaVersion === 1 && typeof c.id === 'string' && typeof c.title === 'string'
     && typeof c.location === 'string' && typeof c.createdAt === 'string'
     && typeof c.updatedAt === 'string' && (c.character === undefined || (typeof c.character === 'object' && c.character !== null && validPlayerState(c.character) && ['str','dex','con','int','wis','cha'].every(a => Number.isInteger(c.character?.scores?.[a as keyof CharacterStats['scores']]) && c.character!.scores[a as keyof CharacterStats['scores']] >= 1 && c.character!.scores[a as keyof CharacterStats['scores']] <= 30) && Number.isInteger(c.character.proficiencyBonus) && c.character.proficiencyBonus >= 2 && c.character.proficiencyBonus <= 9 && Array.isArray(c.character.proficientSkills) && c.character.proficientSkills.every(s => typeof s === 'string'))) && (c.characterIdentity === undefined || (typeof c.characterIdentity.name === 'string' && c.characterIdentity.name.trim().length > 0 && typeof c.characterIdentity.classId === 'string' && typeof c.characterIdentity.speciesId === 'string' && typeof c.characterIdentity.backgroundId === 'string' && typeof c.characterIdentity.draftId === 'string'))
     && (c.adventureSession === undefined || (['exploring','encounter'].includes(c.adventureSession.status) && ['frontier','crossroads','watchtower'].includes(c.adventureSession.site) && c.adventureSession.characterSource === 'campaign-character' && Array.isArray(c.adventureSession.visited) && c.adventureSession.visited.every(site => ['frontier','crossroads','watchtower'].includes(site)) && Array.isArray(c.adventureSession.interactions) && c.adventureSession.interactions.every(entry => ['frontier','crossroads','watchtower'].includes(entry.site) && typeof entry.choice === 'string' && typeof entry.response === 'string')))

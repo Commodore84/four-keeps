@@ -200,3 +200,34 @@ describe('2024 Savage Attacker on the real tactical combat engine',()=>{
   expect(()=>tacticalPlayerAttack(noFeat,'bandit',{savageAttacker:true},faces=>faces===20?19:1)).toThrow('Savage Attacker');
  });
 });
+
+describe('2024 Magic Initiate consumes origin casting, not class slots',()=>{
+ const withOrigin=(background:'sage'|'acolyte',spellId:string,spell:string)=>{
+  const original=begin('rogue',5),draft=createCharacterDraft();
+  draft.selections.backgroundId=background;
+  draft.selections.originMagic={cantrips:[],spell:spellId,ability:background==='sage'?'Int':'Wis'};
+  const current=original.character!;
+  return {...original,characterBuild:draft,
+   characterIdentity:{...original.characterIdentity!,backgroundId:background},
+   character:{...current,preparedSpells:[...(current.preparedSpells??[]),spell],
+    resources:{...current.resources,'Magic Initiate':{maximum:1,used:0,recovery:'long' as const}},
+    spellSlots:{level1:1,usedLevel1:1}}};
+ };
+ it('casts Magic Missile using a free origin use even with all class slots spent',()=>{
+  const campaign=withOrigin('sage','magic-missile','Magic Missile'),before=campaign.companionEncounter!.participants.bandit.hp;
+  const result=tacticalPlayerSpell(campaign,'Magic Missile','bandit',faces=>faces===4?2:1,undefined,true);
+  expect(result.companionEncounter!.participants.bandit.hp).toBeLessThan(before);
+  expect(result.character?.resources?.['Magic Initiate']?.used).toBe(1);
+  expect(result.character?.spellSlots?.usedLevel1).toBe(1);
+  expect(()=>tacticalPlayerSpell(result,'Magic Missile','bandit',faces=>faces===4?2:1,undefined,true)).toThrow();
+ });
+ it('rejects free casting of a spell not selected by the origin',()=>{
+  const campaign=withOrigin('sage','magic-missile','Magic Missile');
+  expect(()=>tacticalPlayerSpell(campaign,'Cure Wounds','nighthawk',()=>2,undefined,true)).toThrow('free cast');
+ });
+ it('preserves an origin resource when a spell target is invalid',()=>{
+  const campaign=withOrigin('sage','magic-missile','Magic Missile');
+  expect(()=>tacticalPlayerSpell(campaign,'Magic Missile','missing',()=>2,undefined,true)).toThrow();
+  expect(campaign.character?.resources?.['Magic Initiate']?.used).toBe(0);
+ });
+});

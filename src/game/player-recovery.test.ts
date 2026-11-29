@@ -1,3 +1,4 @@
+import {createCharacterDraft} from '../app/CharacterCreator';
 import {describe,it,expect} from 'vitest';
 import {newCampaign,isCampaign} from './campaign';
 import {CLASSES} from './creationClasses';
@@ -125,5 +126,21 @@ describe('Rogue rest recovery across levels 1–20',()=>{
   expect(()=>completePlayerRest(c,'short',safe)).toThrow('Rogue level');
   const f=player('fighter');f.character!.level=2;
   expect(()=>completePlayerRest(f,'short',safe)).toThrow('supports level-one');
+ });
+});
+
+describe('2024 Musician rest recipients',()=>{
+ it('grants persistent inspiration only to selected valid friendly listeners, never by level forecast',()=>{
+  const c=player('bard'),draft=createCharacterDraft();draft.selections.backgroundId='entertainer';
+  c.characterBuild=draft;c.characterIdentity!.backgroundId='entertainer';
+  const rested=completePlayerRest(c,'short',{confirmedSafe:true,musicianRecipients:['nighthawk']});
+  expect(rested.heroicInspiration?.nighthawk).toBe(true);
+  expect(JSON.parse(JSON.stringify(rested)).heroicInspiration.nighthawk).toBe(true);
+  const newSave=newCampaign('Musician inspiration save');
+  expect(isCampaign({...newSave,heroicInspiration:{nighthawk:true}})).toBe(true);
+  expect(isCampaign({...newSave,heroicInspiration:{nighthawk:'yes'}})).toBe(false);
+  expect(()=>completePlayerRest(c,'short',{confirmedSafe:true,musicianRecipients:['nighthawk','nighthawk']})).toThrow('Musician');
+  expect(()=>completePlayerRest(c,'short',{confirmedSafe:true,musicianRecipients:['unknown']})).toThrow('Musician');
+  expect(()=>completePlayerRest({...c,characterBuild:undefined},'short',{confirmedSafe:true,musicianRecipients:['nighthawk']})).toThrow('Musician');
  });
 });

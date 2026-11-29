@@ -4460,6 +4460,15 @@ test('iPhone Feat Lab grants temporary feats and leaves the campaign unchanged',
  await expect(lab.getByLabel('Feat Lab result')).toContainText('Highest: 19');
  await expect(lab).toContainText('Test Luck Points remaining: 3');
  await page.screenshot({path:'screenshots/iphone-developer-feat-lab.png',fullPage:false});
+ await lab.getByLabel('Feat Lab feat').selectOption('healer');
+ await lab.getByRole('button',{name:'Grant to test character'}).click();
+ await lab.getByLabel('Feat Lab Hit Die').fill('5');
+ await lab.getByRole('button',{name:'Evaluate test'}).click();
+ await expect(lab.getByLabel('Feat Lab Origin mechanics')).toContainText('Battle Medic');
+ await lab.getByLabel('Feat Lab feat').selectOption('musician');
+ await lab.getByRole('button',{name:'Grant to test character'}).click();
+ await lab.getByRole('button',{name:'Evaluate test'}).click();
+ await expect(lab.getByLabel('Feat Lab Origin mechanics')).toContainText('up to 4');
  await lab.getByRole('button',{name:'Reset Lab'}).click();
  await expect(lab.getByLabel('Feat Lab grants')).toContainText('None');
  await navigate(page,'Player');

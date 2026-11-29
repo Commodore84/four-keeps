@@ -1,3 +1,5 @@
+import {hasEarnedFeat} from './featEngine';
+import {classSummary} from './creationClasses';
 import {effectiveEquipmentSpeed} from './armorEffects';
 import {addPotionResistance,addPotionStrength,gameSeconds,isStrengthPotion,STRENGTH_POTIONS,RESISTANCE_TYPES,type ResistanceType,type StrengthPotionName} from './temporaryEffects';
 import {ammunitionNamesForWeapon,type AmmunitionName} from './weaponAttackProfile';
@@ -52,6 +54,7 @@ export interface ConsumableRequest {
  supplyOperation?:'drink'|'refill'|'track';expectedSupplyState?:string;ropeCheck?:number;
  expectedWeaponId?:string;poisonAmmunition?:{name:AmmunitionName;quantity:number};
  expectedTargetPosition?:{x:number;y:number};
+ healerHitDieRoll?:number;healerReroll?:number;expectedHitDiceRemaining?:number;
 }
 export function eligibleKitTargets(c:Campaign){
  const b=c.companionEncounter,actor=b?.participants.nighthawk;
@@ -78,6 +81,36 @@ export function useOwnedConsumable(c:Campaign,r:ConsumableRequest):Campaign{
  if((c.elapsedMinutes??0)!==r.expectedElapsedMinutes)throw Error('Stale campaign time');
  if(c.combat?.status==='initiative-set'||c.combat?.status==='awaiting-initiative')throw Error('Legacy combat unsupported');
  const b=c.companionEncounter,active=b?.status==='active',actor=active?b.participants.nighthawk:undefined;
+ // Healer: Battle Medic (2024). Self-treatment uses the player's tracked Hit Die;
+ // allies are still stabilized by the normal kit path until party Hit Dice are modeled.
+ if(name==="Healer's Kit"&&r.healerHitDieRoll!==undefined){
+  const ch=c.character,cls=classSummary(c.characterIdentity?.classId??'');
+  const hitDice=c.hitDiceRemaining??ch?.level??0,gear=c.inventoryLedger?.gear??[];
+  const kitIndex=gear.findIndex(g=>g.name==="Healer's Kit"&&g.quantity>0);
+  if(!hasEarnedFeat(c,'healer')||!ch||!cls||!b||!actor||b.mode!=='unified'||b.status!=='active'||
+   b.order[b.turnIndex]!=='nighthawk'||actor.hp<=0||actor.actionUsed||
+   r.targetId!=='nighthawk'||r.expectedTargetHP!==actor.hp||actor.hp>=actor.maxHp||
+   kitIndex<0||gear[kitIndex].quantity!==r.expectedQuantity||
+   r.expectedKitUses!==(c.healerKitUsesRemaining??10)||
+   r.expectedHitDiceRemaining!==hitDice||hitDice<1||
+   r.expectedEncounterId!==b.id||r.expectedRound!==b.round||r.expectedTurnIndex!==b.turnIndex||
+   r.expectedActorPosition?.x!==actor.x||r.expectedActorPosition?.y!==actor.y||
+   (r.healerReroll!==undefined&&r.healerHitDieRoll!==1)||
+   !Number.isInteger(r.healerHitDieRoll)||r.healerHitDieRoll<1||r.healerHitDieRoll>cls.hitDie||
+   (r.healerReroll!==undefined&&(!Number.isInteger(r.healerReroll)||r.healerReroll<1||r.healerReroll>cls.hitDie)))
+   throw Error('Battle Medic requires a verified injured player, available Hit Die, kit charge and action.');
+  const die=r.healerReroll??r.healerHitDieRoll;
+  const healed=Math.min(actor.maxHp,actor.hp+die+ch.proficiencyBonus);
+  const charges=(c.healerKitUsesRemaining??10)-1;
+  return {...c,hitDiceRemaining:hitDice-1,healerKitUsesRemaining:charges===0?10:charges,
+   consumableUseIds:[...(c.consumableUseIds??[]),r.requestId],
+   character:{...ch,currentHitPoints:Math.min(ch.maxHitPoints??healed,(ch.currentHitPoints??actor.hp)+die+ch.proficiencyBonus)},
+   companionEncounter:{...b,participants:{...b.participants,nighthawk:{...actor,hp:healed,actionUsed:true}},
+    log:[...b.log,'Healer Battle Medic: spent one Hit Die and Healer’s Kit use; '+die+' + '+ch.proficiencyBonus+' HP healed']},
+   inventoryLedger:{...c.inventoryLedger!,gear:gear.map((g,i)=>i===kitIndex?{...g,quantity:g.quantity-(charges===0?1:0)}:g)},
+   updatedAt:new Date().toISOString()};
+ }
+
  if(r.supplyOperation==='track'){
   if(name!=='Rations'||active||!c.characterIdentity||!c.character||c.provisionTracking)
    throw Error('Supply tracking requires an imported character outside combat');

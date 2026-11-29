@@ -1,3 +1,4 @@
+import {SPELL_BY_ID} from './creationMagic';
 import {hasEarnedFeat} from './featEngine';
 import {featInitiativeBonus} from './featEngine';
 import {luckPoints,spendLucky} from './rogueFeats';
@@ -21,7 +22,7 @@ import {distanceFeet,fitsBattlefield,squareKey,TACTICAL_PROFILES,type ScenarioAc
 import {
  addCompanionObject,approveImprovisedSceneObject,attackImprovisedWeapon,improvisedAttackInfo,
  addCompanionEnemy,attackCompanion,attackCompanionWithVerifiedStats,attackImportedRogue,attackWithOffhandWeapon,attackWithThrownEquippedWeapon,
- castItemMagicMissile,castItemWeb,companionAttackRollMode,companionCanSee,companionLineOfSight,damageCompanion,declineTacticalOpportunity,endCompanionTurn,finishCompanionEncounter,healCompanion,
+ castItemMagicMissile,castItemWeb,spendPlayerOriginSpell,companionAttackRollMode,companionCanSee,companionLineOfSight,damageCompanion,declineTacticalOpportunity,endCompanionTurn,finishCompanionEncounter,healCompanion,
  importedRogueCunningAction,importedRogueSteadyAim,moveCompanion,nighthawkEquippedAttack,nighthawkEquippedDefense,pendingWebSave,primaryAttackLimit,resolveCompanionConcentrationSave,resolveCompanionDeathSave,resolveCompanionOpportunityAttack,
  resolveRogueKnockoutSave,resolveRoguePoisonSave,resolveWeaponCleave,resolveWeaponTopple,resolveTacticalIncomingHit,resolveWebTurnSave,resumeEnemyInterruptedMovement,startUnifiedEncounter,useCompanionAction,
  type CompanionEncounter,
@@ -402,29 +403,48 @@ function useTacticalHideBonus(campaign:Campaign,battle:CompanionEncounter):Campa
  return {...campaign,companionEncounter:{...battle,participants:{...battle.participants,nighthawk:{...actor,bonusActionUsed:true}}}};
 }
 
-export function tacticalPlayerSpell(campaign:Campaign,spell:string,targetId:string,random=rollDie,origin?:Square):Campaign{
+export function tacticalPlayerSpell(campaign:Campaign,spell:string,targetId:string,random=rollDie,origin?:Square,freeOrigin=false):Campaign{
  const {battle}=requireTurn(campaign,'nighthawk');
  requireArmorSpellcasting(campaign);
  const c=campaign.character,actor=battle.participants.nighthawk,target=battle.participants[targetId];
  if(!c||!target||target.deathSaves?.dead)throw Error('Choose an eligible spell target.');
  const slots=c.spellSlots;
+ const originMagic=campaign.characterBuild?.selections.originMagic;
+ const originSpell=originMagic?.spell?SPELL_BY_ID[originMagic.spell]?.name:undefined;
+ const originFeat=['magic-initiate-cleric','magic-initiate-druid','magic-initiate-wizard'].some(id=>hasEarnedFeat(campaign,id));
+ const originPool=c.resources?.['Magic Initiate'];
+ if(freeOrigin&&(!originFeat||spell!==originSpell||!originPool||originPool.used>=originPool.maximum))
+  throw Error('Selected Magic Initiate free cast is not available.');
+ const recordCast=(next:Campaign):Campaign=>{
+  if(freeOrigin){
+   const stats=next.character!,pool=stats.resources?.['Magic Initiate'];
+   if(!pool||pool.used>=pool.maximum)throw Error('Magic Initiate resource unavailable.');
+   return {...next,character:{...stats,resources:{...stats.resources,'Magic Initiate':{...pool,used:pool.used+1}}}};
+  }
+  if(!slots||slots.usedLevel1>=slots.level1)throw Error('A level-one spell slot is required.');
+  return recordCast(next);
+ };
+ if(freeOrigin&&!['Magic Missile','Cure Wounds'].includes(spell)){
+  // Other origin spells remain DM-adjudicated, but still use the correct free resource.
+  return spendPlayerOriginSpell(campaign);
+ }
  if(spell==='Web'&&c.preparedSpells?.includes(spell)){
   if(!origin||!slots||!slots.level2||(slots.usedLevel2??0)>=slots.level2)throw Error('Web requires a level-two slot and a selected battlefield origin.');
   const next=castItemWeb(campaign,{...origin,anchored:true},8+c.proficiencyBonus+abilityModifier(c.scores.int));
   return {...next,character:{...next.character!,spellSlots:{...slots,usedLevel2:(slots.usedLevel2??0)+1}}};
  }
  if(spell==='Magic Missile'&&c.preparedSpells?.includes(spell)){
-  if(!slots||slots.usedLevel1>=slots.level1)throw Error('A level-one spell slot is required.');
+  if(!freeOrigin&&(!slots||slots.usedLevel1>=slots.level1))throw Error('A level-one spell slot is required.');
   const next=castItemMagicMissile(campaign,1,[targetId,targetId,targetId],[die(random,4),die(random,4),die(random,4)]);
-  return {...next,character:{...next.character!,spellSlots:{...slots,usedLevel1:slots.usedLevel1+1}}};
+  return recordCast(next);
  }
  if(spell==='Cure Wounds'&&c.preparedSpells?.includes(spell)){
-  if(!slots||slots.usedLevel1>=slots.level1||distanceFeet(actor,target)>5)throw Error('Cure Wounds requires a level-one slot and a target within touch.');
-  const ability=['cleric','druid','ranger'].includes(campaign.characterIdentity?.classId??'')?'wis':
+  if((!freeOrigin&&(!slots||slots.usedLevel1>=slots.level1))||distanceFeet(actor,target)>5)throw Error('Cure Wounds requires an available cast and a target within touch.');
+  const ability=freeOrigin?(originMagic!.ability.toLowerCase() as keyof typeof c.scores):['cleric','druid','ranger'].includes(campaign.characterIdentity?.classId??'')?'wis':
    ['bard','paladin','sorcerer','warlock'].includes(campaign.characterIdentity?.classId??'')?'cha':'int';
   const cast=useCompanionAction(campaign,'nighthawk','Utilize');
   const next=healCompanion(cast,targetId,Math.max(1,die(random,8)+die(random,8)+abilityModifier(c.scores[ability])));
-  return {...next,character:{...next.character!,spellSlots:{...slots,usedLevel1:slots.usedLevel1+1}}};
+  return recordCast(next);
  }
  if(spell==='Fire Bolt'&&c.cantrips?.includes(spell)){
   const ability=['sorcerer','warlock','bard'].includes(campaign.characterIdentity?.classId??'')?'cha':'int';

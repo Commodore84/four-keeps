@@ -1,3 +1,4 @@
+import {createCharacterDraft} from '../app/CharacterCreator';
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {newCampaign,prepareOrdinaryWeaponAttack,rollDuelAttack,type Campaign} from './campaign';
 import {ITEMS,ITEM_BY_ID} from './creationEquipment';
@@ -188,3 +189,14 @@ describe('ordinary weapons use owned, explicitly equipped gear in classic combat
  });
 });
 
+
+describe('Tavern Brawler 2024 ordinary Unarmed Strike',()=>{
+ it('increases the earned non-Monk Unarmed Strike damage die to 1d4 and does not grant planned feats',()=>{
+  const c=arena(undefined,'rogue'),draft=createCharacterDraft();
+  draft.selections.backgroundId='sailor';
+  const trained={...c,characterBuild:draft,characterIdentity:{...c.characterIdentity!,backgroundId:'sailor'}};
+  expect(ordinaryAttackProfile(trained,'unarmed','unarmed')?.damageDice).toBe('1d4');
+  expect(ordinaryAttackProfile(c,'unarmed','unarmed')?.damageDice).toBe('1');
+  expect(ordinaryAttackProfile({...trained,characterBuild:undefined},'unarmed','unarmed')?.damageDice).toBe('1');
+ });
+});

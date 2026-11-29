@@ -1,3 +1,4 @@
+import {hasEarnedFeat} from './featEngine';
 import type {Campaign} from './campaign';
 import {ITEMS,type Item} from './creationEquipment';
 import {classSummary} from './creationClasses';
@@ -87,7 +88,7 @@ export function ordinaryAttackProfile(campaign:Campaign,id:string,mode:OrdinaryA
  if(id==='unarmed'&&(mode==='unarmed'||mode==='monk-bonus')){
   const value=monk?Math.max(str,dex):str;
   if(mode==='monk-bonus'&&!monk)return null;
-  return {id:mode==='monk-bonus'?'unarmed:monk-bonus':'unarmed',mode,name:mode==='monk-bonus'?'Unarmed Strike (Bonus)':'Unarmed Strike',damageDice:monk?monkDie(character.level??1):'1',
+  return {id:mode==='monk-bonus'?'unarmed:monk-bonus':'unarmed',mode,name:mode==='monk-bonus'?'Unarmed Strike (Bonus)':'Unarmed Strike',damageDice:monk?monkDie(character.level??1):hasEarnedFeat(campaign,'tavern-brawler')?'1d4':'1',
    attackBonus:value+bonus,damageModifier:value,proficient:true,ranged:false,normalRange:5,maximumRange:5,
    reach:5,count:1,finesse:false,heavyPenalty:false,action:mode==='monk-bonus'?'bonus':'action'};
  }

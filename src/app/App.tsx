@@ -1,3 +1,4 @@
+import {hasEarnedFeat} from '../game/featEngine';
 import {DeveloperFeatLab} from './DeveloperFeatLab';
 import {luckPoints,luckyRollMode,spendLucky} from '../game/rogueFeats';
 import {prepareOrdinaryWeaponAttack,stowCombatWeapon} from '../game/campaign';
@@ -286,7 +287,7 @@ function Party({ campaign, onRoll, onSaveRoll, onAwardXP, onLevelUp, onLevelThre
       </div>
       <div className="grid grid-cols-2 gap-2">
         <div className="rounded-xl border border-white/10 p-3 space-y-2"><h4 className="text-xs font-semibold uppercase tracking-wide">Death Saves</h4><div className="grid grid-cols-[3.5rem_1fr] items-center gap-y-2 text-xs text-parchment/65"><span>Success</span><span className="flex justify-end gap-2" aria-label="Three success markers">○ ○ ○</span><span>Failure</span><span className="flex justify-end gap-2" aria-label="Three failure markers">○ ○ ○</span></div><p className="text-[11px] text-parchment/50">Tracking not yet implemented</p></div>
-        <div className="rounded-xl border border-white/10 p-3 space-y-2"><h4 className="text-xs font-semibold uppercase tracking-wide">Heroic Inspiration</h4><p className="text-xs text-parchment/65">○ Not tracked</p><p className="text-[11px] text-parchment/50">No editable placeholder</p></div>
+        <div className="rounded-xl border border-white/10 p-3 space-y-2"><h4 className="text-xs font-semibold uppercase tracking-wide">Heroic Inspiration</h4><p aria-label="Heroic Inspiration status" className="text-xs text-parchment/65">{campaign?.heroicInspiration?.nighthawk?'Held · DM-adjudicated reroll':'None available'}</p><p className="text-[11px] text-parchment/50">No editable placeholder</p></div>
       </div>
       {campaign?.combat&&<p className="border-t border-white/10 pt-3 text-xs text-parchment/70">Active conditions: {[campaign.combat.playerHidden?'Hidden':null,campaign.combat.playerProne?'Prone':null,campaign.combat.playerGrappled?'Grappled':null,campaign.combat.lastAction==='Dodge'?'Dodging':null].filter(Boolean).join(', ')||'None'}</p>}
     </section>
@@ -581,6 +582,7 @@ export function App() {
   const [adventureComponentsConfirmed,setAdventureComponentsConfirmed] = useState(false);
   const [pendingRest,setPendingRest] = useState<'short'|'long'|null>(null);
   const [restRolls,setRestRolls] = useState<number[]>([]);
+  const [restMusicianRecipients,setRestMusicianRecipients] = useState<string[]>([]);
   const [restApproved,setRestApproved] = useState(false);
   const [restTrance,setRestTrance] = useState(false);
   const [restPortent,setRestPortent] = useState(['','']);
@@ -1165,7 +1167,7 @@ export function App() {
     setSaving(true);
     try {
       const eligible=!campaign.characterIdentity&&pendingRest==='long'?advanceToLongRestEligibility(campaign,restWaitMinutes):campaign;
-      const base=campaign.characterIdentity?completePlayerRest(eligible,pendingRest,{confirmedSafe:true,hitDieRolls:pendingRest==='short'?restRolls:[],waitMinutes:restWaitMinutes,useTrance:pendingRest==='long'&&restTrance,portentRolls:pendingRest==='long'&&campaign.importedSubclassId==='wizard-diviner'?restPortent.map(Number):undefined}):takeNighthawkRest(eligible,pendingRest,pendingRest==='short'?restRolls.length:0,restRolls);
+      const base=campaign.characterIdentity?completePlayerRest(eligible,pendingRest,{confirmedSafe:true,hitDieRolls:pendingRest==='short'?restRolls:[],musicianRecipients:restMusicianRecipients,waitMinutes:restWaitMinutes,useTrance:pendingRest==='long'&&restTrance,portentRolls:pendingRest==='long'&&campaign.importedSubclassId==='wizard-diviner'?restPortent.map(Number):undefined}):takeNighthawkRest(eligible,pendingRest,pendingRest==='short'?restRolls.length:0,restRolls);
       const next=refineEncounterAtDowntime(addExchange(base,draft,restNarration,new Date().toISOString()),new Date().toISOString());
       await localCampaignStorage.save(next);setCampaign(next);setCampaigns(items=>items.map(item=>item.id===next.id?next:item));
       setPendingRest(null);setRestApproved(false);setRestRolls([]);setRestNarration('');setRestWaitMinutes(0);setRestTrance(false);setDraft('');
@@ -2729,6 +2731,16 @@ export function App() {
           <details className="rounded-lg border border-white/15 p-2 text-sm text-parchment/80"><summary className="cursor-pointer font-semibold">DM narration (tap to expand)</summary><p className="mt-2 whitespace-pre-wrap">{restNarration}</p></details>
           {pendingRest==='long' && restWaitMinutes>0 && <p className="rounded-lg border border-gold/30 p-3 text-sm">The DM approved waiting {Math.floor(restWaitMinutes/60)}h {restWaitMinutes%60}m until eligible, followed by the 8-hour Long Rest. Total time advanced on completion: {Math.floor((restWaitMinutes+480)/60)}h {(restWaitMinutes+480)%60}m.</p>}
           <h3 className="font-serif text-xl">{pendingRest==='long'?'Long Rest · 8 hours':'Short Rest · 1 hour'}</h3>
+          {campaign?.characterIdentity&&hasEarnedFeat(campaign,'musician')&&<fieldset aria-label="Musician rest inspiration" className="space-y-2 rounded-lg border border-gold/30 p-2">
+            <legend>Musician · Heroic Inspiration</legend>
+            <p className="text-xs text-parchment/70">Choose up to {campaign.character?.proficiencyBonus??2} friendly listeners confirmed by the DM. Inspiration is recorded for later use; the DM currently adjudicates its die reroll.</p>
+            {['nighthawk',...Object.keys(campaign.subclassActors??{})].map(id=><label key={id} className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={restMusicianRecipients.includes(id)}
+                disabled={!restMusicianRecipients.includes(id)&&restMusicianRecipients.length>=(campaign.character?.proficiencyBonus??2)}
+                onChange={e=>setRestMusicianRecipients(old=>e.target.checked?[...old,id]:old.filter(x=>x!==id))}/>
+              {id==='nighthawk'?(campaign.characterIdentity?.name??'Player')+' (DM approval)':id}
+             </label>)}
+          </fieldset>}
           {campaign?.characterIdentity&&pendingRest==='long'&&campaign.characterIdentity.speciesId==='elf'&&<label className="flex gap-2"><input type="checkbox" aria-label="Use Elf Trance" checked={restTrance} onChange={e=>setRestTrance(e.target.checked)}/>Use Elf Trance (4 hours instead of 8)</label>}
           {campaign?.characterIdentity&&pendingRest==='long'&&campaign.importedSubclassId==='wizard-diviner'&&<div className="flex gap-2">{restPortent.map((v,i)=><input key={i} aria-label={`Portent die ${i+1}`} type="number" min="1" max="20" value={v} onChange={e=>setRestPortent(old=>old.map((x,j)=>i===j?e.target.value:x))} className="w-20 rounded bg-ink p-2"/>)}</div>}
           {pendingRest==='short' ? (() => {

@@ -1,3 +1,5 @@
+import {hasEarnedFeat} from '../game/featEngine';
+import {classSummary} from '../game/creationClasses';
 import {ItemSpellFields,useItemSpellInputs} from './ItemSpellFields';
 import {activeTemporaryEffects,effectDescription,gameSeconds,isStrengthPotion,RESISTANCE_TYPES,type ResistanceType} from '../game/temporaryEffects';
 import {ammunitionNamesForWeapon} from '../game/weaponAttackProfile';
@@ -9,6 +11,7 @@ import {antitoxinSecondsRemaining,eligibleKitTargets,equipmentLightRemaining,equ
 import {attackCompanionWithVerifiedStats,basicPoisonWeapon,endCompanionTurn,finishCompanionEncounter,collectSpentAmmunition,recoverEncounterAmmunition,thrownConsumableTargets,type HolyWaterTargetType} from '../game/companionEncounter';
 export function ConsumablePanel({campaign,saving,onUse,onEncounterChange}:{campaign:Campaign;saving:boolean;onUse:(r:ConsumableRequest)=>Promise<boolean>;onEncounterChange?:(next:Campaign,message:string)=>Promise<boolean>|boolean|void}){
  const owned=(campaign.inventoryLedger?.gear??[]).filter(g=>g.quantity>0&&(g.name==='Ball Bearings'||g.name==='Caltrops'||g.name==='Hunting Trap'||g.name==='Potion of Resistance'||isStrengthPotion(g.name)||g.name==='Rations'||g.name==='Waterskin'||g.name==='Rope'||g.name==='Candle'||g.name==='Lamp'||g.name==='Torch'||g.name==='Poison, Basic'||g.name==='Oil'||g.name==='Alchemist’s Fire'||g.name==='Holy Water'||g.name==='Acid'||g.name==='Antitoxin'||g.name==="Healer's Kit"));
+ const healerDice=useRef<{id:string;first:number;reroll?:number}|null>(null);
  const [name,setName]=useState<ConsumableName|null>(null),[target,setTarget]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [acidSave,setAcidSave]=useState(''),[acidDamage,setAcidDamage]=useState('');
  const [creatureType,setCreatureType]=useState<HolyWaterTargetType|''>('');
@@ -33,7 +36,10 @@ export function ConsumablePanel({campaign,saving,onUse,onEncounterChange}:{campa
  const recoverable=recovery.find(supply=>supply.id===recoveryId);
  const canTrack=!!campaign.characterIdentity&&campaign.companionEncounter?.status!=='active'&&!campaign.provisionTracking;
  if(!effects.length&&!canTrack&&!campaign.provisionTracking&&!recovery.length&&!owned.length&&!antitoxinRemaining&&!campaign.companionEncounter?.basicPoison&&!campaign.companionEncounter?.poisonedAmmunition&&!Object.values(campaign.companionEncounter?.ammunitionPendingRecovery??{}).some(n=>n>0)&&!campaign.companionEncounter?.groundOil?.length&&!lights.length&&!scrolls.length)return null;
- const item=owned.find(g=>g.name===name),battle=campaign.companionEncounter,actor=battle?.participants.nighthawk,targets=eligibleKitTargets(campaign);
+ const item=owned.find(g=>g.name===name),battle=campaign.companionEncounter,actor=battle?.participants.nighthawk,
+ targets=[...eligibleKitTargets(campaign),...(hasEarnedFeat(campaign,'healer')&&actor&&actor.hp>0&&actor.hp<actor.maxHp&&
+ (campaign.hitDiceRemaining??campaign.character?.level??0)>0&&!actor.actionUsed&&battle?.order[battle.turnIndex]==='nighthawk'?
+ [{id:'nighthawk',hp:actor.hp}]:[])];
  const currentActor=battle?.status==='active'?battle.order[battle.turnIndex]:undefined;
  const lastAttack=battle?.log?.filter(line=>/ attack d20 /.test(line)).at(-1);
  const recoveryOptions=Object.entries(battle?.ammunitionPendingRecovery??{}).filter(([,quantity])=>quantity>0);
@@ -67,7 +73,7 @@ export function ConsumablePanel({campaign,saving,onUse,onEncounterChange}:{campa
  const deploying=name==='Ball Bearings'||name==='Caltrops'||name==='Hunting Trap'||name==='Oil'&&spillOil;
  const canDeploy=deploying&&battle?.status==='active'&&level&&groundX!==''&&groundY!=='';
  const ready=!!name&&isStrengthPotion(name)||name==='Potion of Resistance'&&!!resistance||canDeploy||useSupply||canLight||canCoat||throwing&&!deploying&&targetsInRange.includes(target)&&(objectTarget||acidSave!=='')&&(!needsDamage||acidDamage!=='')&&(name!=='Holy Water'||creatureType!=='')||name==='Antitoxin'||name==="Healer's Kit"&&!!selected;
- const clear=()=>{setName(null);setTarget('');setAcidSave('');setAcidDamage('');setCreatureType('');setRopeCheck('');setWaterChoice('drink');setGroundX('');setGroundY('');setLevel(false);setSpillOil(false);pending.current=null;setError('')};
+ const clear=()=>{setName(null);setTarget('');setAcidSave('');setAcidDamage('');setCreatureType('');setRopeCheck('');setWaterChoice('drink');setGroundX('');setGroundY('');setLevel(false);setSpillOil(false);pending.current=null;healerDice.current=null;setError('')};
  return <section aria-label="Adventuring consumables" className="rounded-xl border border-white/20 p-3 space-y-2">
  <h3 className="font-semibold">Adventuring consumables</h3>
  {owned.length>0&&<p aria-label="Owned consumable supplies" className="text-xs text-parchment/70">Available: {owned.map(g=>g.name+' ×'+g.quantity).join(' · ')}</p>}
@@ -109,7 +115,7 @@ export function ConsumablePanel({campaign,saving,onUse,onEncounterChange}:{campa
  {name==='Rope'&&(campaign.ropeKnotted?<p>Rope knot tied.</p>:<label>Tie a knot · DC 10 Sleight of Hand
   <input className="block w-full bg-slate-900" type="number" aria-label="Verified Rope check total" value={ropeCheck} onChange={e=>{setRopeCheck(e.target.value);pending.current=null}}/>
  </label>)}
- {name==="Healer's Kit"&&<label className="block text-sm">Recipient<select aria-label="Consumable recipient" className="mt-1 block w-full rounded bg-slate-900 p-2" value={target} onChange={e=>{setTarget(e.target.value);pending.current=null;setError('')}}><option value="">Select an eligible ally</option>{targets.map(t=><option key={t.id} value={t.id}>{t.id} (0 HP)</option>)}</select></label>}
+ {name==="Healer's Kit"&&<label className="block text-sm">Recipient<select aria-label="Consumable recipient" className="mt-1 block w-full rounded bg-slate-900 p-2" value={target} onChange={e=>{setTarget(e.target.value);pending.current=null;setError('')}}><option value="">Select an eligible recipient</option>{targets.map(t=><option key={t.id} value={t.id}>{t.id==='nighthawk'?(campaign.characterIdentity?.name??'You'):t.id} ({t.hp} HP)</option>)}</select></label>}
  {battle?.basicPoison&&<p role="status">Basic Poison coating active.</p>}
  {battle?.poisonedAmmunition&&<p role="status">Poisoned {battle.poisonedAmmunition.name}: {battle.poisonedAmmunition.remaining} coated shot(s) remain.</p>}
  {(battle?.poisonedAmmunition||!!battle&&Object.values(battle.ammunitionPendingRecovery??{}).some(n=>n>0))&&onEncounterChange&&<section aria-label="Player poisoned ammunition combat" className="space-y-2 rounded border border-amber-500/40 p-2">
@@ -153,7 +159,16 @@ export function ConsumablePanel({campaign,saving,onUse,onEncounterChange}:{campa
  {item&&<div className="flex gap-2"><button type="button" disabled={saving||busy||!ready} onClick={async()=>{
   if(!pending.current)pending.current=crypto.randomUUID();
   setBusy(true);setError('');
-  try{const ok=await onUse({name:item.name as ConsumableName,requestId:pending.current,confirmed:true,expectedQuantity:item.quantity,expectedElapsedMinutes:campaign.elapsedMinutes??0,expectedWeaponId:poisonWeapon?.id,...(name==='Poison, Basic'&&equippedAmmo?{poisonAmmunition:{name:equippedAmmo,quantity:Number(poisonQuantity)}}:{}),expectedSupplyState:JSON.stringify(supplyState),supplyOperation:waterChoice,ropeCheck:Number(ropeCheck),...(deploying?{ground:{x:Number(groundX),y:Number(groundY),level,anchored:name==='Hunting Trap'&&level}}:{}),...(lightName?{lightOperation:extinguishing?'extinguish' as const:'light' as const,expectedLight:JSON.stringify(light??null),expectedFuelQuantity:oil?.quantity}:{}),...(throwing&&!deploying?{targetId:target,expectedTargetHP:recipient?.hp,expectedTargetPosition:recipient?{x:recipient.x,y:recipient.y}:undefined,throwRolls:{saveTotal:Number(acidSave),damage:Number(acidDamage),targetType:name==='Holy Water'?creatureType||undefined:undefined}}:name==="Healer's Kit"?{expectedKitUses:campaign.healerKitUsesRemaining??10,targetId:target,expectedTargetHP:recipient?.hp,expectedTargetPosition:recipient?{x:recipient.x,y:recipient.y}:undefined}:name==='Potion of Resistance'?{targetId:target||'nighthawk',resistanceType:resistance||undefined,expectedTargetPosition:recipient?{x:recipient.x,y:recipient.y}:undefined}:{targetId:'nighthawk'}),...(battle?.status==='active'?{expectedEncounterId:battle.id,expectedTurnIndex:battle.turnIndex,expectedRound:battle.round,expectedActorPosition:actor?{x:actor.x,y:actor.y}:undefined}:{})});if(ok)clear();else setError('Use rejected; refresh and check the current state.')}catch(e){setError(String(e))}finally{setBusy(false)}
+  const healerSelf=name==="Healer's Kit"&&target==='nighthawk'&&hasEarnedFeat(campaign,'healer');
+  if(healerSelf&&healerDice.current?.id!==pending.current){
+   const faces=classSummary(campaign.characterIdentity?.classId??'')?.hitDie??8;
+   const first=Math.floor(Math.random()*faces)+1;
+   healerDice.current={id:pending.current!,first,...(first===1?{reroll:Math.floor(Math.random()*faces)+1}:{})};
+  }
+  try{const ok=await onUse({name:item.name as ConsumableName,requestId:pending.current,confirmed:true,expectedQuantity:item.quantity,expectedElapsedMinutes:campaign.elapsedMinutes??0,expectedWeaponId:poisonWeapon?.id,...(name==='Poison, Basic'&&equippedAmmo?{poisonAmmunition:{name:equippedAmmo,quantity:Number(poisonQuantity)}}:{}),expectedSupplyState:JSON.stringify(supplyState),supplyOperation:waterChoice,ropeCheck:Number(ropeCheck),...(deploying?{ground:{x:Number(groundX),y:Number(groundY),level,anchored:name==='Hunting Trap'&&level}}:{}),...(lightName?{lightOperation:extinguishing?'extinguish' as const:'light' as const,expectedLight:JSON.stringify(light??null),expectedFuelQuantity:oil?.quantity}:{}),...(throwing&&!deploying?{targetId:target,expectedTargetHP:recipient?.hp,expectedTargetPosition:recipient?{x:recipient.x,y:recipient.y}:undefined,throwRolls:{saveTotal:Number(acidSave),damage:Number(acidDamage),targetType:name==='Holy Water'?creatureType||undefined:undefined}}:name==="Healer's Kit"?{expectedKitUses:campaign.healerKitUsesRemaining??10,targetId:target,
+ ...(healerSelf?{healerHitDieRoll:healerDice.current?.first,healerReroll:healerDice.current?.reroll,
+ expectedHitDiceRemaining:campaign.hitDiceRemaining??campaign.character?.level??0}:{}),
+ expectedTargetHP:recipient?.hp,expectedTargetPosition:recipient?{x:recipient.x,y:recipient.y}:undefined}:name==='Potion of Resistance'?{targetId:target||'nighthawk',resistanceType:resistance||undefined,expectedTargetPosition:recipient?{x:recipient.x,y:recipient.y}:undefined}:{targetId:'nighthawk'}),...(battle?.status==='active'?{expectedEncounterId:battle.id,expectedTurnIndex:battle.turnIndex,expectedRound:battle.round,expectedActorPosition:actor?{x:actor.x,y:actor.y}:undefined}:{})});if(ok)clear();else setError('Use rejected; refresh and check the current state.')}catch(e){setError(String(e))}finally{setBusy(false)}
  }} className="rounded bg-amber-700 px-3 py-2 disabled:opacity-40">Confirm use</button><button type="button" onClick={clear}>Cancel</button></div>}
  {canTrack&&<details className="rounded border border-white/20 p-2">
   <summary>Daily food and water</summary>

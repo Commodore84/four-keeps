@@ -1,3 +1,4 @@
+import {hasEarnedFeat} from './featEngine';
 import {completeMagicAttunement,type MagicAttunementChoice} from './magicEquipment';
 import {advanceProvisionsClock,recoverProvisionExhaustion} from './provisionsClock';
 import {validPlayerState} from './playerState';
@@ -36,7 +37,7 @@ export function playerLongRestWaitMinutes(campaign:Campaign):number{
  return campaign.lastLongRestCompletedAt===undefined?0:Math.max(0,960-((campaign.elapsedMinutes??0)-campaign.lastLongRestCompletedAt));
 }
 export interface PlayerRestOptions {
- confirmedSafe:boolean;attunement?:MagicAttunementChoice;hitDieRolls?:number[];arcaneRecovery?:boolean;arcaneRecoveryLevel?:1|2;arcaneRecoveryCount?:1|2;portentRolls?:number[];waitMinutes?:number;useTrance?:boolean;
+ confirmedSafe:boolean;attunement?:MagicAttunementChoice;hitDieRolls?:number[];arcaneRecovery?:boolean;arcaneRecoveryLevel?:1|2;arcaneRecoveryCount?:1|2;portentRolls?:number[];waitMinutes?:number;useTrance?:boolean;musicianRecipients?:string[];
 }
 /** Record a DM-confirmed completed rest; never simulates safety, rolls or interruptions.
  * Rules: D&D Beyond 2024 Rules Glossary + Character Classes (see RULES_IMPLEMENTATION.md).
@@ -52,6 +53,12 @@ export function completePlayerRest(campaign:Campaign,kind:'short'|'long',options
  const elapsed=campaign.elapsedMinutes??0;
  if(!Number.isSafeInteger(elapsed)||elapsed<0||campaign.lastLongRestCompletedAt!==undefined&&(!Number.isSafeInteger(campaign.lastLongRestCompletedAt)||campaign.lastLongRestCompletedAt<0||campaign.lastLongRestCompletedAt>elapsed))throw Error('Invalid in-game rest clock');
  if(cls.id==='wizard'&&campaign.importedSubclassId==='wizard-diviner'&&kind==='long'&&(options.portentRolls?.length!==2||options.portentRolls.some(n=>!Number.isInteger(n)||n<1||n>20)))throw Error('Diviner long rest requires two verified Portent d20 rolls');
+ const music=options.musicianRecipients??[];
+ const eligibleMusic=new Set(['nighthawk',...Object.keys(campaign.subclassActors??{})]);
+ if(music.length&&(!hasEarnedFeat(campaign,'musician')||music.length>c.proficiencyBonus||
+   music.length!==new Set(music).size||music.some(id=>!eligibleMusic.has(id))))
+  throw Error('Musician rest requires an earned feat and no more than Proficiency Bonus distinct confirmed friendly listeners.');
+ const inspiration={...campaign.heroicInspiration,...Object.fromEntries(music.map(id=>[id,true]))};
  const defaults=initialPlayerResources(cls.id,c.scores.cha);
  // Old saves retain spent counts. Recovery policy comes from the class, not saved labels.
  const resources=Object.fromEntries(Object.entries(c.resources??{}).map(([name,p])=>[name,{...p,used:kind==='long'?0:Math.max(0,p.used-(defaults[name]?.shortRecovery??(p.recovery==='short'?p.maximum:0)))}]));
@@ -87,7 +94,7 @@ export function completePlayerRest(campaign:Campaign,kind:'short'|'long',options
  const character={...c,currentHitPoints:hp,spellSlots:slots,resources,conditions,exhaustionLevel:exhaustion};
  if(options.attunement&&kind!=='short')throw Error('Attunement requires a Short Rest.');
  const magicEquipment=options.attunement?completeMagicAttunement(campaign,options.attunement):campaign.magicEquipment;
- return advanceProvisionsClock(campaign,{...campaign,...(magicEquipment?{magicEquipment}:{}),...(cls.id==='wizard'&&campaign.importedSubclassId==='wizard-diviner'&&kind==='long'?{importedWizardPortents:[...(options.portentRolls??[])]}:{}),character,hitDiceRemaining:kind==='long'?Math.min(level,available+Math.max(1,Math.ceil(level/2))):available-rolls.length,elapsedMinutes:end,lastLongRestCompletedAt:kind==='long'?end:campaign.lastLongRestCompletedAt,concentration:kind==='long'&&!options.useTrance?undefined:campaign.concentration,updatedAt:now,journal:[...campaign.journal,{id:crypto.randomUUID(),kind:'system',createdAt:now,text:(campaign.characterIdentity?.name??'Player')+' completes a '+kind+' rest ('+duration+' minutes'+(wait?', after '+wait+' minutes approved waiting':'')+'). HP '+c.currentHitPoints+' → '+hp+'. Hit Dice '+(kind==='long'?Math.min(level,available+Math.max(1,Math.ceil(level/2))):available-rolls.length)+'/'+level+'.'+(options.arcaneRecovery?' Arcane Recovery restored '+(options.arcaneRecoveryCount??1)+' level-'+(options.arcaneRecoveryLevel??1)+' slot(s).':'')}]});
+ return advanceProvisionsClock(campaign,{...campaign,heroicInspiration:inspiration,...(magicEquipment?{magicEquipment}:{}),...(cls.id==='wizard'&&campaign.importedSubclassId==='wizard-diviner'&&kind==='long'?{importedWizardPortents:[...(options.portentRolls??[])]}:{}),character,hitDiceRemaining:kind==='long'?Math.min(level,available+Math.max(1,Math.ceil(level/2))):available-rolls.length,elapsedMinutes:end,lastLongRestCompletedAt:kind==='long'?end:campaign.lastLongRestCompletedAt,concentration:kind==='long'&&!options.useTrance?undefined:campaign.concentration,updatedAt:now,journal:[...campaign.journal,{id:crypto.randomUUID(),kind:'system',createdAt:now,text:(campaign.characterIdentity?.name??'Player')+' completes a '+kind+' rest ('+duration+' minutes'+(wait?', after '+wait+' minutes approved waiting':'')+'). HP '+c.currentHitPoints+' → '+hp+'. Hit Dice '+(kind==='long'?Math.min(level,available+Math.max(1,Math.ceil(level/2))):available-rolls.length)+'/'+level+'.'+(options.arcaneRecovery?' Arcane Recovery restored '+(options.arcaneRecoveryCount??1)+' level-'+(options.arcaneRecoveryLevel??1)+' slot(s).':'')}]});
 }
 /** Magical Cunning: 1-minute ritual, once per long rest, recover half Pact slots (rounded up). */
 export function performWarlockMagicalCunning(campaign:Campaign):Campaign{
