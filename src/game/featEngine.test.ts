@@ -63,6 +63,11 @@ describe('unified feat source and passive effects',()=>{
   expect(dagger).toBeDefined();
   expect(merchantUnitCost(crafted,dagger)).toBe(dagger.costCp-Math.floor(dagger.costCp*0.2));
   expect(merchantUnitCost(base,dagger)).toBe(dagger.costCp);
+  for(const id of ['potion-of-healing','spell-scroll-cantrip','spell-scroll-level-1']){
+   const item=OFFICIAL_EQUIPMENT_2024.find(x=>x.id===id)!;
+   expect(item?.category).toBe('gear'); // Magic hidden in the ordinary gear category
+   expect(merchantUnitCost(crafted,item)).toBe(item.costCp);
+  }
   const negotiated={...crafted,merchantDiscount:{itemId:'dagger',percent:10}} as Campaign;
   const afterCrafter=dagger.costCp-Math.floor(dagger.costCp*0.2);
   expect(merchantUnitCost(negotiated,dagger)).toBe(afterCrafter-Math.floor(afterCrafter*0.1));

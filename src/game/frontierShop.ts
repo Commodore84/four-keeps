@@ -41,7 +41,12 @@ export function settlementTier(campaign:Campaign):SettlementTier {
  if(/\b(?:Frontier Village|village)\b/i.test(campaign.location))return 'village';
  return campaign.characterBuild?'city':'village';
 }
+// Shop category routing retains the original catalog's classifications.
 const isMagic=(item:(typeof OFFICIAL_EQUIPMENT_2024)[number])=>/magic item|spell scroll/i.test(item.category);
+// The official equipment table files magical potions and scrolls as "gear".
+// This classification is specifically for discount eligibility, not shop stock.
+const isMagicalForCrafter=(item:(typeof OFFICIAL_EQUIPMENT_2024)[number])=>
+ isMagic(item)||item.id==='potion-of-healing'||item.id.startsWith('spell-scroll-');
 export function merchantTypeForItem(item:(typeof OFFICIAL_EQUIPMENT_2024)[number]):MerchantType {
  const n=item.name.toLowerCase(),c=item.category.toLowerCase();
  if(c==='weapon'||c==='ammunition'||/sling bullets|crossbow bolt/.test(n))return 'weaponsmith';
@@ -147,7 +152,7 @@ export function refreshMerchantStock(campaign:Campaign):Campaign {
 }
 /** Apply the Crafter discount to nonmagical merchandise, then any negotiated discount. */
 export function merchantUnitCost(campaign:Campaign,item:(typeof OFFICIAL_EQUIPMENT_2024)[number]):number{
- const crafter=hasEarnedFeat(campaign,'crafter')&&!isMagic(item);
+ const crafter=hasEarnedFeat(campaign,'crafter')&&!isMagicalForCrafter(item);
  const base=item.costCp-(crafter?Math.floor(item.costCp*0.2):0);
  const negotiated=campaign.merchantDiscount?.itemId===item.id?campaign.merchantDiscount.percent:0;
  if(!Number.isInteger(negotiated)||negotiated<0||negotiated>20)throw Error('Invalid merchant discount.');
