@@ -32,6 +32,8 @@ export interface CompanionEncounter {
  savageAttackerPending?:{secondDamage:number;turnKey:string};
  /** Record the player turn where Savage Attacker was already spent. */
  savageAttackerUsedTurn?:string;
+ /** Successful Tavern Brawler Unarmed Strike push for this round/active turn. */
+ tavernBrawlerPushTurn?:string;
  /** One attack's temporary Lucky advantage, never retained after resolution. */
  luckyAttack?:boolean;
  /** Armed for the next incoming DM-controlled attack against the character. */

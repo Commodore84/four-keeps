@@ -1,3 +1,4 @@
+import {rerollPendingCheckWithInspiration} from '../game/heroicInspiration';
 import {hasEarnedFeat} from '../game/featEngine';
 import {DeveloperFeatLab} from './DeveloperFeatLab';
 import {luckPoints,luckyRollMode,spendLucky} from '../game/rogueFeats';
@@ -583,6 +584,7 @@ export function App() {
   const [pendingRest,setPendingRest] = useState<'short'|'long'|null>(null);
   const [restRolls,setRestRolls] = useState<number[]>([]);
   const [restMusicianRecipients,setRestMusicianRecipients] = useState<string[]>([]);
+  const [checkInspirationDie,setCheckInspirationDie] = useState(0);
   const [restApproved,setRestApproved] = useState(false);
   const [restTrance,setRestTrance] = useState(false);
   const [restPortent,setRestPortent] = useState(['','']);
@@ -825,6 +827,21 @@ export function App() {
     finally{setSaving(false);}
   }
 
+  async function useCheckInspiration(){
+    if(saving||resolvingCheckRef.current||!campaign?.pendingCheck?.dice||!campaign.heroicInspiration?.nighthawk)return;
+    resolvingCheckRef.current=true;setSaving(true);
+    const bytes=new Uint8Array(1);
+    do{crypto.getRandomValues(bytes)}while(bytes[0]>=240);
+    const die=(bytes[0]%20)+1;
+    try{
+      const index=Math.min(checkInspirationDie,campaign.pendingCheck.dice.length-1);
+      const next=rerollPendingCheckWithInspiration(campaign,index,die);
+      await localCampaignStorage.save(next);
+      setCampaign(next);setCampaigns(items=>items.map(c=>c.id===next.id?next:c));
+      setNotice('Heroic Inspiration spent. Replacement die '+die+' saved. Choose Keep roll to let the DM resolve the check.');
+    }catch(error){setNotice(error instanceof Error?error.message:'Heroic Inspiration unavailable.')}
+    finally{resolvingCheckRef.current=false;setSaving(false)}
+  }
   async function resolvePendingCheck(spendLuckyPoint=false) {
     if (resolvingCheckRef.current || saving || !campaign?.pendingCheck || !accessCode) { if (!accessCode) setNotice('Enter your game access code to resolve the check.'); return; }
     resolvingCheckRef.current = true;
@@ -846,6 +863,11 @@ export function App() {
       setCampaigns(items => items.map(item => item.id === locked.id ? locked : item));
       setNotice('Dice rolled. DM is resolving the check…');
       await localCampaignStorage.save(locked);
+      // Inspiration must be offered after seeing the original dice, before DM adjudication.
+      if(pending.dice===undefined&&locked.heroicInspiration?.nighthawk){
+        setNotice('Roll saved. Keep it or spend Heroic Inspiration to reroll one die.');
+        return;
+      }
       if(locked.merchantCartNegotiation?.checkToken===pending.token){
         const used=dice.length===1?dice[0]:mode==='advantage'?Math.max(...dice):Math.min(...dice);
         const modifier=skillModifier(locked.character??prototypeNighthawk,pending.skill as Parameters<typeof skillModifier>[1]);
@@ -2411,7 +2433,14 @@ export function App() {
           <p className="eyebrow">Dungeon Master requests a check</p>
           <p className="font-serif text-xl">{campaign.pendingCheck.skill}{campaign.pendingCheck.tool?' · '+campaign.pendingCheck.tool:''} · {campaign.pendingCheck.mode}</p>
           <p className="text-sm text-parchment/70">{campaign.pendingCheck.reason}</p>
-          <button type="button" disabled={saving || !dmMode} onClick={() => void resolvePendingCheck(false)} className="w-full rounded-lg bg-gold px-4 py-3 font-semibold text-ink disabled:opacity-40">{campaign.pendingCheck.dice ? (saving ? 'DM is resolving…' : 'Retry DM response') : 'Roll '+(campaign.pendingSceneCheck?.npcId?
+          {campaign.pendingCheck.dice&&campaign.heroicInspiration?.nighthawk&&!campaign.pendingCheck.inspirationUsed&&
+           <div className="space-y-2 rounded-lg border border-gold/30 p-2" aria-label="Heroic Inspiration reroll">
+            <p className="text-xs">Original d20: {campaign.pendingCheck.dice.join(' / ')}. Choose a die to reroll; you must keep the new result.</p>
+            {campaign.pendingCheck.dice.length>1&&<select aria-label="Choose inspiration die" className="rounded bg-slate-900 p-2 text-sm" value={checkInspirationDie} onChange={e=>setCheckInspirationDie(Number(e.target.value))}>{campaign.pendingCheck.dice.map((die,index)=><option key={index} value={index}>Die {index+1}: {die}</option>)}</select>}
+            <button type="button" disabled={saving||!dmMode} onClick={()=>void useCheckInspiration()} className="rounded border border-gold/50 px-3 py-2 text-sm text-gold">Reroll with Heroic Inspiration</button>
+           </div>}
+          {campaign.pendingCheck.inspirationUsed&&<p role="status" className="text-xs text-gold">Inspiration spent: {campaign.pendingCheck.inspirationOriginalDice?.join(' / ')} → {campaign.pendingCheck.dice?.join(' / ')}</p>}
+          <button type="button" disabled={saving || !dmMode} onClick={() => void resolvePendingCheck(false)} className="w-full rounded-lg bg-gold px-4 py-3 font-semibold text-ink disabled:opacity-40">{campaign.pendingCheck.dice ? (saving ? 'DM is resolving…' : 'Keep roll · Resolve with DM') : 'Roll '+(campaign.pendingSceneCheck?.npcId?
              (campaign.world?.npcs.find(n=>n.id===campaign.pendingSceneCheck?.npcId)?.name??'NPC')+' · ':
              '')+campaign.pendingCheck.skill}</button>
            {!campaign.pendingCheck.dice&&campaign.pendingCheck.luckyEligible&&luckPoints(campaign).remaining>0&&!campaign.pendingSceneCheck?.npcId&&<button type='button' disabled={saving||!dmMode} onClick={()=>void resolvePendingCheck(true)} className='w-full rounded-lg border border-gold/50 p-2 text-sm text-gold disabled:opacity-40'>Use Lucky · {luckPoints(campaign).remaining} points left</button>}

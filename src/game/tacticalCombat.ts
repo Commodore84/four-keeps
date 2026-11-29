@@ -21,8 +21,8 @@ import {settleEncounterRewards} from './encounterRewards';
 import {distanceFeet,fitsBattlefield,squareKey,TACTICAL_PROFILES,type ScenarioActor,type EncounterOutcome,type Square} from './combatScenario';
 import {
  addCompanionObject,approveImprovisedSceneObject,attackImprovisedWeapon,improvisedAttackInfo,
- addCompanionEnemy,attackCompanion,attackCompanionWithVerifiedStats,attackImportedRogue,attackWithOffhandWeapon,attackWithThrownEquippedWeapon,
- castItemMagicMissile,castItemWeb,spendPlayerOriginSpell,companionAttackRollMode,companionCanSee,companionLineOfSight,damageCompanion,declineTacticalOpportunity,endCompanionTurn,finishCompanionEncounter,healCompanion,
+ addCompanionEnemy,attackCompanion,moveCompanionForced,attackCompanionWithVerifiedStats,attackImportedRogue,attackWithOffhandWeapon,attackWithThrownEquippedWeapon,
+ castItemMagicMissile,castItemWeb,spendPlayerOriginSpell,useCompanionBonusAction,companionAttackRollMode,companionCanSee,companionLineOfSight,damageCompanion,declineTacticalOpportunity,endCompanionTurn,finishCompanionEncounter,healCompanion,
  importedRogueCunningAction,importedRogueSteadyAim,moveCompanion,nighthawkEquippedAttack,nighthawkEquippedDefense,pendingWebSave,primaryAttackLimit,resolveCompanionConcentrationSave,resolveCompanionDeathSave,resolveCompanionOpportunityAttack,
  resolveRogueKnockoutSave,resolveRoguePoisonSave,resolveWeaponCleave,resolveWeaponTopple,resolveTacticalIncomingHit,resolveWebTurnSave,resumeEnemyInterruptedMovement,startUnifiedEncounter,useCompanionAction,
  type CompanionEncounter,
@@ -141,6 +141,48 @@ function prepareSavageAttacker(campaign:Campaign,damageDice:string,critical:bool
   throw Error('Savage Attacker is unavailable for this attack.');
  const secondDamage=rollDamage(damageDice,critical,random);
  return {...campaign,companionEncounter:{...battle,savageAttackerPending:{secondDamage,turnKey}}};
+}
+/** An actual Unarmed Strike in the original tactical combat engine.
+ * Tavern Brawler rerolls each damage die of 1; an optional push consumes its
+ * once-per-turn allowance only when a live creature is pushed 5 feet away. */
+export function tacticalTavernBrawlerStrike(campaign:Campaign,targetId:string,options:{push?:boolean;confirmedLargeOrSmaller?:boolean}={},random:RollDie=rollDie):Campaign{
+ if(!hasEarnedFeat(campaign,'tavern-brawler'))throw Error('Tavern Brawler feat not earned.');
+ const {battle}=requireTurn(campaign,'nighthawk');
+ const actor=battle.participants.nighthawk,target=battle.participants[targetId];
+ if(!target||targetId==='nighthawk'||target.faction===actor.faction||target.hp<=0||distanceFeet(actor,target)>5)
+  throw Error('Unarmed Strike requires a living adjacent hostile target.');
+ const turnKey=battle.round+':'+battle.turnIndex;
+ if(options.push&&(!options.confirmedLargeOrSmaller||battle.tavernBrawlerPushTurn===turnKey))
+  throw Error('Tavern Brawler push requires a confirmed eligible target and has a once-per-turn limit.');
+ const dx=Math.sign(target.x-actor.x),dy=Math.sign(target.y-actor.y);
+ const dest={x:target.x+dx,y:target.y+dy};
+ if(options.push&&(!fitsBattlefield(dest,battle.phaseThree!.scenario)||battle.obstacles?.some(p=>p.x===dest.x&&p.y===dest.y)||
+   Object.entries(battle.participants).some(([id,p])=>id!==targetId&&p.hp>0&&p.x===dest.x&&p.y===dest.y)))
+  throw Error('Tavern Brawler push destination is blocked.');
+ const profile=ordinaryAttackProfile(campaign,'unarmed','unarmed');
+ if(!profile)throw Error('Unarmed Strike profile unavailable.');
+ const mode=companionAttackRollMode(campaign,'nighthawk',targetId);
+ const {a,b,kept}=d20Pair(random,!!mode.attackAdvantage,!!mode.attackDisadvantage);
+ const crit=kept===20;
+ const damage=Array.from({length:crit?2:1},()=>{
+  const first=die(random,4);
+  return first===1?die(random,4):first;
+ }).reduce((sum,n)=>sum+n,0);
+ const struck=attackCompanion(campaign,'nighthawk',targetId,a,profile.attackBonus,target.armorClass??10,
+  damage,profile.damageModifier,'Bludgeoning',5,b);
+ const after=struck.companionEncounter!;
+ if(options.push&&after.participants[targetId].hp>0&&after.participants[targetId].hp<target.hp){
+  // Preserve damage and action use even if a contextual floor hazard requires a DM save.
+  try{
+   const moved=moveCompanionForced(struck,targetId,dest.x,dest.y);
+   const current=moved.companionEncounter!;
+   return {...moved,companionEncounter:{...current,tavernBrawlerPushTurn:turnKey,
+    log:[...current.log,'Tavern Brawler: '+targetId+' pushed 5 feet.']}};
+  }catch{
+   return {...struck,companionEncounter:{...after,log:[...after.log,'Tavern Brawler push requires DM hazard resolution; attack damage stands.']}};
+  }
+ }
+ return struck;
 }
 export function tacticalPlayerAttack(campaign:Campaign,targetId:string,options:TacticalPlayerWeaponOptions={},random=rollDie):Campaign{
  if(options.lucky){
@@ -411,9 +453,12 @@ export function tacticalPlayerSpell(campaign:Campaign,spell:string,targetId:stri
  const slots=c.spellSlots;
  const originMagic=campaign.characterBuild?.selections.originMagic;
  const originSpell=originMagic?.spell?SPELL_BY_ID[originMagic.spell]?.name:undefined;
- const originFeat=['magic-initiate-cleric','magic-initiate-druid','magic-initiate-wizard'].some(id=>hasEarnedFeat(campaign,id));
+ const originClass=['cleric','druid','wizard'].find(id=>hasEarnedFeat(campaign,'magic-initiate-'+id));
+ const originFeat=!!originClass;
  const originPool=c.resources?.['Magic Initiate'];
- if(freeOrigin&&(!originFeat||spell!==originSpell||!originPool||originPool.used>=originPool.maximum))
+ if(freeOrigin&&(!originClass||spell!==originSpell||
+   !originMagic?.spell||!SPELL_BY_ID[originMagic.spell]?.classes.includes(originClass)||
+   !originPool||originPool.used>=originPool.maximum))
   throw Error('Selected Magic Initiate free cast is not available.');
  const recordCast=(next:Campaign):Campaign=>{
   if(freeOrigin){
@@ -422,9 +467,9 @@ export function tacticalPlayerSpell(campaign:Campaign,spell:string,targetId:stri
    return {...next,character:{...stats,resources:{...stats.resources,'Magic Initiate':{...pool,used:pool.used+1}}}};
   }
   if(!slots||slots.usedLevel1>=slots.level1)throw Error('A level-one spell slot is required.');
-  return recordCast(next);
+  return {...next,character:{...next.character!,spellSlots:{...slots,usedLevel1:slots.usedLevel1+1}}};
  };
- if(freeOrigin&&!['Magic Missile','Cure Wounds'].includes(spell)){
+ if(freeOrigin&&!['Magic Missile','Cure Wounds','Healing Word'].includes(spell)){
   // Other origin spells remain DM-adjudicated, but still use the correct free resource.
   return spendPlayerOriginSpell(campaign);
  }
@@ -433,21 +478,33 @@ export function tacticalPlayerSpell(campaign:Campaign,spell:string,targetId:stri
   const next=castItemWeb(campaign,{...origin,anchored:true},8+c.proficiencyBonus+abilityModifier(c.scores.int));
   return {...next,character:{...next.character!,spellSlots:{...slots,usedLevel2:(slots.usedLevel2??0)+1}}};
  }
- if(spell==='Magic Missile'&&c.preparedSpells?.includes(spell)){
+ if(spell==='Magic Missile'&&(c.preparedSpells?.includes(spell)||freeOrigin)){
   if(!freeOrigin&&(!slots||slots.usedLevel1>=slots.level1))throw Error('A level-one spell slot is required.');
   const next=castItemMagicMissile(campaign,1,[targetId,targetId,targetId],[die(random,4),die(random,4),die(random,4)]);
   return recordCast(next);
  }
- if(spell==='Cure Wounds'&&c.preparedSpells?.includes(spell)){
-  if((!freeOrigin&&(!slots||slots.usedLevel1>=slots.level1))||distanceFeet(actor,target)>5)throw Error('Cure Wounds requires an available cast and a target within touch.');
+ if(spell==='Cure Wounds'&&(c.preparedSpells?.includes(spell)||freeOrigin)){
+  if((!freeOrigin&&(!slots||slots.usedLevel1>=slots.level1))||distanceFeet(actor,target)>5||target.actorKind==='enemy')throw Error('Cure Wounds requires an available cast and a friendly target within touch.');
   const ability=freeOrigin?(originMagic!.ability.toLowerCase() as keyof typeof c.scores):['cleric','druid','ranger'].includes(campaign.characterIdentity?.classId??'')?'wis':
    ['bard','paladin','sorcerer','warlock'].includes(campaign.characterIdentity?.classId??'')?'cha':'int';
   const cast=useCompanionAction(campaign,'nighthawk','Utilize');
-  const next=healCompanion(cast,targetId,Math.max(1,die(random,8)+die(random,8)+abilityModifier(c.scores[ability])));
+  const healDie=()=>{const first=die(random,8);return first===1&&hasEarnedFeat(campaign,'healer')?die(random,8):first};
+  const next=healCompanion(cast,targetId,Math.max(1,healDie()+healDie()+abilityModifier(c.scores[ability])));
   return recordCast(next);
  }
- if(spell==='Fire Bolt'&&c.cantrips?.includes(spell)){
-  const ability=['sorcerer','warlock','bard'].includes(campaign.characterIdentity?.classId??'')?'cha':'int';
+ if(spell==='Healing Word'&&(c.preparedSpells?.includes(spell)||freeOrigin)){
+  if((!freeOrigin&&(!slots||slots.usedLevel1>=slots.level1))||distanceFeet(actor,target)>60||
+    target.actorKind==='enemy'||target.hp>=target.maxHp||!companionLineOfSight(battle,actor,target))
+   throw Error('Healing Word requires an available cast and an injured friendly target within 60 feet.');
+  const ability=freeOrigin?(originMagic!.ability.toLowerCase() as keyof typeof c.scores):
+   ['cleric','druid','ranger'].includes(campaign.characterIdentity?.classId??'')?'wis':
+   ['bard','paladin','sorcerer','warlock'].includes(campaign.characterIdentity?.classId??'')?'cha':'int';
+  const healingDie=()=>{const first=die(random,4);return first===1&&hasEarnedFeat(campaign,'healer')?die(random,4):first};
+  const used=useCompanionBonusAction(campaign,'nighthawk','Healing Word',true);
+  return recordCast(healCompanion(used,targetId,Math.max(1,healingDie()+healingDie()+abilityModifier(c.scores[ability]))));
+ }
+ if(spell==='Fire Bolt'&&(c.cantrips?.includes(spell)||originFeat&&originMagic?.cantrips.some(id=>SPELL_BY_ID[id]?.name===spell&&SPELL_BY_ID[id]?.classes.includes(originClass!)))){
+  const ability=originFeat&&originMagic?.cantrips.some(id=>SPELL_BY_ID[id]?.name===spell&&SPELL_BY_ID[id]?.classes.includes(originClass!))?originMagic.ability.toLowerCase() as keyof typeof c.scores:['sorcerer','warlock','bard'].includes(campaign.characterIdentity?.classId??'')?'cha':'int';
   const mode=companionAttackRollMode(campaign,'nighthawk',targetId);
   const {a,b,kept}=d20Pair(random,!!mode.attackAdvantage,!!mode.attackDisadvantage);
   const count=(c.level??1)>=17?4:(c.level??1)>=11?3:(c.level??1)>=5?2:1;

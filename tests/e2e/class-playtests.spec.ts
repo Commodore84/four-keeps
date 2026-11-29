@@ -4488,3 +4488,39 @@ test('iPhone Skilled origin choice grants three additional proficiencies',async(
  await expect(sheet).toContainText('Survival');
  await page.screenshot({path:'screenshots/iphone-skilled-origin-feat.png',fullPage:false});
 });
+
+test('iPhone Heroic Inspiration rerolls an already locked skill-check die and persists original roll',async({page})=>{
+ test.setTimeout(90000);
+ await page.setViewportSize({width:390,height:844});
+ await createAndImport(page,'rogue');
+ await page.evaluate(async()=>{
+  const db=await new Promise<IDBDatabase>((resolve,reject)=>{
+   const r=indexedDB.open('four-keeps-local',1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
+  });
+  const tx=db.transaction('campaigns','readwrite'),store=tx.objectStore('campaigns');
+  const records=await new Promise<any[]>(resolve=>{const r=store.getAll();r.onsuccess=()=>resolve(r.result)});
+  const c=records[0];
+  c.heroicInspiration={nighthawk:true};
+  c.pendingCheck={token:'heroic-inspiration-playtest',skill:'Stealth',mode:'advantage',reason:'Test an inspired stealth check',dice:[18,5]};
+  store.put(c);
+  await new Promise<void>((resolve,reject)=>{tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error)});
+  db.close();
+  localStorage.setItem('four-keeps-access-code','browser-test-code');
+  localStorage.setItem('four-keeps-dm-mode','on');
+ });
+ await page.reload();
+ await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+ await page.getByRole('button',{name:'Continue Adventure'}).click();
+ await navigate(page,'Adventure');
+ const check=page.getByLabel('Pending skill check');
+ await expect(check).toBeVisible();
+ await expect(check.getByLabel('Heroic Inspiration reroll')).toContainText('18 / 5');
+ await check.getByLabel('Choose inspiration die').selectOption('0');
+ await check.getByRole('button',{name:'Reroll with Heroic Inspiration'}).click();
+ await expect.poll(async()=>Boolean((await saved(page))?.pendingCheck?.inspirationUsed)).toBe(true);
+ const state=await saved(page);
+ expect(state.heroicInspiration.nighthawk).toBe(false);
+ expect(state.pendingCheck.inspirationOriginalDice).toEqual([18,5]);
+ await expect(check).toContainText('Inspiration spent');
+ await page.screenshot({path:'test-results/iphone-heroic-inspiration-locked-roll.png',fullPage:false});
+});

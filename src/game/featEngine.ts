@@ -10,15 +10,15 @@ export type EarnedFeat={id:string;name:string;source:FeatGrantSource;level:numbe
 const origins=[
  ['alert','Alert','partial','Initiative gains your Proficiency Bonus. Initiative exchange requires a willing ally.'],
  ['crafter','Crafter','partial','Choose three Artisan tool proficiencies; 20% merchant discount for nonmagical stock. Fast crafting remains DM adjudicated.'],
- ['healer','Healer','partial','Battle Medic restores player HP in combat by spending a Hit Die and kit use; other healing die rerolls and party targeting still require support.'],
+ ['healer','Healer','partial','Battle Medic heals a player or a registered ally using that recipient’s Hit Die and a kit charge; supported healing spells reroll dice of 1. Other healing features remain partial.'],
  ['lucky','Lucky','partial','Luck Points equal to Proficiency Bonus, renewed by Long Rest.'],
  ['magic-initiate-cleric','Magic Initiate (Cleric)','partial','Selected Cleric cantrips and first-level spell; free casting tracked.'],
  ['magic-initiate-druid','Magic Initiate (Druid)','partial','Selected Druid cantrips and first-level spell; free casting tracked.'],
  ['magic-initiate-wizard','Magic Initiate (Wizard)','partial','Selected Wizard cantrips and first-level spell; free casting tracked.'],
- ['musician','Musician','partial','Choose three instruments. Rest-granted Heroic Inspiration requires DM-confirmed listeners.'],
+ ['musician','Musician','partial','Choose three instruments; a confirmed rest grants selected friends Heroic Inspiration. Adventure skill checks support a post-roll reroll; other dice need integration.'],
  ['savage-attacker','Savage Attacker','partial','Once per turn, optionally roll weapon damage dice twice and use either.'],
  ['skilled','Skilled','automated','Gain three distinct additional skills, tools, or musical instrument proficiencies.'],
- ['tavern-brawler','Tavern Brawler','partial','Improvised weapon proficiency and 1d4 non-Monk Unarmed Strike damage; push and damage-die reroll still need integrated combat resolution.'],
+ ['tavern-brawler','Tavern Brawler','partial','1d4 non-Monk Unarmed Strike, damage-die rerolls of 1, and optional once-per-turn five-foot push in the tactical Attack action. Improvised proficiency retained.'],
  ['tough','Tough','automated','Maximum HP increases by twice character level.']
 ] as const;
 export const ORIGIN_FEAT_REGISTRY:readonly FeatDefinition[]=origins.map(([id,name,support,description])=>({id,name,category:'origin',support,description}));
@@ -137,8 +137,8 @@ export function previewOriginMechanic(id:string,level:number,hitDie:number):stri
   throw Error('Invalid Origin feat probe.');
  const pb=Math.ceil(level/4)+1;
  if(id==='healer')return 'Battle Medic: expending one Hit Die rolling '+hitDie+' restores '+(hitDie+pb)+' HP (capped at maximum), uses one kit charge and an action.';
- if(id==='musician')return 'Musician: select up to '+pb+' eligible confirmed listeners after Short or Long Rest; each gains at most one Heroic Inspiration.';
- if(id.startsWith('magic-initiate-'))return 'Magic Initiate: one free casting of the chosen level-one spell per Long Rest, separate from class spell slots.';
- if(id==='tavern-brawler')return 'Tavern Brawler: non-Monk Unarmed Strike base damage 1d4 + Strength; damage-die reroll and push still partial.';
+ if(id==='musician')return 'Musician: select up to '+pb+' eligible confirmed listeners after Short or Long Rest; each gains Heroic Inspiration. Player checks offer a post-roll reroll.';
+ if(id.startsWith('magic-initiate-'))return 'Magic Initiate: one free casting per Long Rest separate from class slots. Magic Missile, Cure Wounds and Healing Word resolve in tactical combat; other spells require DM adjudication.';
+ if(id==='tavern-brawler')return 'Tavern Brawler: Unarmed Strike 1d4 + Strength, reroll a 1, and optionally push a confirmed eligible target 5 feet once per turn on a hit.';
  return null;
 }

@@ -12,7 +12,7 @@ import {weaponAttackProfile} from '../game/weaponAttackProfile';
 import {hasOrdinaryQuickDraw,ownedOrdinaryWeapons} from '../game/ordinaryWeaponCombat';
 import {
  escapeTacticalGrapple,finishTacticalEncounter,resolveTacticalConcentration,resumeTacticalMovement,resolveTacticalReaction,rollDie,startTacticalEncounter,tacticalAction,tacticalDeathSave,tacticalEndTurn,tacticalMove,
- tacticalImprovisedAttack,tacticalPlayerAttack,tacticalPlayerSpell,setLuckyDefense,tacticalReactionWeaponChoices,tacticalMasteryTopple,tacticalMasteryCleave,type TacticalAction,
+ tacticalImprovisedAttack,tacticalPlayerAttack,tacticalTavernBrawlerStrike,tacticalPlayerSpell,setLuckyDefense,tacticalReactionWeaponChoices,tacticalMasteryTopple,tacticalMasteryCleave,type TacticalAction,
 } from '../game/tacticalCombat';
 import {abilityModifier} from '../game/checks';
 import {luckPoints} from '../game/rogueFeats';
@@ -46,11 +46,13 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
  const [lightExtraSneak,setLightExtraSneak]=useState(false);
  const [luckyAttack,setLuckyAttack]=useState(false);
  const [savageAttack,setSavageAttack]=useState(false);
+ const [tavernPush,setTavernPush]=useState(false);
  const [readyWeaponChoice,setReadyWeaponChoice]=useState('');
  const [opportunityWeaponChoice,setOpportunityWeaponChoice]=useState('');
  const [improvisedChoiceId,setImprovisedChoiceId]=useState('');
  const [improvisedType,setImprovisedType]=useState('');
  const [spell,setSpell]=useState('');
+ const [healingTarget,setHealingTarget]=useState('nighthawk');
  const [freeOrigin,setFreeOrigin]=useState(false);
  const [error,setError]=useState('');
  const [zoom,setZoom]=useState(1);
@@ -146,7 +148,11 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
   ITEM_BY_ID[id]?.name??id:'Empty';
  const rogue=campaign.characterIdentity?.classId==='rogue';
  const level=campaign.character?.level??1;
- const spells=['Fire Bolt','Magic Missile','Web','Cure Wounds'].filter(name=>campaign.character?.cantrips?.includes(name)||campaign.character?.preparedSpells?.includes(name));
+ const originSpellName=campaign.characterBuild?.selections.originMagic?.spell?
+  SPELL_BY_ID[campaign.characterBuild.selections.originMagic.spell]?.name:undefined;
+ const spells=['Fire Bolt','Magic Missile','Web','Cure Wounds','Healing Word'].filter(name=>
+  campaign.character?.cantrips?.includes(name)||campaign.character?.preparedSpells?.includes(name)||
+  name===originSpellName||campaign.characterBuild?.selections.originMagic?.cantrips.some(id=>SPELL_BY_ID[id]?.name===name));
  useEffect(()=>{
   if(!awaitingDm||saving||!battle||awaitingPlayer||pending?.destination&&!pending.attackerIds.length)return;
   const key=battle.id+':'+battle.round+':'+battle.turnIndex+':'+(pending? squareKey(pending.from)+':'+squareKey(pending.to):'turn');
@@ -492,13 +498,30 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
        </select>
        <button className={button} disabled={saving||!current||!equipment||(!!campaign.characterIdentity&&!chosenAttack?.handPlan.eligible&&mode!=='offhand')||!!player?.actionUsed&&mode!=='offhand'&&((player.primaryAttacks??0)===0||(player.primaryAttacks??0)>=primaryAttackLimit(campaign))}
         onClick={()=>{const lucky=luckyAttack,savageAttacker=savageAttack;setLuckyAttack(false);setSavageAttack(false);void apply(()=>tacticalPlayerAttack(campaign,target,{offhand:mode==='offhand',lucky,savageAttacker,thrown:mode==='thrown'||chosenAttack?.mode==='thrown',weaponId:chosenAttack?.itemId,attackMode:mode==='thrown'?'thrown':chosenAttack?.mode,sneak:['sneak','trip','poison'].includes(mode),cunning:mode==='trip'?'Trip':mode==='poison'?'Poison':undefined}),'Attack resolved.')}}>Attack</button>
+       {hasEarnedFeat(campaign,'tavern-brawler')&&target&&targetDistance!==undefined&&targetDistance<=5&&
+         <div className="space-y-1 rounded border border-gold/30 p-2">
+          <label className="flex items-center gap-2 text-xs">
+           <input aria-label="Push with Tavern Brawler (Large or smaller)" type="checkbox"
+             checked={tavernPush} onChange={e=>setTavernPush(e.target.checked)}/>
+           Push 5 feet if hit (confirm target Large or smaller)
+          </label>
+          <button className={button} disabled={saving||!!player?.actionUsed}
+           onClick={()=>void apply(()=>tacticalTavernBrawlerStrike(campaign,target,{push:tavernPush,confirmedLargeOrSmaller:tavernPush}),'Unarmed Strike resolved.')}>
+           Unarmed Strike · Tavern Brawler
+          </button>
+         </div>}
        {!!spells.length&&<><label className="sr-only" htmlFor="tactical-spell">Spell</label><select id="tactical-spell" className={button} value={spell} onChange={event=>{setSpell(event.target.value);setFreeOrigin(false)}}><option value="">Spell</option>{spells.map(name=><option key={name}>{name}</option>)}</select>
         {campaign.characterBuild?.selections.originMagic?.spell&&
          SPELL_BY_ID[campaign.characterBuild.selections.originMagic.spell]?.name===spell&&
          <label className="flex items-center gap-1 text-xs"><input type="checkbox" aria-label="Use Magic Initiate free cast" checked={freeOrigin}
           disabled={(campaign.character?.resources?.['Magic Initiate']?.used??0)>=(campaign.character?.resources?.['Magic Initiate']?.maximum??0)}
           onChange={e=>setFreeOrigin(e.target.checked)}/> Free Origin casting ({Math.max(0,(campaign.character?.resources?.['Magic Initiate']?.maximum??0)-(campaign.character?.resources?.['Magic Initiate']?.used??0))} remaining)</label>}
-        <button className={button} disabled={saving||player?.actionUsed||!spell||spell!=='Web'&&!target||spell==='Web'&&!destination} onClick={()=>void apply(()=>tacticalPlayerSpell(campaign,spell,target||'nighthawk',rollDie,destination,freeOrigin),'Spell resolved.')}>Cast</button></>}
+        {['Cure Wounds','Healing Word'].includes(spell)&&<select aria-label="Healing spell target" className={button} value={healingTarget} onChange={e=>setHealingTarget(e.target.value)}>
+          {Object.entries(battle?.participants??{}).filter(([,a])=>a.actorKind!=='enemy'&&!a.deathSaves?.dead).map(([id,a])=>
+           <option key={id} value={id}>{id==='nighthawk'?(campaign.characterIdentity?.name??'Player'):id} · {a.hp}/{a.maxHp} HP</option>)}
+         </select>}
+        <button className={button} disabled={saving||(spell==='Healing Word'?player?.bonusActionUsed:player?.actionUsed)||!spell||!['Cure Wounds','Healing Word','Web'].includes(spell)&&!target||spell==='Web'&&!destination}
+         onClick={()=>void apply(()=>tacticalPlayerSpell(campaign,spell,['Cure Wounds','Healing Word'].includes(spell)?healingTarget:target||'nighthawk',rollDie,destination,freeOrigin),'Spell resolved.')}>Cast</button></>}
       </div>
       {campaign.characterIdentity&&lightExtraChoices.length>0&&
        <div className="flex flex-wrap items-center gap-1 rounded border border-gold/20 p-1 text-xs" aria-label="Light and Dual Wielder extra attacks">

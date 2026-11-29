@@ -549,7 +549,7 @@ describe('2024 Healer Battle Medic',()=>{
  };
  const request={name:"Healer's Kit" as const,requestId:'battle-medic-1',confirmed:true,
   expectedQuantity:1,expectedElapsedMinutes:100,expectedKitUses:10,expectedHitDiceRemaining:1,
-  targetId:'nighthawk',expectedTargetHP:12,expectedActorPosition:{x:2,y:2},expectedRound:2,
+  targetId:'nighthawk',expectedTargetHP:12,expectedActorPosition:{x:2,y:2},expectedTargetPosition:{x:2,y:2},expectedRound:2,
   expectedTurnIndex:0,healerHitDieRoll:4};
  it('spends only one real Hit Die, kit use and action, heals 1d8+PB, and is idempotent',()=>{
   const c=healer(),n=useOwnedConsumable(c,request);
@@ -568,6 +568,21 @@ describe('2024 Healer Battle Medic',()=>{
   expect(()=>useOwnedConsumable(c,{...request,expectedHitDiceRemaining:0})).toThrow('Battle Medic');
   expect(()=>useOwnedConsumable(c,{...request,healerHitDieRoll:9})).toThrow('Battle Medic');
   expect(()=>useOwnedConsumable(c,{...request,expectedRound:1})).toThrow();
+ });
+ it('heals a known adjacent allied character using the ally’s own class Hit Die, not the player’s',()=>{
+  const c=healer(),allyState={classId:'paladin' as const,subclassId:'paladin-devotion',level:2,charismaModifier:1,luckRemaining:0};
+  const registered={...c,subclassActors:{ally:allyState},allyHitDiceRemaining:{ally:1}};
+  const requestAlly={...request,requestId:'ally-healing-1',targetId:'ally',expectedTargetHP:0,
+   expectedTargetPosition:{x:3,y:2},healerHitDieRoll:6};
+  const result=useOwnedConsumable(registered,requestAlly);
+  expect(result.companionEncounter?.participants.ally.hp).toBe(8);
+  expect(result.companionEncounter?.participants.ally.conditions).not.toContain('Unconscious');
+  expect(result.allyHitDiceRemaining?.ally).toBe(0);
+  expect(result.hitDiceRemaining).toBe(1);
+  expect(result.character?.currentHitPoints).toBe(c.character?.currentHitPoints);
+  expect(result.companionEncounter?.participants.nighthawk.actionUsed).toBe(true);
+  expect(()=>useOwnedConsumable({...registered,subclassActors:{}},requestAlly)).toThrow('Battle Medic');
+  expect(()=>useOwnedConsumable(registered,{...requestAlly,expectedHitDiceRemaining:0})).toThrow('Battle Medic');
  });
  it('uses a valid reroll of a 1 and rejects illegal rerolls',()=>{
   const c=healer(),n=useOwnedConsumable(c,{...request,healerHitDieRoll:1,healerReroll:7});

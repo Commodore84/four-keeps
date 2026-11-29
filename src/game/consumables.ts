@@ -59,7 +59,13 @@ export interface ConsumableRequest {
 export function eligibleKitTargets(c:Campaign){
  const b=c.companionEncounter,actor=b?.participants.nighthawk;
  if(!b||b.status!=='active'||b.mode!=='unified'||b.order[b.turnIndex]!=='nighthawk'||!actor)return [];
- return Object.entries(b.participants).filter(([id,p])=>id!=='nighthawk'&&p.actorKind!=='enemy'&&(p.actorKind==='party'||!!c.subclassActors?.[id])&&p.hp===0&&p.conditions.includes('Unconscious')&&!p.deathSaves?.dead&&!p.deathSaves?.stable&&Math.max(Math.abs(p.x-actor.x),Math.abs(p.y-actor.y))<=1).map(([id,p])=>({id,hp:p.hp}));
+ return Object.entries(b.participants).filter(([id,p])=>
+  id!=='nighthawk'&&p.actorKind!=='enemy'&&(p.actorKind==='party'||!!c.subclassActors?.[id])&&
+  !p.deathSaves?.dead&&Math.max(Math.abs(p.x-actor.x),Math.abs(p.y-actor.y))<=1&&(
+   p.hp===0&&p.conditions.includes('Unconscious')&&!p.deathSaves?.stable||
+   hasEarnedFeat(c,'healer')&&!!c.subclassActors?.[id]&&p.hp<p.maxHp&&
+   (c.allyHitDiceRemaining?.[id]??c.subclassActors[id].level)>0
+  )).map(([id,p])=>({id,hp:p.hp}));
 }
 export function useOwnedConsumable(c:Campaign,r:ConsumableRequest):Campaign{
  if(!r.confirmed||!r.requestId.trim())throw Error('Consumable confirmation and request ID required');
@@ -81,32 +87,44 @@ export function useOwnedConsumable(c:Campaign,r:ConsumableRequest):Campaign{
  if((c.elapsedMinutes??0)!==r.expectedElapsedMinutes)throw Error('Stale campaign time');
  if(c.combat?.status==='initiative-set'||c.combat?.status==='awaiting-initiative')throw Error('Legacy combat unsupported');
  const b=c.companionEncounter,active=b?.status==='active',actor=active?b.participants.nighthawk:undefined;
- // Healer: Battle Medic (2024). Self-treatment uses the player's tracked Hit Die;
- // allies are still stabilized by the normal kit path until party Hit Dice are modeled.
+ // 2024 Battle Medic: the target, not the healer, spends a Hit Die.
+ // Only the player or a registered companion with a known class, level and
+ // individual Hit Dice is eligible; generic NPCs still use stabilization.
  if(name==="Healer's Kit"&&r.healerHitDieRoll!==undefined){
-  const ch=c.character,cls=classSummary(c.characterIdentity?.classId??'');
-  const hitDice=c.hitDiceRemaining??ch?.level??0,gear=c.inventoryLedger?.gear??[];
-  const kitIndex=gear.findIndex(g=>g.name==="Healer's Kit"&&g.quantity>0);
-  if(!hasEarnedFeat(c,'healer')||!ch||!cls||!b||!actor||b.mode!=='unified'||b.status!=='active'||
-   b.order[b.turnIndex]!=='nighthawk'||actor.hp<=0||actor.actionUsed||
-   r.targetId!=='nighthawk'||r.expectedTargetHP!==actor.hp||actor.hp>=actor.maxHp||
+  const ch=c.character,recipientId=r.targetId??'';
+  const self=recipientId==='nighthawk',registered=self?undefined:c.subclassActors?.[recipientId];
+  const patient=b?.participants[recipientId];
+  const cls=classSummary(self?c.characterIdentity?.classId??'':registered?.classId??'');
+  const available=self?(c.hitDiceRemaining??ch?.level??0):(c.allyHitDiceRemaining?.[recipientId]??registered?.level??0);
+  const gear=c.inventoryLedger?.gear??[],kitIndex=gear.findIndex(g=>g.name==="Healer's Kit"&&g.quantity>0);
+  if(!hasEarnedFeat(c,'healer')||!ch||!cls||!b||!actor||!patient||!self&&!registered||
+   b.mode!=='unified'||b.status!=='active'||b.order[b.turnIndex]!=='nighthawk'||actor.hp<=0||actor.actionUsed||
+   patient.deathSaves?.dead||patient.hp>=patient.maxHp||
+   Math.max(Math.abs(patient.x-actor.x),Math.abs(patient.y-actor.y))>1||
    kitIndex<0||gear[kitIndex].quantity!==r.expectedQuantity||
    r.expectedKitUses!==(c.healerKitUsesRemaining??10)||
-   r.expectedHitDiceRemaining!==hitDice||hitDice<1||
+   r.expectedHitDiceRemaining!==available||available<1||
    r.expectedEncounterId!==b.id||r.expectedRound!==b.round||r.expectedTurnIndex!==b.turnIndex||
    r.expectedActorPosition?.x!==actor.x||r.expectedActorPosition?.y!==actor.y||
+   r.expectedTargetPosition?.x!==patient.x||r.expectedTargetPosition?.y!==patient.y||
+   r.expectedTargetHP!==patient.hp||
    (r.healerReroll!==undefined&&r.healerHitDieRoll!==1)||
    !Number.isInteger(r.healerHitDieRoll)||r.healerHitDieRoll<1||r.healerHitDieRoll>cls.hitDie||
    (r.healerReroll!==undefined&&(!Number.isInteger(r.healerReroll)||r.healerReroll<1||r.healerReroll>cls.hitDie)))
-   throw Error('Battle Medic requires a verified injured player, available Hit Die, kit charge and action.');
+   throw Error('Battle Medic requires a verified injured recipient, target Hit Die, kit charge and action.');
   const die=r.healerReroll??r.healerHitDieRoll;
-  const healed=Math.min(actor.maxHp,actor.hp+die+ch.proficiencyBonus);
+  const amount=die+ch.proficiencyBonus;
+  const healed=Math.min(patient.maxHp,patient.hp+amount);
   const charges=(c.healerKitUsesRemaining??10)-1;
-  return {...c,hitDiceRemaining:hitDice-1,healerKitUsesRemaining:charges===0?10:charges,
+  return {...c,...(self?{hitDiceRemaining:available-1}:{allyHitDiceRemaining:{...c.allyHitDiceRemaining,[recipientId]:available-1}}),
+   healerKitUsesRemaining:charges===0?10:charges,
    consumableUseIds:[...(c.consumableUseIds??[]),r.requestId],
-   character:{...ch,currentHitPoints:Math.min(ch.maxHitPoints??healed,(ch.currentHitPoints??actor.hp)+die+ch.proficiencyBonus)},
-   companionEncounter:{...b,participants:{...b.participants,nighthawk:{...actor,hp:healed,actionUsed:true}},
-    log:[...b.log,'Healer Battle Medic: spent one Hit Die and Healer’s Kit use; '+die+' + '+ch.proficiencyBonus+' HP healed']},
+   ...(self?{character:{...ch,currentHitPoints:Math.min(ch.maxHitPoints??healed,(ch.currentHitPoints??patient.hp)+amount)}}:{}),
+   companionEncounter:{...b,participants:{...b.participants,
+    nighthawk:{...actor,actionUsed:true,...(self?{hp:healed}:{})},
+    ...(!self?{[recipientId]:{...patient,hp:healed,deathSaves:healed>0?undefined:patient.deathSaves,
+      conditions:healed>0?patient.conditions.filter(condition=>condition!=='Unconscious'):patient.conditions}}:{})},
+    log:[...b.log,'Healer Battle Medic: '+recipientId+' spends one Hit Die and one kit use, restoring '+Math.max(0,healed-patient.hp)+' HP']},
    inventoryLedger:{...c.inventoryLedger!,gear:gear.map((g,i)=>i===kitIndex?{...g,quantity:g.quantity-(charges===0?1:0)}:g)},
    updatedAt:new Date().toISOString()};
  }

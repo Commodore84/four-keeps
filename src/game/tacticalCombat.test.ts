@@ -5,7 +5,7 @@ import {newCampaign,type Campaign} from './campaign';
 import {beginAdventureSession,proposeAdventureEncounter} from './adventureSession';
 import {previewCompanionMovement,primaryAttackLimit} from './companionEncounter';
 import {executeDmTactics,finishTacticalEncounter,resolveTacticalReaction,resumeTacticalMovement,startTacticalEncounter,
- tacticalAction,tacticalEndTurn,tacticalMove,tacticalPlayerAttack,tacticalPlayerSpell,setLuckyDefense} from './tacticalCombat';
+ tacticalAction,tacticalEndTurn,tacticalMove,tacticalPlayerAttack,tacticalTavernBrawlerStrike,tacticalPlayerSpell,setLuckyDefense} from './tacticalCombat';
 
 const battlePlan={
  size:8,objective:'Reach the north gate.',actors:[
@@ -225,9 +225,79 @@ describe('2024 Magic Initiate consumes origin casting, not class slots',()=>{
   const campaign=withOrigin('sage','magic-missile','Magic Missile');
   expect(()=>tacticalPlayerSpell(campaign,'Cure Wounds','nighthawk',()=>2,undefined,true)).toThrow('free cast');
  });
+ it('casts Healing Word with a bonus action, preserving the ordinary action and class spell slots',()=>{
+  const base=withOrigin('acolyte','healing-word','Healing Word');
+  const battle=base.companionEncounter!,actor=battle.participants.nighthawk;
+  const injured={...base,character:{...base.character!,currentHitPoints:8},
+   companionEncounter:{...battle,participants:{...battle.participants,nighthawk:{...actor,hp:8}}}};
+  const next=tacticalPlayerSpell(injured,'Healing Word','nighthawk',faces=>faces===4?3:1,undefined,true);
+  expect(next.companionEncounter?.participants.nighthawk.hp).toBeGreaterThan(8);
+  expect(next.companionEncounter?.participants.nighthawk.bonusActionUsed).toBe(true);
+  expect(next.companionEncounter?.participants.nighthawk.actionUsed).toBe(false);
+  expect(next.character?.resources?.['Magic Initiate']?.used).toBe(1);
+  expect(next.character?.spellSlots?.usedLevel1).toBe(1);
+  expect(()=>tacticalPlayerSpell(injured,'Healing Word','bandit',()=>3,undefined,true)).toThrow('friendly');
+ });
+ it('rejects a forged first-level spell outside the earned Magic Initiate class list',()=>{
+  const wrong=withOrigin('sage','healing-word','Healing Word');
+  expect(()=>tacticalPlayerSpell(wrong,'Healing Word','nighthawk',()=>2,undefined,true)).toThrow('free cast');
+ });
+ it('settles ordinary class-slot Magic Missile without recursion or spending Origin resources',()=>{
+  const base=withOrigin('sage','magic-missile','Magic Missile');
+  const available={...base,character:{...base.character!,spellSlots:{level1:1,usedLevel1:0}}};
+  const next=tacticalPlayerSpell(available,'Magic Missile','bandit',faces=>faces===4?2:1,undefined,false);
+  expect(next.character?.spellSlots?.usedLevel1).toBe(1);
+  expect(next.character?.resources?.['Magic Initiate']?.used).toBe(0);
+ });
+ it('Healer re-rolls a healing spell die of 1 and uses the new result',()=>{
+  const base=begin('cleric',1),draft=createCharacterDraft();draft.selections.backgroundId='hermit';
+  const battle=base.companionEncounter!,actor=battle.participants.nighthawk;
+  const values=[1,7,4],rolled:number[]=[];
+  const campaign={...base,characterBuild:draft,characterIdentity:{...base.characterIdentity!,backgroundId:'hermit'},
+   character:{...base.character!,currentHitPoints:3,preparedSpells:['Cure Wounds'],spellSlots:{level1:1,usedLevel1:0}},
+   companionEncounter:{...battle,participants:{...battle.participants,nighthawk:{...actor,hp:3}}}};
+  const next=tacticalPlayerSpell(campaign,'Cure Wounds','nighthawk',faces=>{
+   rolled.push(faces);return values.shift()??3;
+  });
+  expect(rolled).toEqual([8,8,8]);
+  expect(next.companionEncounter!.participants.nighthawk.hp).toBeGreaterThanOrEqual(14);
+  expect(next.character?.spellSlots?.usedLevel1).toBe(1);
+ });
  it('preserves an origin resource when a spell target is invalid',()=>{
   const campaign=withOrigin('sage','magic-missile','Magic Missile');
   expect(()=>tacticalPlayerSpell(campaign,'Magic Missile','missing',()=>2,undefined,true)).toThrow();
   expect(campaign.character?.resources?.['Magic Initiate']?.used).toBe(0);
+ });
+});
+
+describe('Tavern Brawler verified unarmed combat action',()=>{
+ function fixture(){
+  const c=begin('rogue',5),draft=createCharacterDraft();
+  draft.selections.backgroundId='sailor';
+  const battle=c.companionEncounter!,bandit=battle.participants.bandit;
+  return {...c,characterBuild:draft,characterIdentity:{...c.characterIdentity!,backgroundId:'sailor'},
+   companionEncounter:{...battle,participants:{...battle.participants,bandit:{...bandit,x:2,y:1,hp:16,maxHp:16}}}};
+ }
+ it('rerolls a damage-die 1, pushes a surviving adjacent creature and preserves use on save',()=>{
+  const c=fixture(),calls:number[]=[];
+  const values=[19,1,4]; // hit d20, initial d4 1, replacement d4 4
+  const next=tacticalTavernBrawlerStrike(c,'bandit',{push:true,confirmedLargeOrSmaller:true},faces=>{
+   calls.push(faces);return values.shift()??2;
+  });
+  expect(calls).toEqual([20,4,4]);
+  expect(next.companionEncounter!.participants.bandit.hp).toBeLessThan(16);
+  expect(next.companionEncounter!.participants.bandit.x).toBe(3);
+  expect(next.companionEncounter?.tavernBrawlerPushTurn).toBe(next.companionEncounter!.round+':'+next.companionEncounter!.turnIndex);
+  expect(JSON.parse(JSON.stringify(next)).companionEncounter.tavernBrawlerPushTurn).toBeDefined();
+ });
+ it('misses without pushing; forbids unearned feat and impossible destinations',()=>{
+  const c=fixture(),miss=tacticalTavernBrawlerStrike(c,'bandit',{push:true,confirmedLargeOrSmaller:true},faces=>faces===20?1:2);
+  expect(miss.companionEncounter?.participants.bandit.x).toBe(2);
+  expect(miss.companionEncounter?.tavernBrawlerPushTurn).toBeUndefined();
+  expect(()=>tacticalTavernBrawlerStrike({...c,characterBuild:undefined},'bandit',{},()=>19)).toThrow('not earned');
+  expect(()=>tacticalTavernBrawlerStrike(c,'bandit',{push:true,confirmedLargeOrSmaller:false},()=>19)).toThrow('confirmed eligible');
+  const b=c.companionEncounter!;
+  const blocked={...c,companionEncounter:{...b,obstacles:[...(b.obstacles??[]),{x:3,y:1}]}};
+  expect(()=>tacticalTavernBrawlerStrike(blocked,'bandit',{push:true,confirmedLargeOrSmaller:true},()=>19)).toThrow('destination is blocked');
  });
 });

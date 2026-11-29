@@ -159,15 +159,15 @@ export function ConsumablePanel({campaign,saving,onUse,onEncounterChange}:{campa
  {item&&<div className="flex gap-2"><button type="button" disabled={saving||busy||!ready} onClick={async()=>{
   if(!pending.current)pending.current=crypto.randomUUID();
   setBusy(true);setError('');
-  const healerSelf=name==="Healer's Kit"&&target==='nighthawk'&&hasEarnedFeat(campaign,'healer');
+  const healerSelf=name==="Healer's Kit"&&(target==='nighthawk'||!!campaign.subclassActors?.[target])&&hasEarnedFeat(campaign,'healer');
   if(healerSelf&&healerDice.current?.id!==pending.current){
-   const faces=classSummary(campaign.characterIdentity?.classId??'')?.hitDie??8;
+   const faces=classSummary(target==='nighthawk'?campaign.characterIdentity?.classId??'':campaign.subclassActors?.[target]?.classId??'')?.hitDie??8;
    const first=Math.floor(Math.random()*faces)+1;
    healerDice.current={id:pending.current!,first,...(first===1?{reroll:Math.floor(Math.random()*faces)+1}:{})};
   }
   try{const ok=await onUse({name:item.name as ConsumableName,requestId:pending.current,confirmed:true,expectedQuantity:item.quantity,expectedElapsedMinutes:campaign.elapsedMinutes??0,expectedWeaponId:poisonWeapon?.id,...(name==='Poison, Basic'&&equippedAmmo?{poisonAmmunition:{name:equippedAmmo,quantity:Number(poisonQuantity)}}:{}),expectedSupplyState:JSON.stringify(supplyState),supplyOperation:waterChoice,ropeCheck:Number(ropeCheck),...(deploying?{ground:{x:Number(groundX),y:Number(groundY),level,anchored:name==='Hunting Trap'&&level}}:{}),...(lightName?{lightOperation:extinguishing?'extinguish' as const:'light' as const,expectedLight:JSON.stringify(light??null),expectedFuelQuantity:oil?.quantity}:{}),...(throwing&&!deploying?{targetId:target,expectedTargetHP:recipient?.hp,expectedTargetPosition:recipient?{x:recipient.x,y:recipient.y}:undefined,throwRolls:{saveTotal:Number(acidSave),damage:Number(acidDamage),targetType:name==='Holy Water'?creatureType||undefined:undefined}}:name==="Healer's Kit"?{expectedKitUses:campaign.healerKitUsesRemaining??10,targetId:target,
  ...(healerSelf?{healerHitDieRoll:healerDice.current?.first,healerReroll:healerDice.current?.reroll,
- expectedHitDiceRemaining:campaign.hitDiceRemaining??campaign.character?.level??0}:{}),
+ expectedHitDiceRemaining:target==='nighthawk'?campaign.hitDiceRemaining??campaign.character?.level??0:campaign.allyHitDiceRemaining?.[target]??campaign.subclassActors?.[target]?.level??0}:{}),
  expectedTargetHP:recipient?.hp,expectedTargetPosition:recipient?{x:recipient.x,y:recipient.y}:undefined}:name==='Potion of Resistance'?{targetId:target||'nighthawk',resistanceType:resistance||undefined,expectedTargetPosition:recipient?{x:recipient.x,y:recipient.y}:undefined}:{targetId:'nighthawk'}),...(battle?.status==='active'?{expectedEncounterId:battle.id,expectedTurnIndex:battle.turnIndex,expectedRound:battle.round,expectedActorPosition:actor?{x:actor.x,y:actor.y}:undefined}:{})});if(ok)clear();else setError('Use rejected; refresh and check the current state.')}catch(e){setError(String(e))}finally{setBusy(false)}
  }} className="rounded bg-amber-700 px-3 py-2 disabled:opacity-40">Confirm use</button><button type="button" onClick={clear}>Cancel</button></div>}
  {canTrack&&<details className="rounded border border-white/20 p-2">
