@@ -1,6 +1,7 @@
 import {validateBattlefield,battlefieldBlocked,battlefieldDifficult, type Battlefield} from './battlefield';
 import type {DamageType} from './subclassCombatRules';
 import {MONSTER_COMPENDIUM} from './monsterCompendium';
+import {NPC_TACTICAL_KITS} from './npcClassKits';
 
 export type Square={x:number;y:number};
 export type EncounterOutcome='victory'|'defeat'|'retreat'|'escape'|'surrender'|'negotiation'|'objective'|'abandoned';
@@ -20,6 +21,7 @@ const srdProfiles=Object.fromEntries(Object.entries(MONSTER_COMPENDIUM).map(([id
 }])) as Record<keyof typeof MONSTER_COMPENDIUM,{hp:number;ac:number;speed:number;initiative:number;perception:number;str:number;dex:number;con:number;weapons:TacticalWeapon[]}>;
 export const TACTICAL_PROFILES={
  ...srdProfiles,
+ ...NPC_TACTICAL_KITS,
  guard:{hp:11,ac:16,speed:30,initiative:1,perception:12,str:1,dex:1,con:1,weapons:[spear,{...spear,reach:60,normal:20,ammunition:1}]},
  mage:{hp:81,ac:15,speed:30,initiative:2,perception:14,str:-1,dex:2,con:0,weapons:[
   {name:'Arcane Burst',bonus:6,dice:'3d8',modifier:3,type:'Force',reach:5},

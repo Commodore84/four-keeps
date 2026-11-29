@@ -3,6 +3,7 @@ import {beginAdventureSession,proposeAdventureEncounter} from './adventureSessio
 import {buildAdaptiveEncounter,planEncounter2024,type TargetDifficulty} from './encounterPlanner2024';
 import type {BattlefieldEnvironment} from './battlefieldGenerator';
 import type {MonsterId} from './monsterCompendium';
+import {npcSupportProfile} from './npcClassKits';
 
 export interface PartyPracticePreview{
  monsterIds:MonsterId[];enemyCount:number;xp:number;budget:number;difficulty:string;
@@ -18,7 +19,7 @@ export function previewPartyPractice(campaign:Campaign,difficulty:TargetDifficul
  const recent=Object.values(campaign.monsterKnowledge??{})
   .sort((a,b)=>b.firstSeenAt.localeCompare(a.firstSeenAt)).slice(0,4).map(entry=>entry.monsterId);
  const planned=planEncounter2024({
-  partyLevels:[level],supportProfiles:active.map(a=>a.profile),
+  partyLevels:[level],supportProfiles:active.map(a=>npcSupportProfile(a.profile)??a.profile).filter((p):p is 'guard'|'scout'|'bandit'=>p==='guard'||p==='scout'||p==='bandit'),
   difficulty,seed,recentMonsters:recent,allowManualFeatures:false,maxMonsters:Math.max(2,2+active.length*2)
  });
  const budget=planned.assessment.budget[difficulty.toLowerCase() as 'low'|'moderate'|'high'];

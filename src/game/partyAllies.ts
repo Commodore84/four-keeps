@@ -2,21 +2,24 @@ import type {Campaign} from './campaign';
 import {TACTICAL_PROFILES,type CombatScenario,type ScenarioActor,type Square} from './combatScenario';
 import {battlefieldBlocked} from './battlefield';
 import {validateBattlefieldAccess} from './battlefieldGenerator';
+import {NPC_CLASS_IDS,npcCombatProfile,type NpcClassId} from './npcClassKits';
 
 /** Trial NPC allies are not full 2024 PC class sheets and do not inflate XP budgets. */
-export type PartyAllyProfile='guard'|'scout'|'bandit';
+export type PartyAllyProfile='guard'|'scout'|'bandit'|(`npc-${NpcClassId}`);
 export interface PartyAlly{
- id:string;name:string;profile:PartyAllyProfile;active:boolean;
+ id:string;name:string;profile:PartyAllyProfile;classId?:NpcClassId;level?:number;active:boolean;
  currentHp:number;maxHp:number;joinedAt:string;
 }
-const profiles=['guard','scout','bandit'] as const;
+const profiles=['guard','scout','bandit'];
 const valid=(a:unknown):a is PartyAlly=>{
  if(!a||typeof a!=='object'||Array.isArray(a))return false;
  const v=a as PartyAlly;
  return typeof v.id==='string'&&/^ally-[a-z0-9]{5,16}$/.test(v.id)&&
   typeof v.name==='string'&&v.name.trim()===v.name&&v.name.length>=2&&v.name.length<=40&&
-  profiles.some(p=>p===v.profile)&&typeof v.active==='boolean'&&
-  Number.isInteger(v.maxHp)&&v.maxHp===TACTICAL_PROFILES[v.profile].hp&&
+  (profiles.includes(v.profile)?v.classId===undefined&&v.level===undefined:
+   v.classId!==undefined&&NPC_CLASS_IDS.includes(v.classId)&&v.profile===npcCombatProfile(v.classId)&&v.level===1)&&
+  typeof v.active==='boolean'&&
+  Number.isInteger(v.maxHp)&&v.maxHp===(TACTICAL_PROFILES as Record<string,{hp:number}>)[v.profile]?.hp&&
   Number.isInteger(v.currentHp)&&v.currentHp>=0&&v.currentHp<=v.maxHp&&
   typeof v.joinedAt==='string'&&!Number.isNaN(Date.parse(v.joinedAt));
 };
@@ -25,13 +28,22 @@ export function validPartyAllies(value:unknown):value is PartyAlly[]{
   new Set(value.map(v=>v.id)).size===value.length&&
   new Set(value.map(v=>v.name.toLowerCase())).size===value.length;
 }
-export function recruitPartyAlly(campaign:Campaign,ally:{id:string;name:string;profile:PartyAllyProfile},confirmed:boolean,now=new Date().toISOString()):Campaign{
+export function recruitPartyAlly(campaign:Campaign,ally:{
+ id:string;name:string;profile?:PartyAllyProfile;classId?:NpcClassId
+},confirmed:boolean,now=new Date().toISOString()):Campaign{
  const party=campaign.partyAllies??[];
  if(!confirmed)throw Error('A named, DM-confirmed NPC must agree to join the party.');
  if(campaign.companionEncounter?.status==='active'||campaign.adventureSession?.status==='encounter')
   throw Error('Recruit or dismiss allies outside active combat.');
- const maxHp=TACTICAL_PROFILES[ally.profile]?.hp;
- const candidate={...ally,name:ally.name.trim(),active:true,currentHp:maxHp,maxHp,joinedAt:now};
+ if(ally.classId!==undefined&&!NPC_CLASS_IDS.includes(ally.classId))throw Error('Unknown 2024 NPC class.');
+ if(ally.classId&&ally.profile!==undefined&&ally.profile!==npcCombatProfile(ally.classId))
+  throw Error('NPC class combat kit must match the chosen class.');
+ const profile=ally.classId?npcCombatProfile(ally.classId) as PartyAllyProfile:ally.profile;
+ if(!profile||!Object.hasOwn(TACTICAL_PROFILES,profile))throw Error('Unknown NPC combat profile.');
+ const maxHp=(TACTICAL_PROFILES as Record<string,{hp:number}>)[profile].hp;
+ const candidate={id:ally.id,name:ally.name.trim(),profile,
+  ...(ally.classId?{classId:ally.classId,level:1}:{}),
+  active:true,currentHp:maxHp,maxHp,joinedAt:now};
  if(!valid(candidate)||!validPartyAllies([...party,candidate]))throw Error('Recruitment requires a unique name, verified NPC profile and an open party slot.');
  return {...campaign,partyAllies:[...party,candidate],updatedAt:now};
 }

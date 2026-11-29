@@ -383,3 +383,9 @@ User priority: **finish the regular weapons and equipment integration before mov
 - Existing campaigns remain disposable per user instruction. No save migration. Companion roles are still verified NPC stat blocks, NOT full levelled class characters. Continue with actual class-built Fighter/Cleric/etc companion sheets and levels 1–3, spell/resource/gear management, DM narrative recruitment and real playtest balancing.
 - Tier 2 source and release verification required before promotion; report exact CI SHA and Vercel READY. Preserve five-user-request conversation-capacity guidance.
 
+
+### Full class selection for NPC companions (2026-11-29)
+- Player-controlled invitation of a named NPC, with the DM confirming willingness. All twelve 2024 classes are offered via class-specific level-1 combat kits from src/game/npcClassKits.ts. Identity, profile, level and HP persisted and validated; class choice alone never recruits.
+- Basic class weapon actions/HP/AC work within shared tactical encounters, with explicit feature gaps. NOT full PHB spellcasting, class features, subclasses, advancement, inventory or narrative recruitment. These remain upcoming mechanics; do not exaggerate completion.
+- Existing disposable development campaign policy continues. Preserve unrelated dirty work. Tier 2 exact-SHA GitHub+Vercel verification required before foundation publication.
+

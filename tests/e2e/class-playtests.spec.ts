@@ -4610,14 +4610,17 @@ test('iPhone DM can recruit named NPC companion, save party membership, and keep
  const party=page.getByLabel('Party companions');
  await expect(party).toBeVisible();
  await party.locator('summary').first().click();
+ const classOptions=await party.getByLabel('Companion class').locator('option').evaluateAll(items=>items.map(i=>(i as HTMLOptionElement).value));
+ expect(classOptions).toEqual(['barbarian','bard','cleric','druid','fighter','monk','paladin','ranger','rogue','sorcerer','warlock','wizard']);
+ expect((await saved(page)).partyAllies??[]).toHaveLength(0);
  await party.getByLabel('Companion name').fill('Mara');
- await party.getByLabel('Companion profile').selectOption('scout');
- await expect(party.getByRole('button',{name:'Add companion'})).toBeDisabled();
- await party.getByRole('checkbox',{name:/DM confirms this NPC agreed/}).check();
- await party.getByRole('button',{name:'Add companion'}).click();
+ await party.getByLabel('Companion class').selectOption('ranger');
+ await expect(party.getByRole('button',{name:'Invite selected character'})).toBeDisabled();
+ await party.getByRole('checkbox',{name:/NPC has agreed to join/}).check();
+ await party.getByRole('button',{name:'Invite selected character'}).click();
  await expect.poll(async()=> (await saved(page))?.partyAllies?.length).toBe(1);
  let c=await saved(page);
- expect(c.partyAllies[0]).toMatchObject({name:'Mara',profile:'scout',active:true,maxHp:16,currentHp:16});
+ expect(c.partyAllies[0]).toMatchObject({name:'Mara',classId:'ranger',profile:'npc-ranger',level:1,active:true,maxHp:12,currentHp:12});
  await page.screenshot({path:'test-results/iphone-party-npc-recruitment.png',fullPage:false});
  await page.reload();
  await page.getByRole('button',{name:'Campaigns',exact:true}).click();
@@ -4626,7 +4629,7 @@ test('iPhone DM can recruit named NPC companion, save party membership, and keep
  const stored=page.getByLabel('Party companions');
  await expect(stored.locator('summary').first()).toContainText('1/3');
  await stored.locator('summary').first().click();
- await expect(stored.getByLabel('Companion Mara')).toContainText('HP 16/16');
+ await expect(stored.getByLabel('Companion Mara')).toContainText('HP 12/12');
  await stored.getByRole('checkbox',{name:'Active in combat'}).click();
  await expect.poll(async()=> (await saved(page))?.partyAllies?.[0]?.active).toBe(false);
  await expect(page.getByLabel('Imported player character')).toBeVisible();
@@ -4641,9 +4644,9 @@ test('iPhone can prepare and enter a low-level battle with a recruited NPC witho
  const party=page.getByLabel('Party companions');
  await party.locator('summary').first().click();
  await party.getByLabel('Companion name').fill('Mara');
- await party.getByLabel('Companion profile').selectOption('scout');
- await party.getByRole('checkbox',{name:/DM confirms this NPC agreed/}).check();
- await party.getByRole('button',{name:'Add companion'}).click();
+ await party.getByLabel('Companion class').selectOption('ranger');
+ await party.getByRole('checkbox',{name:/NPC has agreed to join/}).check();
+ await party.getByRole('button',{name:'Invite selected character'}).click();
  await expect.poll(async()=> (await saved(page))?.partyAllies?.length).toBe(1);
  const practice=party.getByLabel('Practice party combat');
  await practice.locator('summary').click();
@@ -4660,7 +4663,7 @@ test('iPhone can prepare and enter a low-level battle with a recruited NPC witho
  await page.getByRole('button',{name:'Roll initiative and begin combat'}).click();
  await expect.poll(async()=> (await saved(page))?.companionEncounter?.phaseThree?.scenario?.actors?.filter((a:any)=>a.side==='allies').length).toBe(1);
  const c=await saved(page);
- expect(c.companionEncounter.participants[pending.partyAllies[0].id]).toMatchObject({hp:16,faction:'allies'});
+ expect(c.companionEncounter.participants[pending.partyAllies[0].id]).toMatchObject({hp:12,faction:'allies'});
  expect(c.combat).toBeUndefined();
 });
 

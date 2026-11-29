@@ -54,3 +54,12 @@ https://www.warfrontgames.com/dnd-5e-monsters/2024
 - Tier 2 requires exact-candidate full GitHub Actions CI (unit, TS/build, four iPhone Chromium shards and artifacts), exact-SHA Vercel READY and non-forced expected-SHA foundation fast-forward.
 - SRD sources: https://www.dndbeyond.com/sources/dnd/br-2024/creature-stat-blocks and https://www.dndbeyond.com/srd
 
+
+## All 12 core 2024 classes available as player-selected NPCs (November 29, 2026)
+- Character classes: Barbarian, Bard, Cleric, Druid, Fighter, Monk, Paladin, Ranger, Rogue, Sorcerer, Warlock, Wizard. Each has a distinct level-1 NPC combat kit in src/game/npcClassKits.ts, using the established class registry as its class list.
+- Player chooses which named NPC and class to invite. No automatic party filling or recruitment: DM-confirmed willingness and a direct player click are required. Three slots; active status and dismissal remain player-controlled outside combat.
+- Saved NPC identity now includes class, level 1, validated class profile, and independent HP. The shared tactical engine uses that class kit's initiative, HP, AC and basic weapon attacks. The established party practice route retains the shared multi-actor encounter engine.
+- Initial combat kit support is NOT complete class implementation. Full 2024 spells, class features, subclass resources, independent equipment, advancement and true narrative recruitment are not yet available for these NPCs. Each kit lists absent features in the Player screen so a caster cannot be falsely represented as an operational full spellcaster.
+- Provisional encounter support remains a playtest heuristic, mapped by class kit to guard/scout/bandit analogues. It is not RAW 2024 XP party budgeting.
+- Validation: all-class identity/storage/unit tests, original companion and combat regressions, iPhone recruitment and party encounter tests. Gameplay/persistence means Tier 2 full CI required before release.
+

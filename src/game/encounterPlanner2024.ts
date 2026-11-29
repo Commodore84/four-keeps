@@ -3,6 +3,7 @@ import {battlefieldBlocked,battlefieldContains} from './battlefield';
 import {validateCombatScenario,type CombatScenario,type Square} from './combatScenario';
 import {MONSTER_COMPENDIUM,getMonster,monsterIds,type MonsterId} from './monsterCompendium';
 import type {PartyAllyProfile} from './partyAllies';
+import {npcSupportProfile} from './npcClassKits';
 
 /** 2024 DMG table: budgets per character, not 2014's adjusted-XP multipliers. */
 export const XP_BUDGETS_2024=[
@@ -63,7 +64,8 @@ export function provisionalNpcEncounterAssessment(partyLevels:readonly number[],
  if(allyProfiles.length>3||allyProfiles.some(p=>!Object.hasOwn(NPC_SUPPORT_2024,p)))
   throw Error('Only up to three verified NPC combat profiles can contribute.');
  const base=assessEncounter2024(partyLevels,monsters);
- const budget=allyProfiles.reduce((sum,id)=>({
+ const supports=allyProfiles.map(p=>npcSupportProfile(p)??p) as ('guard'|'scout'|'bandit')[];
+ const budget=supports.reduce((sum,id)=>({
   low:sum.low+NPC_SUPPORT_2024[id].low,
   moderate:sum.moderate+NPC_SUPPORT_2024[id].moderate,
   high:sum.high+NPC_SUPPORT_2024[id].high
