@@ -20,6 +20,12 @@ export function canOrdinaryActionAttack(campaign:Campaign):boolean{
 }
 
 export type OrdinaryAttackMode='melee'|'versatile'|'ranged'|'thrown'|'unarmed'|'offhand'|'monk-bonus';
+/** Only an actually earned, current-level 2024 Dual Wielder feat grants Quick Draw. */
+export function hasOrdinaryQuickDraw(campaign:Campaign):boolean{
+ return !!campaign.characterIdentity&&!!campaign.importedEarnedFeats?.some(feat=>
+  feat.name==='Dual Wielder'&&feat.legacyApproved&&feat.level<=(campaign.character?.level??0));
+}
+
 export type OrdinaryWeaponAttack={
  id:string;itemId?:string;mode:OrdinaryAttackMode;name:string;damageDice:string;
  attackBonus:number;damageModifier:number;proficient:boolean;
@@ -235,6 +241,18 @@ export function planOrdinaryWeaponAttack(
   const requiredEmpty=twoHands?2:1;
   const empty=()=>Number(!hands.main)+Number(!hands.off&&!shield);
   while(empty()<requiredEmpty){
+   if(requiredEmpty===2&&hands.main&&hands.off&&
+      hasOrdinaryQuickDraw(campaign)&&
+      [hands.main,hands.off].every(id=>{
+       const weapon=weapons.find(w=>w.id===id);
+       return weapon&&!isTwoHanded(weapon,'melee');
+      })){
+    if(!spend('stow',weapons.find(w=>w.id===hands.main)?.name??hands.main))
+     return fail('No interaction remains to stow both weapons with Quick Draw.');
+    interactions[interactions.length-1]='stow both held weapons (Quick Draw)';
+    hands.main=undefined;hands.off=undefined;
+    continue;
+   }
    const hand=hands.off?'off':hands.main?'main':null;
    if(!hand)return fail('A shield prevents this weapon attack.');
    // A normal drawn weapon still needs its Attack interaction, while

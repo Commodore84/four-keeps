@@ -139,11 +139,22 @@ export function tacticalPlayerAttack(campaign:Campaign,targetId:string,options:T
    choices.find(choice=>choice.handPlan.eligible&&choice.kind==='dual-wielder');
   if(!selected)throw Error('Choose a legal Light, Nick or Dual Wielder attack');
   if(!selected.handPlan.eligible)throw Error(selected.handPlan.reason??'Weapon is unavailable');
-  const rollMode=companionAttackRollMode(campaign,'nighthawk',targetId,selected.itemId);
+  const extraThrown=selected.mode==='thrown';
+  const rollMode=companionAttackRollMode(campaign,'nighthawk',targetId,selected.itemId,
+   extraThrown,extraThrown?selected.normalRange:undefined);
   const {a,b,kept}=d20Pair(random,!!rollMode.attackAdvantage,!!rollMode.attackDisadvantage);
   const critical=kept===20||kept!==1&&target.conditions.includes('Unconscious')&&
     distanceFeet(battle.participants.nighthawk,target)<=5;
   const damage=rollDamage(selected.damageDice,critical,random);
+  if(options.sneak){
+   if(campaign.characterIdentity.classId!=='rogue')throw Error('Sneak Attack requires a Rogue');
+   const count=Math.ceil((campaign.character?.level??1)/2)*(kept===20?2:1);
+   const strike=options.cunning?{effect:options.cunning,
+    saveTotal:die(random,20)+npcAbility(campaign,targetId,options.cunning==='Trip'?'dex':'con')}:undefined;
+   return attackImportedRogue(campaign,targetId,a,damage,selected.maximumRange,
+    Array.from({length:count},()=>die(random,6)),b,strike,undefined,
+    true,()=>die(random,4),extraThrown,selected.id);
+  }
   return attackUnifiedLightExtraWeapon(campaign,targetId,selected.id,a,damage,b);
  }
 

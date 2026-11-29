@@ -4,9 +4,10 @@ import {ClassicCombatMapFrame} from './ClassicCombatMapFrame';
 import {ClassicCombatGrid,ClassicCombatResources,ClassicInitiativeList,classicCombatCellBase} from './ClassicCombatPresentation';
 import {UserRound,Swords} from 'lucide-react';
 import {distanceFeet,squareKey,type Square} from '../game/combatScenario';
-import {improvisedAttackChoices,pickUpImprovisedSceneObject,recoverImprovisedThrownAtLocation,nighthawkEquippedAttack,unifiedCarriedWeaponChoices,unifiedLightExtraChoices,unifiedHeldWeapons,stowUnifiedHeldWeapon,pendingWebSave,previewCompanionMovement,primaryAttackLimit,resolveWebTurnSave,setPlayerLoadout,standCompanionFromProne} from '../game/companionEncounter';
+import {improvisedAttackChoices,pickUpImprovisedSceneObject,recoverImprovisedThrownAtLocation,nighthawkEquippedAttack,unifiedCarriedWeaponChoices,unifiedLightExtraChoices,unifiedHeldWeapons,stowUnifiedHeldWeapon,quickDrawUnifiedWeapons,pendingWebSave,previewCompanionMovement,primaryAttackLimit,resolveWebTurnSave,setPlayerLoadout,standCompanionFromProne} from '../game/companionEncounter';
 import {ITEM_BY_ID} from '../game/creationEquipment';
 import {weaponAttackProfile} from '../game/weaponAttackProfile';
+import {hasOrdinaryQuickDraw,ownedOrdinaryWeapons} from '../game/ordinaryWeaponCombat';
 import {
  escapeTacticalGrapple,finishTacticalEncounter,resolveTacticalConcentration,resumeTacticalMovement,resolveTacticalReaction,rollDie,startTacticalEncounter,tacticalAction,tacticalDeathSave,tacticalEndTurn,tacticalMove,
  tacticalImprovisedAttack,tacticalPlayerAttack,tacticalPlayerSpell,tacticalReactionWeaponChoices,type TacticalAction,
@@ -31,6 +32,9 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
  const [mode,setMode]=useState('weapon');
  const [attackWeaponId,setAttackWeaponId]=useState('');
  const [lightExtraChoiceId,setLightExtraChoiceId]=useState('');
+ const [quickMainId,setQuickMainId]=useState('');
+ const [quickOffId,setQuickOffId]=useState('');
+ const [lightExtraSneak,setLightExtraSneak]=useState(false);
  const [readyWeaponChoice,setReadyWeaponChoice]=useState('');
  const [opportunityWeaponChoice,setOpportunityWeaponChoice]=useState('');
  const [improvisedChoiceId,setImprovisedChoiceId]=useState('');
@@ -105,6 +109,12 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
  const quickInRange=(!campaign.characterIdentity||!!quickAttack?.handPlan.eligible)&&targetDistance!==undefined&&
   targetDistance<=(quickProfile?.maximumRange??range??0);
  const held=battle?.mode==='unified'&&battle.status==='active'?unifiedHeldWeapons(campaign):{};
+ const dualQuickDraw=battle?.mode==='unified'&&campaign.characterIdentity&&hasOrdinaryQuickDraw(campaign);
+ const quickWeaponOptions=dualQuickDraw?ownedOrdinaryWeapons(campaign).filter(item=>
+  !item.properties?.includes('Two-Handed')&&!item.properties?.includes('Two-Handed unless mounted')):[];
+ const quickFirst=quickWeaponOptions.find(item=>item.id===quickMainId)?.id??quickWeaponOptions[0]?.id??'';
+ const quickSecond=quickWeaponOptions.find(item=>item.id===quickOffId)?.id??
+  quickWeaponOptions.find(item=>item.id!==quickFirst)?.id??quickFirst;
  const improvisedChoices=battle?.mode==='unified'&&battle.status==='active'&&campaign.characterIdentity?
   improvisedAttackChoices(campaign):[];
  const improvisedChoice=improvisedChoices.find(choice=>choice.key===improvisedChoiceId)??improvisedChoices[0];
@@ -275,6 +285,26 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
     {!battle?.weaponObjectInteractionUsed&&(['main','off'] as const).filter(hand=>held[hand]).map(hand=>
       <button key={hand} type="button" className={button} disabled={saving} onClick={()=>void apply(()=>stowUnifiedHeldWeapon(campaign,hand),'Weapon stowed.')}>Stow {heldName(held[hand])}</button>)}
    </div>}
+   {dualQuickDraw&&<details aria-label="Dual Wielder Quick Draw controls" className="rounded-lg border border-gold/20 p-2 text-xs">
+    <summary className="cursor-pointer">Quick Draw · draw or stow two weapons</summary>
+    <div className="flex flex-wrap items-center gap-1 pt-2">
+     <select aria-label="Quick Draw first weapon" className={button} value={quickFirst}
+      onChange={e=>setQuickMainId(e.target.value)}>
+      {quickWeaponOptions.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
+     </select>
+     <select aria-label="Quick Draw second weapon" className={button} value={quickSecond}
+      onChange={e=>setQuickOffId(e.target.value)}>
+      {quickWeaponOptions.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
+     </select>
+     <button className={button} type="button" disabled={saving||!!battle?.weaponObjectInteractionUsed||
+      !!held.main||!!held.off||!!campaign.encounterLoadout?.shieldId||!quickFirst||!quickSecond}
+      onClick={()=>void apply(()=>quickDrawUnifiedWeapons(campaign,{kind:'draw',weapons:[quickFirst,quickSecond]}),
+       'Quick Draw equipped two weapons.')}>Draw both</button>
+     <button className={button} type="button" disabled={saving||!!battle?.weaponObjectInteractionUsed||!held.main&&!held.off}
+      onClick={()=>void apply(()=>quickDrawUnifiedWeapons(campaign,{kind:'stow'}),'Quick Draw stowed held weapons.')}>Stow held weapons</button>
+     <span className="opacity-70">One object interaction, no Action or Bonus Action.</span>
+    </div>
+   </details>}
    {campaign.characterIdentity&&<details aria-label="Improvised weapon controls" className="rounded-lg border border-white/20 p-2 text-xs">
     <summary className="cursor-pointer font-semibold">Improvised weapons · 1d4</summary>
     <div className="space-y-2 pt-2">
@@ -408,9 +438,15 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
           {choice.name} · {choice.damageDice}{choice.handPlan.eligible?'':' · unavailable'}
          </option>)}
         </select>
+        {campaign.characterIdentity?.classId==='rogue'&&!player?.rogueSneakUsed&&
+         <label className="flex items-center gap-1">
+          <input type="checkbox" aria-label="Sneak Attack on Light extra" checked={lightExtraSneak}
+           onChange={e=>setLightExtraSneak(e.target.checked)}/> Sneak Attack
+         </label>}
         <button className={button} type="button" disabled={saving||!current||!selectedLightExtra?.handPlan.eligible}
          onClick={()=>selectedLightExtra&&void apply(()=>tacticalPlayerAttack(campaign,target,
-          {offhand:true,lightExtraChoiceId:selectedLightExtra.id}),'Light extra attack resolved.')}>
+          {offhand:true,lightExtraChoiceId:selectedLightExtra.id,sneak:lightExtraSneak}),
+          lightExtraSneak?'Light extra Sneak Attack resolved.':'Light extra attack resolved.')}>
          {selectedLightExtra?.kind==='nick'?'Nick strike':selectedLightExtra?.kind==='dual-wielder'?'Dual Wielder strike':'Light bonus strike'}
         </button>
         {selectedLightExtra?.handPlan.eligible&&<span aria-label="Light extra attack interaction">{selectedLightExtra.handPlan.summary}</span>}
