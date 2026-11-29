@@ -127,3 +127,22 @@ export function restorePartyAllyResources(campaign:Campaign,id:string,confirmed:
  if(!campaign.partyAllies?.some(a=>a.id===id))throw Error('Unknown NPC.');
  return {...campaign,partyAllies:campaign.partyAllies.map(a=>a.id===id?{...a,resourceUsed:{}}:a)};
 }
+
+/** 2024 short rest replenishment: class-specific, never a blanket slot reset. */
+export function restorePartyAllyShortRest(campaign:Campaign,id:string,confirmed:boolean):Campaign{
+ if(!confirmed)throw Error('The DM must confirm a completed short rest.');
+ if(campaign.companionEncounter?.status==='active'||campaign.adventureSession?.status==='encounter')
+  throw Error('Cannot short rest in active combat.');
+ const ally=campaign.partyAllies?.find(a=>a.id===id);
+ if(!ally?.classId||!ally.level)throw Error('Choose a class-based companion.');
+ const used={...ally.resourceUsed};
+ const recoverOne=(name:import('./npcClassResources').NpcClassResource)=>{
+  if((used[name]??0)>0)used[name]=used[name]!-1;
+ };
+ if(ally.classId==='warlock')used['Pact Slot']=0;
+ if(ally.classId==='monk')used['Focus Point']=0;
+ if(ally.classId==='fighter')recoverOne('Second Wind');
+ if(ally.classId==='cleric')recoverOne('Channel Divinity');
+ if(ally.classId==='druid')recoverOne('Wild Shape');
+ return {...campaign,partyAllies:campaign.partyAllies!.map(a=>a.id===id?{...a,resourceUsed:used}:a)};
+}

@@ -395,3 +395,8 @@ User priority: **finish the regular weapons and equipment integration before mov
 - The DM now receives authoritative party composition and can offer an individual willing NPC in structured npcRecruitmentOffer. Saved pending invitation in Adventure is never automatically accepted; only the player's Invite or Decline chooses the outcome, with roster cap and duplicate-name safeguards. Party membership remains player agency. A declined or unwilling character never joins.
 - Existing campaigns are disposable during development, but preserve unrelated dirty repository state and commit history. This changes combat, persistence and DM API, so require full Tier 2 exact-SHA GitHub CI, iPhone evidence and Vercel READY before publishing. Use docs/CONTINUATION.md and docs/RELEASE_CHECKS.md for environment recovery and protected fast-forward.
 
+
+### NPC spellcasting and focused 2024 class features (2026-11-29)
+- Deterministic bounded level 1–2 NPC tactical spells, short-rest resource recovery, Divine Spark, Patient Defense and Innate Sorcery. See docs/LOW_LEVEL_ENCOUNTERS.md, src/game/npcSpellcasting.ts and its tests. Tactical DM may choose a supported npc-spell action; the engine enforces class, level, slots, range, geometry, action economy and dice. Existing tactical engine preserved.
+- Full spell preparation and level-three subclasses remain unfinished. New campaigns may be restarted without preserving playtest state, but preserve dirty repository work. This is Tier 2 combat/persistence/DM API work: require exact-SHA full CI, four iPhone shards with evidence, Vercel READY and protected expected-SHA fast-forward before publishing.
+

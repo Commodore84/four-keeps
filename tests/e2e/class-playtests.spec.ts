@@ -4722,6 +4722,10 @@ test('iPhone player approves NPC level 2 and 3 and confirms resource recovery',a
  await ally.getByRole('button',{name:'Confirm level'}).click();
  await expect.poll(async()=> (await saved(page))?.partyAllies?.[0]?.level).toBe(3);
  expect((await saved(page)).partyAllies[0].maxHp).toBeGreaterThan(12);
+ await ally.getByRole('button',{name:'Recover short-rest resources'}).click();
+ await expect(ally).toContainText('DM confirms Kell completed a Short Rest');
+ await ally.getByRole('button',{name:'Confirm short rest'}).click();
+ await expect.poll(async()=> (await saved(page))?.partyAllies?.[0]?.resourceUsed).toEqual({});
  await ally.getByRole('button',{name:'Restore class resources after long rest'}).click();
  await ally.getByRole('button',{name:'Confirm rest'}).click();
  await expect.poll(async()=> (await saved(page))?.partyAllies?.[0]?.resourceUsed).toEqual({});

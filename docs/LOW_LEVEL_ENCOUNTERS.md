@@ -73,3 +73,16 @@ https://www.warfrontgames.com/dnd-5e-monsters/2024
 - Tests: npcClassActions.test.ts, npcRecruitment.test.ts, dm-npc-invitation.test.ts, existing encounter/companion/character cases. iPhone Playwright checks narrative Decline/Invite, level 2/3, rest-resource confirmation, and existing tactical recruitment. Tier 2 gameplay/persistence/DM API release gate mandatory.
 - Rules verification: https://www.dndbeyond.com/sources/dnd/br-2024/character-classes and https://www.dndbeyond.com/sources/dnd/br-2024/spell-descriptions.
 
+
+## Level 1–3 NPC spells, rest recovery and focused class mechanics (Nov 29, 2026)
+
+This batch extends the verified early-level repertoire; it does not turn NPCs into fully generated player character sheets. Development campaigns are disposable, but unrelated repository worktrees are preserved.
+
+- Added bounded tactical npc-spell actions selected by the DM only on the active companion's turn: Magic Missile (Wizard/Sorcerer L1+, three 1d4+1 darts), Guiding Bolt (Cleric L1+, 4d6 Radiant and one-use attack advantage), Shatter (Bard/Sorcerer/Wizard/Warlock L3+, a 10-ft sphere with Constitution saves, half damage on successful saves and friendly fire), Lesser Restoration (Bard/Cleric/Druid L3+, Bonus Action, removes an eligible condition), and Misty Step (Sorcerer/Warlock/Wizard L3+, Bonus Action, legal landing square within 30 ft). The DM cannot invent other prepared spells.
+- Spell slot enforcement: 2024 progression for first three full-caster levels and Warlock Pact slots; level-two spells unlock at L3; only one spell slot can be expended per turn, including existing class-action spells. Effects use real dice and the shared combat engine.
+- Added Cleric Divine Spark (Channel Divinity, healing or radiant damage with a Constitution save), Monk Patient Defense (Focus Point, bonus Disengage plus Dodge), and Sorcerer Innate Sorcery (Bonus Action, twice per Long Rest, spell attack advantage and +1 spell DC for 10 combat rounds). Not all subclasses or Metamagic are implemented.
+- DM-confirmed Short Rest recovers expended Monk Focus Points and Warlock Pact slots, one Fighter Second Wind, Cleric Channel Divinity, or Druid Wild Shape charge. Other spell slots and long-rest powers stay spent; existing Long Rest clears companion class-use counters.
+- Outstanding: level-three subclasses, flexible spell preparation and spellbooks, NPC concentration-break saves, full Wild Shape forms, and remaining class features and out-of-combat class interactions. Do not claim complete 2024 parity.
+- Relevant tests: src/game/npcSpellcasting.test.ts, src/game/npcClassActions.test.ts, tests/e2e/class-playtests.spec.ts. Tier 2 required for gameplay, persistence, and DM/API changes.
+- Rules references: https://www.dndbeyond.com/sources/dnd/br-2024/spell-descriptions and https://www.dndbeyond.com/sources/dnd/br-2024/character-classes
+

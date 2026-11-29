@@ -28,11 +28,11 @@ export function performNpcClassAction(campaign:Campaign,id:string,name:string,ta
   'Fire Bolt':['wizard','sorcerer'],'Eldritch Blast':['warlock'],
   'Produce Flame':['druid'],'Sacred Flame':['cleric'],'Vicious Mockery':['bard'],
   'Hunter’s Mark':['ranger'],'Divine Smite':['paladin'],'Bardic Inspiration':['bard'],
-  'Martial Arts':['monk']
+  'Martial Arts':['monk'], 'Patient Defense':['monk'], 'Divine Spark':['cleric'], 'Innate Sorcery':['sorcerer']
  };
  if(!allowed[name]?.includes(cls))throw Error('Unverified NPC class action.');
- if((name==='Divine Smite'||name==='Action Surge')&&level<2)throw Error('This NPC class action unlocks at level two.');
- const bonus=['Rage','Second Wind','Lay on Hands','Healing Word','Hunter’s Mark','Divine Smite','Bardic Inspiration','Martial Arts'].includes(name);
+ if((['Divine Smite','Action Surge','Patient Defense','Divine Spark'].includes(name))&&level<2)throw Error('This NPC class action unlocks at level two.');
+ const bonus=['Rage','Second Wind','Lay on Hands','Healing Word','Hunter’s Mark','Divine Smite','Bardic Inspiration','Martial Arts','Patient Defense','Innate Sorcery'].includes(name);
  if(bonus?actor.bonusActionUsed:actor.actionUsed&&name!=='Action Surge')throw Error('This NPC already spent that action.');
  if(name==='Action Surge'&&(!actor.actionUsed||state.actionSurge))throw Error('Action Surge requires a spent action and is once per turn.');
  const cap=npcClassResourceCaps(cls,level);
@@ -40,7 +40,7 @@ export function performNpcClassAction(campaign:Campaign,id:string,name:string,ta
   Rage:'Rage','Second Wind':'Second Wind','Action Surge':'Action Surge',
   'Lay on Hands':'Lay on Hands','Healing Word':'Spell Slot 1','Cure Wounds':'Spell Slot 1',
   'Hunter’s Mark':'Spell Slot 1','Divine Smite':'Spell Slot 1',
-  'Bardic Inspiration':'Bardic Inspiration'
+  'Bardic Inspiration':'Bardic Inspiration','Patient Defense':'Focus Point','Divine Spark':'Channel Divinity','Innate Sorcery':'Innate Sorcery'
  } as Record<string,NpcClassResource>)[name];
  let chosenKey=key;
  if(name==='Hunter’s Mark'&&(state.classUsed?.['Favored Enemy']??0)<(cap['Favored Enemy']??0))chosenKey='Favored Enemy';
@@ -48,6 +48,9 @@ export function performNpcClassAction(campaign:Campaign,id:string,name:string,ta
  const cost=name==='Lay on Hands'?(points??5):1;
  if(name==='Lay on Hands'&&(!Number.isInteger(cost)||cost<1||cost>5*level))throw Error('Invalid Lay on Hands points.');
  if(chosenKey&&(!cap[chosenKey]||(state.classUsed?.[chosenKey]??0)+cost>cap[chosenKey]!))throw Error('NPC resource unavailable.');
+ if(chosenKey==='Spell Slot 1'||chosenKey==='Spell Slot 2'){
+  if(state.spellSlotExpendedThisTurn)throw Error('Only one NPC spell slot may be expended per turn.');
+ }
  const target=targetId?battle.participants[targetId]:undefined;
  const allied=targetId==='nighthawk'||!!target&&target.faction===actor.faction;
  const inRange=(feet:number)=>!!target&&distanceFeet(actor,target)<=feet;
@@ -64,6 +67,10 @@ export function performNpcClassAction(campaign:Campaign,id:string,name:string,ta
   phase.lastRoll.actor!==id||phase.lastRoll.target!==targetId||!inRange(5)||state.divineSmiteUsed))
   throw Error('Divine Smite requires the Paladin’s latest successful melee hit.');
  if(name==='Second Wind'&&targetId!==undefined&&targetId!==id)throw Error('Second Wind only heals its user.');
+ if(name==='Divine Spark'&&(!target||!inRange(30)||target.hp<=0))
+  throw Error('Divine Spark needs a creature in range.');
+ if(name==='Innate Sorcery'&&state.innateSorcery)throw Error('Innate Sorcery is already active.');
+
  if(name==='Martial Arts'&&(!target||allied||!inRange(5)||target.hp<=0))
   throw Error('Martial Arts requires a living hostile target within 5 feet.');
  let next=campaign;
@@ -72,6 +79,25 @@ export function performNpcClassAction(campaign:Campaign,id:string,name:string,ta
  else if(name==='Healing Word')next=healCompanion(next,targetId!,roll(random,4)+roll(random,4)+3);
  else if(name==='Cure Wounds')next=healCompanion(next,targetId!,roll(random,8)+roll(random,8)+3);
  else if(name==='Divine Smite')next=damageCompanion(next,targetId!,roll(random,8)+roll(random,8),'Radiant');
+ else if(name==='Divine Spark'){
+  const amount=roll(random,8)+3;
+  if(allied)next=healCompanion(next,targetId!,amount);
+  else{
+   const foe=phase.scenario.actors.find(a=>a.id===targetId);
+   const modifier=foe?Math.floor(((getMonster(foe.profile)?.abilities.con??10)-10)/2):0;
+   if(roll(random,20)+modifier<13)next=damageCompanion(next,targetId!,amount,'Radiant');
+   else next=damageCompanion(next,targetId!,Math.floor(amount/2),'Radiant');
+  }
+ }
+ else if(name==='Innate Sorcery'){
+  // The first-wave effect is stored on the combat actor; no spell or damage is invented.
+ }
+ else if(name==='Patient Defense'){
+  const b=next.companionEncounter!,self=b.participants[id];
+  next={...next,companionEncounter:{...b,participants:{...b.participants,
+   [id]:{...self,disengaged:true,dodging:true}}}};
+ }
+
  else if(name==='Martial Arts'){
   const before=next.companionEncounter!,old=before.participants[id];
   // Allow a distinct Unarmed Strike as a Bonus Action via the existing hit
@@ -119,8 +145,10 @@ export function performNpcClassAction(campaign:Campaign,id:string,name:string,ta
    }
   }else{
    const mode=companionAttackRollMode(next,id,targetId!);
-   const a=roll(random,20),second=mode.attackAdvantage!==mode.attackDisadvantage?roll(random,20):undefined;
-   const kept=second===undefined?a:mode.attackAdvantage?Math.max(a,second):Math.min(a,second);
+   const magicAdvantage=!!state.innateSorcery&&cls==='sorcerer'&&battle.round<=(state.innateExpiresRound??0);
+   const advantage=mode.attackAdvantage||magicAdvantage;
+   const a=roll(random,20),second=advantage!==mode.attackDisadvantage?roll(random,20):undefined;
+   const kept=second===undefined?a:advantage?Math.max(a,second):Math.min(a,second);
    const faces=name==='Produce Flame'?8:10;
    next=attackCompanion(next,id,targetId!,a,5,target!.armorClass??10,
     roll(random,faces)+(kept===20?roll(random,faces):0),0,
@@ -136,6 +164,8 @@ export function performNpcClassAction(campaign:Campaign,id:string,name:string,ta
    ...(chosenKey?{classUsed:{...used.classUsed,[chosenKey]:(used.classUsed?.[chosenKey]??0)+cost}}:{}),
    ...(name==='Hunter’s Mark'?{markedTarget:targetId}:{}),
    ...(name==='Rage'?{rageActive:true}:{}),
+   ...(name==='Innate Sorcery'?{innateSorcery:true,innateExpiresRound:updated.round+9}:{}),
+   ...((chosenKey==='Spell Slot 1'||chosenKey==='Spell Slot 2')?{spellSlotExpendedThisTurn:true}:{}),
    ...(name==='Action Surge'?{actionSurge:true,attacksThisTurn:0}:{}),
    ...(name==='Divine Smite'?{divineSmiteUsed:true}:{}),
   }}},

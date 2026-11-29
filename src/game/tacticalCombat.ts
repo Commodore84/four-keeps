@@ -12,6 +12,7 @@ import {getMonster} from './monsterCompendium';
 import type {DamageType} from './subclassCombatRules';
 import {withPartyAllies,savePartyBattleHealth} from './partyAllies';
 import {performNpcClassAction} from './npcClassActions';
+import {castNpcVerifiedSpell} from './npcSpellcasting';
 import {recordMonsterSighting,recordMonsterAbility} from './monsterKnowledge';
 import type {Campaign} from './campaign';
 import {abilityModifier,savingThrowModifier,skillModifier} from './checks';
@@ -594,10 +595,11 @@ export function tacticalEndTurn(campaign:Campaign,random=rollDie):Campaign{
  if(state.pendingHit||state.pendingReady||state.concentrationCheck||battle.pendingOpportunity?.attackerIds.length||battle.pendingOpportunity?.destination)throw Error('Resolve and continue the interrupted action first.');
  let next=campaign;
  const phase=next.companionEncounter!.phaseThree!,actorResource=phase.actors[active];
- if(actorResource?.attacksThisTurn){
+ if(actorResource){
   next={...next,companionEncounter:{...next.companionEncounter!,phaseThree:{...phase,
    actors:{...phase.actors,[active]:{...actorResource,attacksThisTurn:0,attackNames:[],
-    npcExtraAttackAvailable:false,sneakAttackUsed:false,actionSurge:false,divineSmiteUsed:false}}}}};
+    npcExtraAttackAvailable:false,sneakAttackUsed:false,actionSurge:false,divineSmiteUsed:false,
+    spellSlotExpendedThisTurn:false}}}}};
  }
  if(pendingWebSave(battle))next=resolveWebTurnSave(next,die(random,20)+npcAbility(next,active,'dex'));
  const actor=next.companionEncounter!.participants[active];
@@ -702,6 +704,7 @@ export function executeDmTactics(campaign:Campaign,value:unknown,random=rollDie)
   if(step.kind==='escape-grapple')next=escapeTacticalGrapple(next,active,step.acrobatics===true,random);
   else if(step.kind==='move')next=tacticalMove(next,active,{x:step.x as number,y:step.y as number},random);
   else if(step.kind==='class-action'&&typeof step.name==='string')next=performNpcClassAction(next,active,step.name,typeof step.target==='string'?step.target:undefined,random,typeof step.points==='number'?step.points:undefined);
+  else if(step.kind==='npc-spell'&&typeof step.name==='string')next=castNpcVerifiedSpell(next,active,step.name,typeof step.target==='string'?step.target:undefined,random,typeof step.x==='number'&&typeof step.y==='number'?{x:step.x,y:step.y}:undefined);
   else if(step.kind==='cast')next=castTacticalNpcSpell(next,active,step.spell,{x:step.x as number,y:step.y as number},random);
   else if(step.kind==='attack'){
    if(typeof step.target!=='string'||sameSide(battle,active,step.target)||!battle.participants[step.target]||battle.participants[step.target].hp<=0)throw Error('Select an active opponent.');

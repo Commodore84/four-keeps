@@ -1329,7 +1329,9 @@ export function companionAttackRollMode(campaign:Campaign,attackerId:string,targ
  const vex=attackerId==='nighthawk'&&battle.weaponVex?.target===targetId&&battle.round<=battle.weaponVex.round+1;
  const help=battle.phaseThree?.help;
  const helped=help?.target===targetId&&help.by!==attackerId&&battle.participants[help.by]?.faction===attacker.faction;
- const attackAdvantage=attackerId==='nighthawk'&&battle.luckyAttack===true||!!battle.phaseThree&&!companionCanSee(battle,target,attacker)||helped||vex||((attackerId==='nighthawk'||battle.phaseThree)&&(attacker.rogueSteadyAim||(attacker.rogueHidden&&!(attacker.rogueDetectedBy??[]).includes(targetId))))||attacker.conditions.includes('Invisible')||target.conditions.some(c=>['Blinded','Paralyzed','Restrained','Stunned','Unconscious'].includes(c))||(target.conditions.includes('Prone')&&distanceFeet<=5);
+ const guided=battle.phaseThree?.guidedTarget;
+ const guidedAttack=guided?.id===targetId&&battle.round<=guided.expiresRound;
+ const attackAdvantage=attackerId==='nighthawk'&&battle.luckyAttack===true||!!battle.phaseThree&&!companionCanSee(battle,target,attacker)||helped||guidedAttack||vex||((attackerId==='nighthawk'||battle.phaseThree)&&(attacker.rogueSteadyAim||(attacker.rogueHidden&&!(attacker.rogueDetectedBy??[]).includes(targetId))))||attacker.conditions.includes('Invisible')||target.conditions.some(c=>['Blinded','Paralyzed','Restrained','Stunned','Unconscious'].includes(c))||(target.conditions.includes('Prone')&&distanceFeet<=5);
  const verifiedWeapon=attackerId==='nighthawk'&&campaign.characterIdentity?ITEMS.find(item=>item.id===verifiedWeaponId):undefined;
  const equipmentDisadvantage=verifiedWeapon?verifiedWeaponDisadvantage(campaign,battle,verifiedWeapon,targetId,thrown):false;
  const untrained=attackerId==='nighthawk'&&!!verifiedWeaponId&&armorEffects(campaign).untrainedArmor;
@@ -1366,6 +1368,8 @@ export function attackCompanion(campaign:Campaign,attackerId:string,targetId:str
  if(secondD20!==undefined&&(!Number.isInteger(secondD20)||secondD20<1||secondD20>20))throw Error('Invalid second d20');
  if(rangeFeet!==undefined){if(!Number.isInteger(rangeFeet)||rangeFeet<5||rangeFeet>1000||rangeFeet%5!==0)throw Error('Invalid attack range');const distance=Math.max(Math.abs(attacker.x-target.x),Math.abs(attacker.y-target.y))*5;if(distance>rangeFeet)throw Error('Target outside declared attack range');}
  if(!Number.isInteger(roll)||roll<1||roll>20||!Number.isInteger(attackModifier)||attackModifier< -20||attackModifier>30||!Number.isInteger(targetAC)||targetAC<1||targetAC>40||!Number.isInteger(damageRoll)||damageRoll<0||damageRoll>1000||!Number.isInteger(damageModifier)||damageModifier< -20||damageModifier>30)throw Error('Invalid attack inputs');
+ if(battle.phaseThree?.guidedTarget?.id===targetId&&battle.round<=battle.phaseThree.guidedTarget.expiresRound)
+  battle={...battle,phaseThree:{...battle.phaseThree,guidedTarget:undefined}};
  const elvenEligible=attackerId==='nighthawk'&&battle.mode==='unified'&&!!campaign.characterIdentity&&campaign.importedEarnedFeats?.some(f=>f.name==='Elven Accuracy'&&f.legacyApproved&&f.level<=(campaign.character?.level??0))===true&&['Dexterity','Intelligence','Wisdom','Charisma'].includes(nighthawkEquippedAttack(campaign)?.ability??'')&&attackAdvantage&&!attackDisadvantage;
  if(elvenAccuracyReroll!==undefined&&(!elvenEligible||secondD20===undefined||!Number.isInteger(elvenAccuracyReroll)||elvenAccuracyReroll<1||elvenAccuracyReroll>20))throw Error('Elven Accuracy reroll requires an earned approved feat, eligible ability and uncancelled advantage');
  // Resolve the protected attack once across normal, opportunity and readied attack paths.

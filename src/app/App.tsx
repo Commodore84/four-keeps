@@ -1017,7 +1017,7 @@ export function App() {
       const response=await fetch('/api/dm',{method:'POST',headers:{'Content-Type':'application/json','x-four-keeps-access':accessCode},
         body:JSON.stringify({message:message?.trim()||'Choose the active NPC’s actions and end their turn when finished.',tacticalTurn:true,
          character:statsWithTemporaryEffects(current)??prototypeNighthawk,
-         gameState:{...campaignPlayerContext(current),tactical:{scenario:state.scenario,actors:state.actors,round:battle.round,
+         gameState:{...campaignPlayerContext(current),partyAllies:(current.partyAllies??[]).map(a=>({name:a.name,classId:a.classId,level:a.level,active:a.active})),tactical:{scenario:state.scenario,actors:state.actors,round:battle.round,
           active:battle.order[battle.turnIndex],participants:battle.participants,pendingOpportunity:battle.pendingOpportunity,web:battle.web}}})});
       const result=await response.json() as {narration?:string;tacticalActions?:unknown[];error?:string};
       if(!response.ok||!result.narration||!Array.isArray(result.tacticalActions))throw Error(result.error||'The DM did not return a tactical response.');

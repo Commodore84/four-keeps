@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import type {Campaign} from '../game/campaign';
-import {recruitPartyAlly,setPartyAllyActive,dismissPartyAlly,updatePartyAllyHp,advancePartyAlly,restorePartyAllyResources} from '../game/partyAllies';
+import {recruitPartyAlly,setPartyAllyActive,dismissPartyAlly,updatePartyAllyHp,advancePartyAlly,restorePartyAllyResources,restorePartyAllyShortRest} from '../game/partyAllies';
 import {npcClassResourceCaps} from '../game/npcClassResources';
 import {proposePartyPractice} from '../game/partyPracticeEncounter';
 import type {TargetDifficulty} from '../game/encounterPlanner2024';
@@ -19,6 +19,7 @@ export function PartyAllyPanel({campaign,saving,onChange}:{
  const [healConfirm,setHealConfirm]=useState('');
  const [advanceConfirm,setAdvanceConfirm]=useState('');
  const [restConfirm,setRestConfirm]=useState('');
+ const [shortRestConfirm,setShortRestConfirm]=useState('');
  const [practiceDifficulty,setPracticeDifficulty]=useState<TargetDifficulty>('Low');
  const [practiceEnvironment,setPracticeEnvironment]=useState<BattlefieldEnvironment>('roadside-bandit');
  const party=campaign.partyAllies??[];
@@ -53,6 +54,8 @@ export function PartyAllyPanel({campaign,saving,onChange}:{
       disabled={saving||working||unavailable} onClick={()=>setAdvanceConfirm(ally.id)}>Advance to level {ally.level+1}</button>}
      {ally.classId&&<button type="button" className="text-xs text-gold underline"
       disabled={saving||working||unavailable} onClick={()=>setRestConfirm(ally.id)}>Restore class resources after long rest</button>}
+     {ally.classId&&<button type="button" className="text-xs text-gold underline"
+      disabled={saving||working||unavailable} onClick={()=>setShortRestConfirm(ally.id)}>Recover short-rest resources</button>}
      <button type="button" className="text-xs text-gold underline" disabled={saving||working||unavailable||ally.currentHp===ally.maxHp}
       onClick={()=>setHealConfirm(ally.id)}>DM-confirmed HP recovery</button>
     </div>
@@ -60,6 +63,11 @@ export function PartyAllyPanel({campaign,saving,onChange}:{
      <span>DM confirms {ally.name} earned level {(ally.level??1)+1}? Class advancement remains partially implemented.</span>
      <button type="button" disabled={saving||working} onClick={()=>{setAdvanceConfirm('');void apply(()=>advancePartyAlly(campaign,ally.id,true),'Advanced NPC companion')}}>Confirm level</button>
      <button type="button" onClick={()=>setAdvanceConfirm('')}>Cancel</button>
+    </div>}
+    {shortRestConfirm===ally.id&&<div className="flex items-center gap-2 text-xs">
+     <span>DM confirms {ally.name} completed a Short Rest? Only eligible class resources recover.</span>
+     <button type="button" disabled={saving||working} onClick={()=>{setShortRestConfirm('');void apply(()=>restorePartyAllyShortRest(campaign,ally.id,true),'Recovered NPC short-rest resources')}}>Confirm short rest</button>
+     <button type="button" onClick={()=>setShortRestConfirm('')}>Cancel</button>
     </div>}
     {restConfirm===ally.id&&<div className="flex items-center gap-2 text-xs">
      <span>DM confirms {ally.name} completed a Long Rest?</span>
