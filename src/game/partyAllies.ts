@@ -3,11 +3,12 @@ import {TACTICAL_PROFILES,type CombatScenario,type ScenarioActor,type Square} fr
 import {battlefieldBlocked} from './battlefield';
 import {validateBattlefieldAccess} from './battlefieldGenerator';
 import {NPC_CLASS_IDS,npcCombatProfile,type NpcClassId} from './npcClassKits';
+import {npcLevelHp,validNpcResourceUsage,type NpcClassResource} from './npcClassResources';
 
 /** Trial NPC allies are not full 2024 PC class sheets and do not inflate XP budgets. */
 export type PartyAllyProfile='guard'|'scout'|'bandit'|(`npc-${NpcClassId}`);
 export interface PartyAlly{
- id:string;name:string;profile:PartyAllyProfile;classId?:NpcClassId;level?:number;active:boolean;
+ id:string;name:string;profile:PartyAllyProfile;classId?:NpcClassId;level?:number;resourceUsed?:Partial<Record<NpcClassResource,number>>;active:boolean;
  currentHp:number;maxHp:number;joinedAt:string;
 }
 const profiles=['guard','scout','bandit'];
@@ -16,10 +17,11 @@ const valid=(a:unknown):a is PartyAlly=>{
  const v=a as PartyAlly;
  return typeof v.id==='string'&&/^ally-[a-z0-9]{5,16}$/.test(v.id)&&
   typeof v.name==='string'&&v.name.trim()===v.name&&v.name.length>=2&&v.name.length<=40&&
-  (profiles.includes(v.profile)?v.classId===undefined&&v.level===undefined:
-   v.classId!==undefined&&NPC_CLASS_IDS.includes(v.classId)&&v.profile===npcCombatProfile(v.classId)&&v.level===1)&&
+  (profiles.includes(v.profile)?v.classId===undefined&&v.level===undefined&&v.resourceUsed===undefined:
+   v.classId!==undefined&&NPC_CLASS_IDS.includes(v.classId)&&v.profile===npcCombatProfile(v.classId)&&Number.isInteger(v.level)&&v.level!>=1&&v.level!<=3&&
+    (v.resourceUsed===undefined||validNpcResourceUsage(v.classId,v.level!,v.resourceUsed)))&&
   typeof v.active==='boolean'&&
-  Number.isInteger(v.maxHp)&&v.maxHp===(TACTICAL_PROFILES as Record<string,{hp:number}>)[v.profile]?.hp&&
+  Number.isInteger(v.maxHp)&&v.maxHp===(v.classId?npcLevelHp(v.classId,v.level!):(TACTICAL_PROFILES as Record<string,{hp:number}>)[v.profile]?.hp)&&
   Number.isInteger(v.currentHp)&&v.currentHp>=0&&v.currentHp<=v.maxHp&&
   typeof v.joinedAt==='string'&&!Number.isNaN(Date.parse(v.joinedAt));
 };
@@ -42,7 +44,7 @@ export function recruitPartyAlly(campaign:Campaign,ally:{
  if(!profile||!Object.hasOwn(TACTICAL_PROFILES,profile))throw Error('Unknown NPC combat profile.');
  const maxHp=(TACTICAL_PROFILES as Record<string,{hp:number}>)[profile].hp;
  const candidate={id:ally.id,name:ally.name.trim(),profile,
-  ...(ally.classId?{classId:ally.classId,level:1}:{}),
+  ...(ally.classId?{classId:ally.classId,level:1,resourceUsed:{}}:{}),
   active:true,currentHp:maxHp,maxHp,joinedAt:now};
  if(!valid(candidate)||!validPartyAllies([...party,candidate]))throw Error('Recruitment requires a unique name, verified NPC profile and an open party slot.');
  return {...campaign,partyAllies:[...party,candidate],updatedAt:now};
@@ -103,7 +105,25 @@ export function savePartyBattleHealth(campaign:Campaign):Campaign{
  if(!battle||!campaign.partyAllies?.length)return campaign;
  return {...campaign,partyAllies:campaign.partyAllies.map(a=>{
   const actor=battle.participants[a.id];
-  return actor?{...a,currentHp:Math.min(a.maxHp,Math.max(0,actor.hp))}:a;
+  return actor?{...a,currentHp:Math.min(a.maxHp,Math.max(0,actor.hp)),
+   ...(a.classId?{resourceUsed:{...battle.phaseThree?.actors[a.id]?.classUsed}}:{})}:a;
  })};
 }
 
+
+/** During development, DM confirms a companion has earned level 2 or 3. */
+export function advancePartyAlly(campaign:Campaign,id:string,confirmed:boolean):Campaign{
+ if(!confirmed)throw Error('DM approval required for companion advancement.');
+ if(campaign.companionEncounter?.status==='active'||campaign.adventureSession?.status==='encounter')
+  throw Error('Advance companions outside combat.');
+ const ally=campaign.partyAllies?.find(a=>a.id===id);
+ if(!ally?.classId||!ally.level||ally.level>=3)throw Error('NPC class level 1–3 advancement only.');
+ const maxHp=npcLevelHp(ally.classId,ally.level+1),gain=maxHp-ally.maxHp;
+ return {...campaign,partyAllies:campaign.partyAllies!.map(a=>a.id===id?{...a,level:ally.level!+1,maxHp,currentHp:Math.min(maxHp,a.currentHp+gain)}:a)};
+}
+export function restorePartyAllyResources(campaign:Campaign,id:string,confirmed:boolean):Campaign{
+ if(!confirmed)throw Error('The DM must confirm a long rest.');
+ if(campaign.companionEncounter?.status==='active'||campaign.adventureSession?.status==='encounter')throw Error('Cannot long rest in active combat.');
+ if(!campaign.partyAllies?.some(a=>a.id===id))throw Error('Unknown NPC.');
+ return {...campaign,partyAllies:campaign.partyAllies.map(a=>a.id===id?{...a,resourceUsed:{}}:a)};
+}

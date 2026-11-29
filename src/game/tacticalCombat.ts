@@ -11,6 +11,7 @@ import {magicProtectionBonus} from './magicEquipment';
 import {getMonster} from './monsterCompendium';
 import type {DamageType} from './subclassCombatRules';
 import {withPartyAllies,savePartyBattleHealth} from './partyAllies';
+import {performNpcClassAction} from './npcClassActions';
 import {recordMonsterSighting,recordMonsterAbility} from './monsterKnowledge';
 import type {Campaign} from './campaign';
 import {abilityModifier,savingThrowModifier,skillModifier} from './checks';
@@ -100,7 +101,10 @@ export function startTacticalEncounter(campaign:Campaign,start:Square,random=rol
  // player/NPC tie under the app's default DM ruling.
  const order=rolls.map((roll,index)=>({...roll,index})).sort((a,b)=>b.total-a.total||a.index-b.index).map(roll=>roll.actor);
  const actors=Object.fromEntries(scenario.actors.map(actor=>[actor.id,{ammunition:TACTICAL_PROFILES[actor.profile].weapons.find(weapon=>weapon.ammunition!==undefined)?.ammunition??0,
-  ...(actor.profile==='mage'?{spellUses:{Fireball:2,'Misty Step':3}}:{})}]));
+  ...(actor.profile==='mage'?{spellUses:{Fireball:2,'Misty Step':3}}:{}),
+  ...(campaign.partyAllies?.find(a=>a.id===actor.id)?.classId?
+    {classUsed:{...campaign.partyAllies!.find(a=>a.id===actor.id)!.resourceUsed}}:{})
+ }]));
  const now=new Date().toISOString();
  next=recordMonsterSighting(next,scenario.actors.filter(actor=>actor.side==='enemies').map(actor=>actor.profile),now);
  return {...next,updatedAt:now,...(scenario.artwork?{tacticalArtwork:{...campaign.tacticalArtwork,[scenario.locationKey]:scenario.artwork}}:{}),merchantShopOpen:false,adventureSession:{...session,status:'encounter',pendingEncounter:undefined,encounterActorId:scenario.actors.find(actor=>actor.side==='enemies')!.id},
@@ -593,7 +597,7 @@ export function tacticalEndTurn(campaign:Campaign,random=rollDie):Campaign{
  if(actorResource?.attacksThisTurn){
   next={...next,companionEncounter:{...next.companionEncounter!,phaseThree:{...phase,
    actors:{...phase.actors,[active]:{...actorResource,attacksThisTurn:0,attackNames:[],
-    npcExtraAttackAvailable:false}}}}};
+    npcExtraAttackAvailable:false,sneakAttackUsed:false,actionSurge:false,divineSmiteUsed:false}}}}};
  }
  if(pendingWebSave(battle))next=resolveWebTurnSave(next,die(random,20)+npcAbility(next,active,'dex'));
  const actor=next.companionEncounter!.participants[active];
@@ -697,6 +701,7 @@ export function executeDmTactics(campaign:Campaign,value:unknown,random=rollDie)
   if(pendingWebSave(battle))next=resolveWebTurnSave(next,die(random,20)+npcAbility(next,active,'dex'));
   if(step.kind==='escape-grapple')next=escapeTacticalGrapple(next,active,step.acrobatics===true,random);
   else if(step.kind==='move')next=tacticalMove(next,active,{x:step.x as number,y:step.y as number},random);
+  else if(step.kind==='class-action'&&typeof step.name==='string')next=performNpcClassAction(next,active,step.name,typeof step.target==='string'?step.target:undefined,random,typeof step.points==='number'?step.points:undefined);
   else if(step.kind==='cast')next=castTacticalNpcSpell(next,active,step.spell,{x:step.x as number,y:step.y as number},random);
   else if(step.kind==='attack'){
    if(typeof step.target!=='string'||sameSide(battle,active,step.target)||!battle.participants[step.target]||battle.participants[step.target].hp<=0)throw Error('Select an active opponent.');
@@ -727,7 +732,19 @@ export function executeDmTactics(campaign:Campaign,value:unknown,random=rollDie)
    const ac=step.target==='nighthawk'?nighthawkEquippedDefense(next)?.armorClass:battle.participants[step.target].armorClass;
    if(ac===null||ac===undefined)throw Error('Target armor class unavailable.');
    const advantageBonus=npc.profile==='goblin-warrior'&&attackAdvantage&&!attackDisadvantage?die(random,4):0;
-   next=attackCompanion(next,active,step.target,a,weapon.bonus,ac,rollDamage(npc.profile==='blood-hawk'&&weapon.name==='Beak'&&target.hp*2<=target.maxHp?'1d8':weapon.dice,kept===20,random)+advantageBonus,weapon.modifier,weapon.type,weapon.reach,b,undefined,undefined,undefined,undefined,undefined,weapon.normal);
+   const ally=next.partyAllies?.find(a=>a.id===active);
+   const source=state.actors[active],classId=ally?.classId;
+   const inspired=source?.inspiration?die(random,6):0;
+   const eligibleSneak=classId==='rogue'&&!source?.sneakAttackUsed&&
+    (weapon.name==='Shortbow'||weapon.name==='Shortsword')&&!attackDisadvantage&&
+    (attackAdvantage||Object.entries(battle.participants).some(([aid,member])=>aid!==active&&member.hp>0&&
+     member.faction===battle.participants[active].faction&&!member.conditions.some(c=>['Incapacitated','Stunned','Unconscious','Paralyzed'].includes(c))&&distanceFeet(member,target)<=5));
+   const sneak=eligibleSneak?rollDamage((ally!.level??1)>=3?'2d6':'1d6',kept===20,random):0;
+   const rageDamage=classId==='barbarian'&&battle.participants[active].damageResistances?.includes('Bludgeoning')&&weapon.name==='Greataxe'?2:0;
+   const markDamage=classId==='ranger'&&source?.markedTarget===step.target&&battle.participants[active].concentratingOn==='Hunter’s Mark'?die(random,6)+(kept===20?die(random,6):0):0;
+   next=attackCompanion(next,active,step.target,a,weapon.bonus+inspired,ac,
+    rollDamage(npc.profile==='blood-hawk'&&weapon.name==='Beak'&&target.hp*2<=target.maxHp?'1d8':weapon.dice,kept===20,random)+advantageBonus+sneak+markDamage,
+    weapon.modifier+rageDamage,weapon.type,weapon.reach,b,undefined,undefined,undefined,undefined,undefined,weapon.normal);
    const last=next.companionEncounter?.phaseThree?.lastRoll;
    const playerSize=next.characterIdentity?.speciesId==='gnome'||next.characterIdentity?.speciesId==='halfling'?'Small':'Medium';
    const targetProfile=profileActor(next,step.target);
@@ -748,7 +765,9 @@ export function executeDmTactics(campaign:Campaign,value:unknown,random=rollDie)
    next={...next,companionEncounter:{...after,phaseThree:{...phase,actors:{...phase.actors,
     [active]:{...phase.actors[active],attacksThisTurn:attacks+1,
      attackNames:[...(resource.attackNames??[]),weapon.name],
-     npcExtraAttackAvailable:attacks+1<maxAttacks}}}}};
+     npcExtraAttackAvailable:attacks+1<maxAttacks,
+     mocked:false,inspiration:0,
+     ...(eligibleSneak&&next.companionEncounter?.phaseThree?.lastRoll?.hit?{sneakAttackUsed:true}:{})}}}}};
    const observed=monster?.actions.find(action=>action.name===weapon.name);
    if(observed)next=recordMonsterAbility(next,npc.profile,observed.id);
    if(packTactics)next=recordMonsterAbility(next,npc.profile,'pack-tactics');

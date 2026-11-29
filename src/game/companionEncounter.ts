@@ -1336,7 +1336,7 @@ export function companionAttackRollMode(campaign:Campaign,attackerId:string,targ
  const sap=battle.weaponSap?.[attackerId];
  const sapped=!!sap&&(battle.round===sap.round||battle.round===sap.round+1&&battle.turnIndex<sap.turnIndex);
  const grapple=battle.phaseThree?.grapples?.[attackerId];
- const attackDisadvantage=targetId==='nighthawk'&&battle.luckyDefenseArmed===true&&attackerId!=='nighthawk'||!!battle.phaseThree&&!companionCanSee(battle,attacker,target)||!!grapple&&grapple.by!==targetId||equipmentDisadvantage||normalRange!==undefined&&(distanceFeet>normalRange||distanceFeet<=5)||untrained||sapped||target.dodging||(target.rogueHidden&&!(target.rogueDetectedBy??[]).includes(attackerId))||target.conditions.includes('Invisible')||attacker.conditions.some(c=>['Poisoned','Blinded','Restrained'].includes(c))||(target.conditions.includes('Prone')&&distanceFeet>5);
+ const attackDisadvantage=!!battle.phaseThree?.actors[attackerId]?.mocked||targetId==='nighthawk'&&battle.luckyDefenseArmed===true&&attackerId!=='nighthawk'||!!battle.phaseThree&&!companionCanSee(battle,attacker,target)||!!grapple&&grapple.by!==targetId||equipmentDisadvantage||normalRange!==undefined&&(distanceFeet>normalRange||distanceFeet<=5)||untrained||sapped||target.dodging||(target.rogueHidden&&!(target.rogueDetectedBy??[]).includes(attackerId))||target.conditions.includes('Invisible')||attacker.conditions.some(c=>['Poisoned','Blinded','Restrained'].includes(c))||(target.conditions.includes('Prone')&&distanceFeet>5);
  return {distanceFeet,vex,helped,verifiedWeapon,sap,attackAdvantage,attackDisadvantage};
 }
 

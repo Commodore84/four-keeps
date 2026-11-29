@@ -4667,3 +4667,64 @@ test('iPhone can prepare and enter a low-level battle with a recruited NPC witho
  expect(c.combat).toBeUndefined();
 });
 
+
+test('iPhone narrative NPC invitations never recruit without the player pressing Invite',async({page})=>{
+ test.setTimeout(120000);
+ await page.addInitScript(()=>{localStorage.setItem('four-keeps-access-code','browser-test-code');localStorage.setItem('four-keeps-dm-mode','on');});
+ await page.route('**/api/dm',async route=>{
+  const body=route.request().postDataJSON();
+  await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
+   narration:body.opening?'A cleric named Mara stands by the old well.':'Mara has agreed to accompany you if invited.',
+   npcRecruitmentOffer:body.opening?null:{name:'Mara',classId:'cleric',willing:true},
+   newFacts:[],worldUpdates:{},combatStart:null
+  })});
+ });
+ await createAndImport(page,'rogue');
+ await expect.poll(async()=> (await saved(page))?.journal?.some((entry:any)=>entry.id?.endsWith('-dm-opening'))).toBe(true);
+ await page.getByLabel('Message the Dungeon Master').fill('Would Mara join my party?');
+ await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
+ await expect(page.getByLabel('NPC invitation')).toBeVisible();
+ await expect.poll(async()=> (await saved(page))?.pendingNpcInvitation?.name).toBe('Mara');
+ expect((await saved(page)).partyAllies??[]).toHaveLength(0);
+ await page.getByLabel('NPC invitation').getByRole('button',{name:'Decline'}).click();
+ await expect.poll(async()=> (await saved(page))?.pendingNpcInvitation).toBeUndefined();
+ expect((await saved(page)).partyAllies??[]).toHaveLength(0);
+ await page.getByLabel('Message the Dungeon Master').fill('I invite Mara after all.');
+ await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
+ await expect(page.getByLabel('NPC invitation')).toBeVisible();
+ await page.getByLabel('NPC invitation').getByRole('button',{name:'Invite to party'}).click();
+ await expect.poll(async()=> (await saved(page))?.partyAllies?.length).toBe(1);
+ expect((await saved(page)).partyAllies[0]).toMatchObject({name:'Mara',classId:'cleric',level:1,active:true});
+ expect((await saved(page)).pendingNpcInvitation).toBeUndefined();
+ await page.screenshot({path:'test-results/iphone-npc-dialogue-invitation.png',fullPage:false});
+});
+
+
+test('iPhone player approves NPC level 2 and 3 and confirms resource recovery',async({page})=>{
+ test.setTimeout(120000);
+ await page.setViewportSize({width:390,height:844});
+ await createAndImport(page,'rogue');
+ await navigate(page,'Player');
+ const party=page.getByLabel('Party companions');
+ await party.locator('summary').first().click();
+ await party.getByLabel('Companion name').fill('Kell');
+ await party.getByLabel('Companion class').selectOption('fighter');
+ await party.getByRole('checkbox',{name:/NPC has agreed to join/}).check();
+ await party.getByRole('button',{name:'Invite selected character'}).click();
+ await expect.poll(async()=> (await saved(page))?.partyAllies?.length).toBe(1);
+ const ally=party.getByLabel('Companion Kell');
+ await expect(ally).toContainText('Lv 1');
+ await ally.getByRole('button',{name:'Advance to level 2'}).click();
+ await expect(ally).toContainText('DM confirms Kell earned level 2');
+ await ally.getByRole('button',{name:'Confirm level'}).click();
+ await expect.poll(async()=> (await saved(page))?.partyAllies?.[0]?.level).toBe(2);
+ await ally.getByRole('button',{name:'Advance to level 3'}).click();
+ await ally.getByRole('button',{name:'Confirm level'}).click();
+ await expect.poll(async()=> (await saved(page))?.partyAllies?.[0]?.level).toBe(3);
+ expect((await saved(page)).partyAllies[0].maxHp).toBeGreaterThan(12);
+ await ally.getByRole('button',{name:'Restore class resources after long rest'}).click();
+ await ally.getByRole('button',{name:'Confirm rest'}).click();
+ await expect.poll(async()=> (await saved(page))?.partyAllies?.[0]?.resourceUsed).toEqual({});
+ await page.screenshot({path:'test-results/iphone-npc-level3-resources.png',fullPage:false});
+});
+

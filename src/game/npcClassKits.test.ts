@@ -80,6 +80,6 @@ describe('2024 player-selected class NPC companions',()=>{
   expect(joined.partySize).toBe(2);
   expect(joined.budget).toBeGreaterThan(solo.budget);
   expect(joined.warnings.join()).toContain('heuristic');
-  expect(NPC_CLASS_KITS.cleric.unimplemented).toContain('Spellcasting');
+  expect(NPC_CLASS_KITS.cleric.unimplemented).toContain('Complete spellbook');
  });
 });

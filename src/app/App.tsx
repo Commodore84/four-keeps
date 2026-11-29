@@ -58,6 +58,7 @@ import {openingIntentForCampaign,prepareAdventureOpening,commitAdventureOpening,
 import {campaignPlayerContext} from '../game/campaignContext';
 import {ImportedCharacterSheet} from './ImportedCharacterSheet';
 import {PartyAllyPanel} from './PartyAllyPanel';
+import {offerNpcInvitation,acceptNpcInvitation,declineNpcInvitation} from '../game/npcRecruitment';
 import {CompanionEncounterPanel} from './CompanionEncounterPanel';
 import {AdventureSessionPanel} from './AdventureSessionPanel';
 import {AdventureEncounterSetupPanel} from './AdventureEncounterSetup';
@@ -217,6 +218,17 @@ function Adventure({ campaign, fullHistory, onToggleHistory, onAdventureChange, 
   }
   if(campaign?.merchantShopOpen && campaign.adventureSession?.site==='frontier' && campaign.adventureSession.status==='exploring')return <section aria-label="Adventure storefront" className="h-full min-h-0 pb-0"><MerchantShop showDmRecommendations={showDmRecommendations} campaign={campaign} saving={saving} onClose={onShopClose} onPrepare={onShopPrepare} onRevise={onShopRevise} onSettle={onShopSettle} onDiscuss={onShopDiscuss} onSupplyChange={onAdventureChange}/></section>;
   return <section className="space-y-5" aria-label="Adventure">
+    {campaign?.pendingNpcInvitation&&<section aria-label="NPC invitation" className="rounded-xl border border-gold/40 bg-panel p-3 space-y-2">
+      <p className="font-semibold text-gold">A companion offers to join</p>
+      <p className="text-sm">{campaign.pendingNpcInvitation.name} · {campaign.pendingNpcInvitation.classId} · Level 1</p>
+      <p className="text-xs text-parchment/70">The DM has confirmed willingness. You decide whether this character joins your party.</p>
+      <div className="flex gap-2">
+       <button type="button" className="rounded border border-gold px-3 py-2 text-gold disabled:opacity-40" disabled={saving}
+        onClick={()=>void onAdventureChange(acceptNpcInvitation(campaign,campaign.pendingNpcInvitation!.offerId,true),'Invited a companion')}>Invite to party</button>
+       <button type="button" className="rounded border border-white/30 px-3 py-2 disabled:opacity-40" disabled={saving}
+        onClick={()=>void onAdventureChange(declineNpcInvitation(campaign,campaign.pendingNpcInvitation!.offerId),'Declined companion offer')}>Decline</button>
+      </div>
+     </section>}
     {campaign&&<HealingPotionPanel campaign={campaign} saving={saving} onUse={onUsePotion}/>}
     {campaign?.characterIdentity&&!campaign.merchantShopOpen&&!campaign.combat&&<WildernessTravelPanel campaign={campaign} saving={saving} onChange={onAdventureChange}/>}
     {campaign?.adventureSession && campaign.adventureSession.status==='encounter' && <AdventureSessionPanel campaign={campaign} saving={saving} onChange={onAdventureChange}/>}
@@ -1300,13 +1312,13 @@ export function App() {
       const memory=adventureMemory(prepared);
       const history=memory.recentConversation;
       const response = await fetch('/api/dm', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-four-keeps-access': accessCode },
-        body: JSON.stringify({ message:aiSession?prepared.pendingAdventureAction!.message:message, clarification:prepared.pendingClarification??null, actionId, character:statsWithTemporaryEffects(current) ?? prototypeNighthawk, gameState:{ questPayouts:current.questPayouts??[],magicWishlist:magicWishlistNames(current.id),magicSaleInventory:(current.inventoryLedger?.gear??[]).filter(item=>item.quantity>0).slice(0,40).map(item=>({name:item.name,quantity:item.quantity})), ...campaignPlayerContext(current), lucky:luckPoints(current), adventureSession:current.adventureSession??null, scene:memory.scene, merchant:frontierMerchantContext(current), characterIdentity:current.characterIdentity??null, location:current.location, combat:current.combat??null,
+        body: JSON.stringify({ message:aiSession?prepared.pendingAdventureAction!.message:message, clarification:prepared.pendingClarification??null, actionId, character:statsWithTemporaryEffects(current) ?? prototypeNighthawk, gameState:{ questPayouts:current.questPayouts??[],magicWishlist:magicWishlistNames(current.id),magicSaleInventory:(current.inventoryLedger?.gear??[]).filter(item=>item.quantity>0).slice(0,40).map(item=>({name:item.name,quantity:item.quantity})), ...campaignPlayerContext(current), lucky:luckPoints(current), adventureSession:current.adventureSession??null, scene:memory.scene, merchant:frontierMerchantContext(current), partyAllies:(current.partyAllies??[]).map(a=>({name:a.name,classId:a.classId,level:a.level,active:a.active})), characterIdentity:current.characterIdentity??null, location:current.location, combat:current.combat??null,
  bastion:current.bastion?{name:current.bastion.name,region:current.bastion.region,biome:current.bastion.biome,
  status:current.bastion.status,description:current.bastion.description,visited:current.bastion.visited,
  defenders:current.bastion.defenders,facilities:current.bastion.facilities.map(f=>({name:f.name,kind:f.kind,size:f.size,zone:f.zone})).slice(0,30),
  orders:current.bastion.orders.slice(-6).map(o=>({type:o.type,request:o.request,status:o.status})),
  pendingEvents:current.bastion.events.slice(-4).map(e=>({name:e.name,roll:e.roll,turn:e.turn}))}:null, familiar:current.familiar ?? null, elapsedMinutes:current.elapsedMinutes ?? 0, concentration:current.concentration??null, spellEffects:(current.spellEffects??[]).slice(-12), recentEvents:current.journal.filter(e=>e.kind==='system').slice(-8).map(e=>e.text) }, history, worldFacts: memory.establishedFacts, world: current.world ?? emptyWorld(), anchamida:current.characterBuild?{predefined:anchamidaLocations.map(s=>({id:s.id,name:s.name,x:s.x,y:s.y,notes:s.notes})),discovered:current.mapDiscovered??[],dynamic:current.mapDynamicSites??[]}:null, adventureMemory:memory }) });
-      const result: { narration?: string; newFacts?: string[]; worldUpdates?: unknown; checkRequest?: { skill:string; tool?:string; mode:'normal'|'advantage'|'disadvantage'; reason:string; token:string;sceneCheck?:unknown } | null; combatStart?:{enemyName:string;battlefield?:unknown;templateId?:string}|null; magicSaleOffer?:{buyer:string;questId:string;itemName:string;quantity:number;proceedsCp:number}|null; merchantDiscount?:{itemId:string;percent:number}|null; clarificationRequest?:{question:string}|null; travelDestination?:string|null; mapActions?:unknown; sceneAction?:unknown; error?: string } = await response.json();
+      const result: { narration?: string; newFacts?: string[]; worldUpdates?: unknown; checkRequest?: { skill:string; tool?:string; mode:'normal'|'advantage'|'disadvantage'; reason:string; token:string;sceneCheck?:unknown } | null; combatStart?:{enemyName:string;battlefield?:unknown;templateId?:string}|null; npcRecruitmentOffer?:{name:string;classId:string;willing:true}|null; magicSaleOffer?:{buyer:string;questId:string;itemName:string;quantity:number;proceedsCp:number}|null; merchantDiscount?:{itemId:string;percent:number}|null; clarificationRequest?:{question:string}|null; travelDestination?:string|null; mapActions?:unknown; sceneAction?:unknown; error?: string } = await response.json();
       if (!response.ok || !result.narration) throw new Error(result.error || 'DM request failed');
       // Do not trust the network boundary to enforce mutually exclusive gameplay transitions.
       // A rejected response leaves the persisted pending action available for an exact-ID retry.
@@ -1360,6 +1372,11 @@ export function App() {
       mapped=applyDmSceneAction(mapped,result.sceneAction,new Date().toISOString(),prepared.pendingAdventureAction?.message??message);
       if(sceneCheck)mapped={...mapped,pendingSceneCheck:sceneCheck};
       mapped=trackMerchantConversation(mapped,message,result.narration);
+      if(aiSession&&result.npcRecruitmentOffer&&!result.clarificationRequest&&!result.checkRequest&&
+         !result.combatStart&&!result.travelDestination){
+        try{mapped=offerNpcInvitation(mapped,result.npcRecruitmentOffer,actionId!);}
+        catch(error){console.warn('Rejected NPC invitation offer',error);}
+      }
       if(aiSession&&result.magicSaleOffer&&!result.clarificationRequest&&!result.checkRequest&&!result.combatStart&&!result.travelDestination) {
         try {
           const offer=result.magicSaleOffer;

@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import type {Campaign} from '../game/campaign';
-import {recruitPartyAlly,setPartyAllyActive,dismissPartyAlly,updatePartyAllyHp} from '../game/partyAllies';
+import {recruitPartyAlly,setPartyAllyActive,dismissPartyAlly,updatePartyAllyHp,advancePartyAlly,restorePartyAllyResources} from '../game/partyAllies';
+import {npcClassResourceCaps} from '../game/npcClassResources';
 import {proposePartyPractice} from '../game/partyPracticeEncounter';
 import type {TargetDifficulty} from '../game/encounterPlanner2024';
 import type {BattlefieldEnvironment} from '../game/battlefieldGenerator';
@@ -16,6 +17,8 @@ export function PartyAllyPanel({campaign,saving,onChange}:{
  const [feedback,setFeedback]=useState('');
  const [working,setWorking]=useState(false);
  const [healConfirm,setHealConfirm]=useState('');
+ const [advanceConfirm,setAdvanceConfirm]=useState('');
+ const [restConfirm,setRestConfirm]=useState('');
  const [practiceDifficulty,setPracticeDifficulty]=useState<TargetDifficulty>('Low');
  const [practiceEnvironment,setPracticeEnvironment]=useState<BattlefieldEnvironment>('roadside-bandit');
  const party=campaign.partyAllies??[];
@@ -34,17 +37,35 @@ export function PartyAllyPanel({campaign,saving,onChange}:{
  return <details className="rounded-xl border border-gold/30 bg-panel/80 p-3" aria-label="Party companions">
   <summary className="cursor-pointer font-semibold text-gold">Companions · {party.length}/3</summary>
   <div className="mt-3 space-y-3 text-sm">
-   <p className="text-xs text-parchment/70">You choose which individual characters to invite. The DM establishes whether they are willing; nobody joins automatically. All twelve 2024 classes are available as level-1 NPC combat kits. Class features, spellcasting and advancement still require further implementation.</p>
+   <p className="text-xs text-parchment/70">You choose which individual characters to invite. The DM establishes whether they are willing; nobody joins automatically. All twelve 2024 classes have level 1–3 NPC progression with selected class abilities, resources and spell actions. Full spell lists and subclasses are still incomplete.</p>
    {party.map(ally=><div key={ally.id} className="rounded-lg border border-white/15 p-2 space-y-2" aria-label={'Companion '+ally.name}>
     <div className="flex justify-between gap-2"><strong>{ally.name}</strong><span>{ally.classId?NPC_CLASS_KITS[ally.classId].label+' · Lv '+(ally.level??1):ally.profile} · HP {ally.currentHp}/{ally.maxHp}</span></div>
+    {ally.classId&&ally.level&&<p className="text-xs text-parchment/70">
+     Resources used: {Object.entries(npcClassResourceCaps(ally.classId,ally.level)).map(([key,maximum])=>
+      key+' '+(ally.resourceUsed?.[key as keyof typeof ally.resourceUsed]??0)+'/'+maximum).join(' · ')||'None'}
+    </p>}
     <div className="flex flex-wrap items-center gap-3">
      <label className="flex items-center gap-1"><input type="checkbox" checked={ally.active} disabled={saving||working||unavailable||!ally.currentHp}
       onChange={value=>void apply(()=>setPartyAllyActive(campaign,ally.id,value.target.checked),'Updated '+ally.name+' in party')}/>Active in combat</label>
      <button type="button" className="text-xs text-gold underline" disabled={saving||working||unavailable}
       onClick={()=>void apply(()=>dismissPartyAlly(campaign,ally.id,true),'Dismissed '+ally.name)}>Dismiss</button>
+     {ally.classId&&ally.level&&ally.level<3&&<button type="button" className="text-xs text-gold underline"
+      disabled={saving||working||unavailable} onClick={()=>setAdvanceConfirm(ally.id)}>Advance to level {ally.level+1}</button>}
+     {ally.classId&&<button type="button" className="text-xs text-gold underline"
+      disabled={saving||working||unavailable} onClick={()=>setRestConfirm(ally.id)}>Restore class resources after long rest</button>}
      <button type="button" className="text-xs text-gold underline" disabled={saving||working||unavailable||ally.currentHp===ally.maxHp}
       onClick={()=>setHealConfirm(ally.id)}>DM-confirmed HP recovery</button>
     </div>
+    {advanceConfirm===ally.id&&<div className="flex items-center gap-2 text-xs">
+     <span>DM confirms {ally.name} earned level {(ally.level??1)+1}? Class advancement remains partially implemented.</span>
+     <button type="button" disabled={saving||working} onClick={()=>{setAdvanceConfirm('');void apply(()=>advancePartyAlly(campaign,ally.id,true),'Advanced NPC companion')}}>Confirm level</button>
+     <button type="button" onClick={()=>setAdvanceConfirm('')}>Cancel</button>
+    </div>}
+    {restConfirm===ally.id&&<div className="flex items-center gap-2 text-xs">
+     <span>DM confirms {ally.name} completed a Long Rest?</span>
+     <button type="button" disabled={saving||working} onClick={()=>{setRestConfirm('');void apply(()=>restorePartyAllyResources(campaign,ally.id,true),'Restored NPC class resources')}}>Confirm rest</button>
+     <button type="button" onClick={()=>setRestConfirm('')}>Cancel</button>
+    </div>}
     {healConfirm===ally.id&&<div className="flex items-center gap-2 text-xs">
      <span>DM confirms full HP restoration for {ally.name}?</span>
      <button type="button" disabled={saving||working} onClick={()=>{setHealConfirm('');void apply(()=>updatePartyAllyHp(campaign,ally.id,ally.maxHp,true),'Restored '+ally.name+' HP')}}>Confirm</button>

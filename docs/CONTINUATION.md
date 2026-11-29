@@ -389,3 +389,9 @@ User priority: **finish the regular weapons and equipment integration before mov
 - Basic class weapon actions/HP/AC work within shared tactical encounters, with explicit feature gaps. NOT full PHB spellcasting, class features, subclasses, advancement, inventory or narrative recruitment. These remain upcoming mechanics; do not exaggerate completion.
 - Existing disposable development campaign policy continues. Preserve unrelated dirty work. Tier 2 exact-SHA GitHub+Vercel verification required before foundation publication.
 
+
+### First-wave level 1–3 NPC abilities and DM invitation handoff (2026-11-29)
+- Full 2024 twelve-class NPC kits already released. Current follow-up adds explicit DM-confirmed level 2–3 progression, HP, class resource counters, long-rest class resource restoration and selected mechanical class actions using unified tactical combat (see docs/LOW_LEVEL_ENCOUNTERS.md). Class abilities have strict verified ability names and turn requirements. NOT full subclass and spellbook parity; continue those as separate development batches.
+- The DM now receives authoritative party composition and can offer an individual willing NPC in structured npcRecruitmentOffer. Saved pending invitation in Adventure is never automatically accepted; only the player's Invite or Decline chooses the outcome, with roster cap and duplicate-name safeguards. Party membership remains player agency. A declined or unwilling character never joins.
+- Existing campaigns are disposable during development, but preserve unrelated dirty repository state and commit history. This changes combat, persistence and DM API, so require full Tier 2 exact-SHA GitHub CI, iPhone evidence and Vercel READY before publishing. Use docs/CONTINUATION.md and docs/RELEASE_CHECKS.md for environment recovery and protected fast-forward.
+
