@@ -1,4 +1,5 @@
-import {unifiedCarriedWeaponChoices,withUnifiedCarriedWeaponAttack} from './companionEncounter';
+import {unifiedCarriedWeaponChoices,unifiedLightExtraChoices,attackUnifiedLightExtraWeapon,
+ withUnifiedCarriedWeaponAttack} from './companionEncounter';
 import {accessibleOrdinaryAttacks,ordinaryAttackProfile,planOrdinaryWeaponAttack,type OrdinaryAttackMode} from './ordinaryWeaponCombat';
 import {unifiedHeldWeapons} from './companionEncounter';
 import {magicProtectionBonus} from './magicEquipment';
@@ -105,7 +106,7 @@ function d20Pair(random:RollDie,advantage:boolean,disadvantage:boolean){
  return {a,b,kept};
 }
 type TacticalPlayerWeaponOptions={offhand?:boolean;thrown?:boolean;sneak?:boolean;cunning?:'Trip'|'Poison';
- weaponId?:string;attackMode?:OrdinaryAttackMode};
+ weaponId?:string;attackMode?:OrdinaryAttackMode;lightExtraChoiceId?:string};
 /** Rolls the existing tactical dice and delegates all actual damage,
  * cover, action economy and object placement to unified combat. */
 export function tacticalImprovisedAttack(campaign:Campaign,targetId:string,
@@ -125,6 +126,27 @@ export function tacticalImprovisedAttack(campaign:Campaign,targetId:string,
  return attackImprovisedWeapon(campaign,source,mode,targetId,a,damage,damageType,b);
 }
 export function tacticalPlayerAttack(campaign:Campaign,targetId:string,options:TacticalPlayerWeaponOptions={},random=rollDie):Campaign{
+ if(campaign.characterIdentity&&options.offhand){
+  const {battle}=requireTurn(campaign,'nighthawk');
+  const target=battle.participants[targetId];
+  if(!target||sameSide(battle,'nighthawk',targetId)||target.hp<=0)
+   throw Error('Choose an active hostile target');
+  const choices=unifiedLightExtraChoices(campaign);
+  const selected=options.lightExtraChoiceId?
+   choices.find(choice=>choice.id===options.lightExtraChoiceId):
+   choices.find(choice=>choice.handPlan.eligible&&choice.kind==='nick')??
+   choices.find(choice=>choice.handPlan.eligible&&choice.kind==='light-bonus')??
+   choices.find(choice=>choice.handPlan.eligible&&choice.kind==='dual-wielder');
+  if(!selected)throw Error('Choose a legal Light, Nick or Dual Wielder attack');
+  if(!selected.handPlan.eligible)throw Error(selected.handPlan.reason??'Weapon is unavailable');
+  const rollMode=companionAttackRollMode(campaign,'nighthawk',targetId,selected.itemId);
+  const {a,b,kept}=d20Pair(random,!!rollMode.attackAdvantage,!!rollMode.attackDisadvantage);
+  const critical=kept===20||kept!==1&&target.conditions.includes('Unconscious')&&
+    distanceFeet(battle.participants.nighthawk,target)<=5;
+  const damage=rollDamage(selected.damageDice,critical,random);
+  return attackUnifiedLightExtraWeapon(campaign,targetId,selected.id,a,damage,b);
+ }
+
  if(campaign.characterIdentity&&!options.offhand){
   const choices=unifiedCarriedWeaponChoices(campaign);
   const chosen=options.weaponId?

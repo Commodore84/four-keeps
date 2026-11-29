@@ -179,7 +179,7 @@ const isTwoHanded=(item:Item,mode:OrdinaryAttackMode)=>mode==='versatile'||
  * Bonus Action attacks have no Attack-action weapon interaction. */
 export function planOrdinaryWeaponAttack(
  campaign:Campaign,profile:OrdinaryWeaponAttack,
- context?:{hands?:CombatWeaponHands;objectInteractionUsed?:boolean}
+ context?:{hands?:CombatWeaponHands;objectInteractionUsed?:boolean;distinctWeaponId?:string}
 ):CombatWeaponHandPlan{
  const current=context?.hands?{...context.hands}:combatHeldWeapons(campaign);
  const interactionUsed=context?.objectInteractionUsed??!!campaign.combat?.objectInteractionUsed;
@@ -222,8 +222,9 @@ export function planOrdinaryWeaponAttack(
  };
  const alreadyMain=hands.main===item.id;
  const alreadyOff=hands.off===item.id;
- const sameLightInstance=profile.mode==='offhand'&&
-  c?.lightAttackWeaponId===item.id&&alreadyMain&&!alreadyOff;
+ const sameLightInstance=(context?.distinctWeaponId===item.id||
+  profile.mode==='offhand'&&c?.lightAttackWeaponId===item.id)&&
+  (alreadyMain!==alreadyOff);
  if(sameLightInstance&&ownedQuantity(campaign,item.name)<2)
   return fail('A different Light weapon is required for the Bonus Action attack.');
  const isHeld=!sameLightInstance&&(alreadyMain||alreadyOff);

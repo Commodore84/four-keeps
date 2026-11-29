@@ -4,7 +4,7 @@ import {ClassicCombatMapFrame} from './ClassicCombatMapFrame';
 import {ClassicCombatGrid,ClassicCombatResources,ClassicInitiativeList,classicCombatCellBase} from './ClassicCombatPresentation';
 import {UserRound,Swords} from 'lucide-react';
 import {distanceFeet,squareKey,type Square} from '../game/combatScenario';
-import {improvisedAttackChoices,pickUpImprovisedSceneObject,recoverImprovisedThrownAtLocation,nighthawkEquippedAttack,unifiedCarriedWeaponChoices,unifiedHeldWeapons,stowUnifiedHeldWeapon,pendingWebSave,previewCompanionMovement,primaryAttackLimit,resolveWebTurnSave,setPlayerLoadout,standCompanionFromProne} from '../game/companionEncounter';
+import {improvisedAttackChoices,pickUpImprovisedSceneObject,recoverImprovisedThrownAtLocation,nighthawkEquippedAttack,unifiedCarriedWeaponChoices,unifiedLightExtraChoices,unifiedHeldWeapons,stowUnifiedHeldWeapon,pendingWebSave,previewCompanionMovement,primaryAttackLimit,resolveWebTurnSave,setPlayerLoadout,standCompanionFromProne} from '../game/companionEncounter';
 import {ITEM_BY_ID} from '../game/creationEquipment';
 import {weaponAttackProfile} from '../game/weaponAttackProfile';
 import {
@@ -30,6 +30,7 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
  const [selectedAction,setSelectedAction]=useState<TacticalAction>('Dash');
  const [mode,setMode]=useState('weapon');
  const [attackWeaponId,setAttackWeaponId]=useState('');
+ const [lightExtraChoiceId,setLightExtraChoiceId]=useState('');
  const [readyWeaponChoice,setReadyWeaponChoice]=useState('');
  const [opportunityWeaponChoice,setOpportunityWeaponChoice]=useState('');
  const [improvisedChoiceId,setImprovisedChoiceId]=useState('');
@@ -82,6 +83,10 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
   if(!enemies.some(actor=>actor.id===target))setTarget(enemies[0]?.id??'');
  },[battle,scenario,target]);
  const carriedAttacks=battle?.mode==='unified'&&battle.status==='active'&&campaign.characterIdentity?unifiedCarriedWeaponChoices(campaign):[];
+ const lightExtraChoices=battle?.mode==='unified'&&battle.status==='active'&&campaign.characterIdentity?
+  unifiedLightExtraChoices(campaign):[];
+ const selectedLightExtra=lightExtraChoices.find(choice=>choice.id===lightExtraChoiceId)??
+  lightExtraChoices.find(choice=>choice.handPlan.eligible)??lightExtraChoices[0];
  const chosenAttack=carriedAttacks.find(p=>p.id===attackWeaponId) ??
   carriedAttacks.find(p=>p.itemId===campaign.encounterLoadout?.weaponId&&p.mode!=='thrown'&&p.mode!=='versatile') ??
   carriedAttacks.find(p=>p.handPlan.eligible);
@@ -386,7 +391,7 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
        <label className="sr-only" htmlFor="tactical-attack-mode">Attack mode</label>
        <select id="tactical-attack-mode" value={mode} onChange={event=>setMode(event.target.value)} className={button}>
         <option value="weapon">Weapon</option>{equipment?.properties?.some(value=>value.startsWith('Thrown '))&&<option value="thrown">Throw weapon</option>}
-        {campaign.encounterLoadout?.offhandWeaponId&&<option value="offhand">Offhand</option>}
+        {!campaign.characterIdentity&&campaign.encounterLoadout?.offhandWeaponId&&<option value="offhand">Offhand</option>}
         {rogue&&<option value="sneak">Sneak Attack</option>}
         {rogue&&level>=5&&<><option value="trip">Cunning Strike · Trip</option><option value="poison">Cunning Strike · Poison</option></>}
        </select>
@@ -395,6 +400,21 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
        {!!spells.length&&<><label className="sr-only" htmlFor="tactical-spell">Spell</label><select id="tactical-spell" className={button} value={spell} onChange={event=>setSpell(event.target.value)}><option value="">Spell</option>{spells.map(name=><option key={name}>{name}</option>)}</select>
         <button className={button} disabled={saving||player?.actionUsed||!spell||spell!=='Web'&&!target||spell==='Web'&&!destination} onClick={()=>void apply(()=>tacticalPlayerSpell(campaign,spell,target||'nighthawk',rollDie,destination),'Spell resolved.')}>Cast</button></>}
       </div>
+      {campaign.characterIdentity&&lightExtraChoices.length>0&&
+       <div className="flex flex-wrap items-center gap-1 rounded border border-gold/20 p-1 text-xs" aria-label="Light and Dual Wielder extra attacks">
+        <select aria-label="Choose Light extra attack" className={button} value={selectedLightExtra?.id??''}
+         onChange={e=>setLightExtraChoiceId(e.target.value)}>
+         {lightExtraChoices.map(choice=><option key={choice.id} value={choice.id}>
+          {choice.name} · {choice.damageDice}{choice.handPlan.eligible?'':' · unavailable'}
+         </option>)}
+        </select>
+        <button className={button} type="button" disabled={saving||!current||!selectedLightExtra?.handPlan.eligible}
+         onClick={()=>selectedLightExtra&&void apply(()=>tacticalPlayerAttack(campaign,target,
+          {offhand:true,lightExtraChoiceId:selectedLightExtra.id}),'Light extra attack resolved.')}>
+         {selectedLightExtra?.kind==='nick'?'Nick strike':selectedLightExtra?.kind==='dual-wielder'?'Dual Wielder strike':'Light bonus strike'}
+        </button>
+        {selectedLightExtra?.handPlan.eligible&&<span aria-label="Light extra attack interaction">{selectedLightExtra.handPlan.summary}</span>}
+       </div>}
       <div className="flex flex-wrap gap-1">
        <label className="sr-only" htmlFor="tactical-action">Action</label><select id="tactical-action" className={button} value={selectedAction} onChange={event=>setSelectedAction(event.target.value as TacticalAction)}>{actionNames.map(name=><option key={name}>{name}</option>)}</select>
        {selectedAction==='Ready'&&campaign.characterIdentity&&<label className="text-xs">Ready weapon

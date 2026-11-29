@@ -36,6 +36,15 @@ describe('complete feat and Constitution progression',()=>{
   expect(next.character!.maxHitPoints).toBe(c.character!.maxHitPoints!+5+4);
  });
 });
+describe('2024 Dual Wielder feat persistence',()=>{
+ it('persists the officially selected level-four Dual Wielder feat for combat',()=>{
+  const c=fixture(3,2700);
+  const next=applyImportedLevelUp(c,{hpGain:5,confirm:true,featPlan:'Dual Wielder',featAbility:'Dex'});
+  expect(next.character?.level).toBe(4);
+  expect(next.importedEarnedFeats).toEqual([{level:4,name:'Dual Wielder',legacyApproved:true}]);
+  expect(c.importedEarnedFeats).toBeUndefined();
+ });
+});
 describe('Arcane Trickster progression gates',()=>{
  it('rejects duplicate and non-Wizard spells without changing the campaign',()=>{
   const c=fixture(2,900);const choice={hpGain:5,confirm:true,subclassId:'rogue-arcane-trickster',arcaneCantrips:['Minor Illusion','Minor Illusion'],arcaneSpells:['Shield','Magic Missile','Cure Wounds']};

@@ -3,7 +3,7 @@ import {armorEffects} from '../game/armorEffects';
 import {weaponAttackProfile} from '../game/weaponAttackProfile';
 import {ITEM_BY_ID} from '../game/creationEquipment';
 import {attackWithOffhandWeapon,resolveWeaponCleave,resolveWeaponPush,resolveWeaponTopple,
- unifiedCarriedWeaponChoices,unifiedHeldWeapons,stowUnifiedHeldWeapon,
+ unifiedCarriedWeaponChoices,unifiedLightExtraChoices,attackUnifiedLightExtraWeapon,unifiedHeldWeapons,stowUnifiedHeldWeapon,
  withUnifiedCarriedWeaponAttack,attackUnifiedCarriedWeapon,improvisedAttackChoices,
  approveImprovisedSceneObject,pickUpImprovisedSceneObject,recoverImprovisedThrownAtLocation,attackImprovisedWeapon} from '../game/companionEncounter';
 import {useState} from 'react';
@@ -45,6 +45,7 @@ export function CompanionEncounterPanel({campaign,saving,onChange}:{campaign:Cam
  const [mindSaveSecond,setMindSaveSecond]=useState('');
  const [rogueHideSecond,setRogueHideSecond]=useState('');
  const [rogueOffhand,setRogueOffhand]=useState(false);
+ const [lightExtraChoiceId,setLightExtraChoiceId]=useState('');
  const [masterySave,setMasterySave]=useState('');
  const [masterySize,setMasterySize]=useState(false);
  const [masteryGroundSaves,setMasteryGroundSaves]=useState('');
@@ -130,6 +131,10 @@ export function CompanionEncounterPanel({campaign,saving,onChange}:{campaign:Cam
  const battle=campaign.companionEncounter;
  const active=battle?.status==='active'?battle.order[battle.turnIndex]:undefined;
  const carriedAttacks=battle?.mode==='unified'&&battle.status==='active'&&campaign.characterIdentity?unifiedCarriedWeaponChoices(campaign):[];
+ const lightExtraChoices=battle?.mode==='unified'&&battle.status==='active'&&campaign.characterIdentity?
+  unifiedLightExtraChoices(campaign):[];
+ const selectedLightExtra=lightExtraChoices.find(choice=>choice.id===lightExtraChoiceId)??
+  lightExtraChoices.find(choice=>choice.handPlan.eligible)??lightExtraChoices[0];
  const improvisedChoices=battle?.mode==='unified'&&battle.status==='active'&&campaign.characterIdentity?
   improvisedAttackChoices(campaign):[];
  const improvisedChoice=improvisedChoices.find(p=>p.key===improvisedChoiceId)??improvisedChoices[0];
@@ -296,7 +301,22 @@ export function CompanionEncounterPanel({campaign,saving,onChange}:{campaign:Cam
   {battle.weaponFollowup.kind==='Push'&&<><label className="flex items-center gap-2"><input type="checkbox" checked={masterySize} onChange={event=>setMasterySize(event.target.checked)}/> DM confirmed a Large or smaller target</label><label>Hazard saves if needed <input value={masteryGroundSaves} onChange={event=>setMasteryGroundSaves(event.target.value)}/></label>{([5,10] as const).map(feet=><button key={feet} disabled={saving||!masterySize} onClick={()=>apply(()=>resolveWeaponPush(campaign,feet,masterySize,masteryGroundSaves.trim()?masteryGroundSaves.split(',').map(Number):undefined),'Push resolved')}>Push {feet} ft</button>)}</>}
   {battle.weaponFollowup.kind==='Cleave'&&<button disabled={saving||!target||!attackRoll||!damage} onClick={()=>apply(()=>resolveWeaponCleave(campaign,target,Number(attackRoll),Number(damage),secondRoll?Number(secondRoll):undefined),'Cleave resolved')}>Cleave selected target</button>}
  </div>}
- {battle.mode==='unified'&&active==='nighthawk'&&battle.lightAttack&&!battle.lightAttack.used&&campaign.encounterLoadout?.offhandWeaponId&&<button type="button" disabled={saving||!target||!attackRoll||!damage} onClick={()=>apply(()=>attackWithOffhandWeapon(campaign,target,Number(attackRoll),Number(damage),secondRoll?Number(secondRoll):undefined),'Offhand weapon attack resolved')}>Light weapon extra attack</button>}
+ {battle.mode==='unified'&&active==='nighthawk'&&campaign.characterIdentity&&lightExtraChoices.length>0&&
+  <div aria-label="Manual Light and Dual Wielder extra attack" className="flex flex-wrap items-center gap-2 rounded border border-gold/25 p-2 text-sm">
+   <label>Extra attack <select aria-label="Manual Light extra choice" value={selectedLightExtra?.id??''}
+    onChange={e=>setLightExtraChoiceId(e.target.value)}>
+    {lightExtraChoices.map(choice=><option value={choice.id} key={choice.id}>
+     {choice.name} · {choice.damageDice}{choice.handPlan.eligible?'':' · unavailable'}
+    </option>)}
+   </select></label>
+   <button type="button" disabled={saving||!target||!attackRoll||!damage||!selectedLightExtra?.handPlan.eligible}
+    onClick={()=>selectedLightExtra&&apply(()=>attackUnifiedLightExtraWeapon(campaign,target,
+     selectedLightExtra.id,Number(attackRoll),Number(damage),secondRoll?Number(secondRoll):undefined),'Light extra attack resolved')}>
+    {selectedLightExtra?.kind==='nick'?'Nick strike':selectedLightExtra?.kind==='dual-wielder'?'Dual Wielder bonus strike':'Light bonus strike'}
+   </button>
+   {selectedLightExtra?.handPlan.eligible&&<span>{selectedLightExtra.handPlan.summary}</span>}
+  </div>}
+ {battle.mode==='unified'&&active==='nighthawk'&&!campaign.characterIdentity&&battle.lightAttack&&!battle.lightAttack.used&&campaign.encounterLoadout?.offhandWeaponId&&<button type="button" disabled={saving||!target||!attackRoll||!damage} onClick={()=>apply(()=>attackWithOffhandWeapon(campaign,target,Number(attackRoll),Number(damage),secondRoll?Number(secondRoll):undefined),'Offhand weapon attack resolved')}>Light weapon extra attack</button>}
  {battle.mode==='unified'&&<p aria-label={campaign.characterIdentity?"Character derived combat statistics":"Nighthawk derived combat statistics"}>{playerName} sheet: AC {nighthawkEncounterStatistics(campaign).armorClass??'unknown'} · DEX modifier {nighthawkEncounterStatistics(campaign).dexterityModifier>=0?'+':''}{nighthawkEncounterStatistics(campaign).dexterityModifier} · proficiency +{nighthawkEncounterStatistics(campaign).proficiencyBonus}. Weapon attack modifier requires verified proficiency and weapon choice.</p>}
  <div className="flex flex-wrap gap-2 items-center"><label>Bonus action<input aria-label="Bonus action description" value={bonusNote} onChange={e=>setBonusNote(e.target.value)}/></label><label><input aria-label="Verified bonus action eligibility" type="checkbox" checked={bonusEligible} onChange={e=>setBonusEligible(e.target.checked)}/>Feature verified by DM</label><button disabled={saving||!bonusNote.trim()||!bonusEligible||battle.participants[active].bonusActionUsed} onClick={()=>apply(()=>useCompanionBonusAction(campaign,active,bonusNote,bonusEligible),'Bonus action recorded')}>Use bonus action</button></div>
  {battle.mode==='unified'&&<div className="flex flex-wrap items-center gap-2"><label>Owned equipment<select aria-label="Owned encounter equipment" value={equippedItem} onChange={e=>setEquippedItem(e.target.value)}><option value="">Select verified item</option>{nighthawkEquipmentReferences(campaign).items.map(item=><option key={item.id} value={item.id}>{item.name} ({item.category})</option>)}</select></label><button disabled={saving||!equippedItem} onClick={()=>{const item=nighthawkEquipmentReferences(campaign).items.find(i=>i.id===equippedItem);if(item)apply(()=>setNighthawkEncounterLoadout(campaign,item.category==='weapon'?'weaponId':item.category==='armor'?'armorId':'shieldId',item.id),'Encounter equipment selected')}}>Equip verified item</button><span className="text-xs opacity-75">Weapon: {campaign.encounterLoadout?.weaponId??'unverified'} · Armor: {campaign.encounterLoadout?.armorId??'unverified'}</span></div>}

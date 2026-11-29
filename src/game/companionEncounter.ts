@@ -14,7 +14,8 @@ import type {DamageType} from './subclassCombatRules';
 import {abilityModifier} from './checks';
 import {classSummary} from './creationClasses';
 import {ITEMS} from './creationEquipment';
-import {accessibleOrdinaryAttacks,planOrdinaryWeaponAttack,type OrdinaryAttackMode,type CombatWeaponHands} from './ordinaryWeaponCombat';
+import {accessibleOrdinaryAttacks,ordinaryAttackProfile,ownedOrdinaryWeapons,planOrdinaryWeaponAttack,
+ type OrdinaryAttackMode,type CombatWeaponHands} from './ordinaryWeaponCombat';
 import {originBenefits} from './creationOrigins';
 import {resolveRogueMagicalAmbushSave} from './rogueMagicalAmbush';
 
@@ -58,7 +59,7 @@ export interface CompanionEncounter {
  thrownWeaponsPendingRecovery?:Record<string,number>;
  /** Ammunition expended from verified inventory, awaiting DM-confirmed recovery. */
  ammunitionPendingRecovery?:Record<string,number>;
- lightAttack?:{primaryId:string;used?:true};
+ lightAttack?:{primaryId:string;used?:true;dualWielderUsed?:true};
  weaponVex?:{target:string;round:number};
  weaponSap?:Record<string,{round:number;turnIndex:number}>;
  weaponSlow?:Record<string,number>;
@@ -1280,12 +1281,12 @@ export function companionAttackRollMode(campaign:Campaign,attackerId:string,targ
  return {distanceFeet,vex,helped,verifiedWeapon,sap,attackAdvantage,attackDisadvantage};
 }
 
-export function attackCompanion(campaign:Campaign,attackerId:string,targetId:string,roll:number,attackModifier:number,targetAC:number,damageRoll:number,damageModifier:number,damageType:DamageType,rangeFeet?:number,secondD20?:number,elvenAccuracyReroll?:number,verifiedWeaponId?:string,rollPoison=()=>Math.floor(Math.random()*4)+1,ammunitionPoisonName?:string,attackMode?:'weapon'|'thrown'|'light-bonus'|'light-nick'|'cleave',normalRange?:number):Campaign{
+export function attackCompanion(campaign:Campaign,attackerId:string,targetId:string,roll:number,attackModifier:number,targetAC:number,damageRoll:number,damageModifier:number,damageType:DamageType,rangeFeet?:number,secondD20?:number,elvenAccuracyReroll?:number,verifiedWeaponId?:string,rollPoison=()=>Math.floor(Math.random()*4)+1,ammunitionPoisonName?:string,attackMode?:'weapon'|'thrown'|'light-bonus'|'light-nick'|'dual-wielder'|'cleave',normalRange?:number):Campaign{
  const battle=activeActor(campaign,attackerId);
  const attacker=battle.participants[attackerId],target=battle.participants[targetId];
  if(!target||attackerId===targetId||attacker.hp<=0||(target.hp<=0&&(!target.conditions.includes('Unconscious')||target.deathSaves?.dead)))throw Error('Invalid attacker or target');
- const lightExtra=attackMode==='light-bonus'||attackMode==='light-nick';
- if(lightExtra)verifyLightAttack(campaign,battle,verifiedWeaponId,attackMode==='light-nick');
+ const lightExtra=attackMode==='light-bonus'||attackMode==='light-nick'||attackMode==='dual-wielder';
+ if(lightExtra)verifyLightAttack(campaign,battle,verifiedWeaponId,attackMode as 'light-bonus'|'light-nick'|'dual-wielder');
  else if(attackMode==='cleave')verifyCleave(campaign,battle,targetId,verifiedWeaponId);
  else if(attacker.actionUsed&&!(battle.phaseThree&&attackerId==='nighthawk'&&verifiedWeaponId&&attacker.primaryAttacks&&attacker.primaryAttacks<primaryAttackLimit(campaign)&&
   !ITEMS.find(item=>item.id===verifiedWeaponId)?.properties?.includes('Loading')))throw Error('Action already used this turn');
@@ -1373,9 +1374,11 @@ export function attackCompanion(campaign:Campaign,attackerId:string,targetId:str
  const nextSap={...battle.weaponSap};
  if(sap)delete nextSap[attackerId];
  if(mastery==='Sap'&&hit)nextSap[targetId]={round:battle.round,turnIndex:battle.turnIndex};
- const nextLight=lightExtra&&battle.lightAttack?{...battle.lightAttack,used:true as const}:
-  verifiedWeapon?.properties?.includes('Light')?{primaryId:verifiedWeapon.id}:battle.lightAttack;
- if(attackMode==='light-bonus')participants[attackerId]={...participants[attackerId],bonusActionUsed:true};
+ const nextLight=lightExtra&&battle.lightAttack?{
+  ...battle.lightAttack,...(attackMode==='dual-wielder'?{dualWielderUsed:true as const}:{used:true as const})
+ }:verifiedWeapon?.properties?.includes('Light')&&!battle.lightAttack?{primaryId:verifiedWeapon.id}:battle.lightAttack;
+ if(attackMode==='light-bonus'||attackMode==='dual-wielder')
+  participants[attackerId]={...participants[attackerId],bonusActionUsed:true};
  const phaseThree=battle.phaseThree?{...battle.phaseThree,...(helped?{help:undefined}:{}),lastRoll:{actor:attackerId,target:targetId,
   dice:attackAdvantage!==attackDisadvantage?[roll,secondD20!]:[roll],...(attackAdvantage!==attackDisadvantage?{mode:attackAdvantage?'advantage' as const:'disadvantage' as const}:{}),modifier:attackModifier,hit,critical:criticalHit,damage:dealt+poisonDamage}}:undefined;
  return save(campaign,{...battle,...(phaseThree?{phaseThree}:{}),participants,weaponVex:nextVex,weaponSap:nextSap,weaponSlow,weaponFollowup,cleaveUsed:attackMode==='cleave'?true:battle.cleaveUsed,lightAttack:nextLight,basicPoison:coating,poisonedAmmunition,log:[...battle.log,attackerId+' attack d20 '+effectiveRoll+(elvenAccuracyReroll!==undefined?' (Elven Accuracy reroll '+elvenAccuracyReroll+')':'')+(target.dodging?' (Dodge disadvantage)':'')+(criticalHit?' critical hit':hit?' hit':' miss')+' vs '+targetId+' AC '+targetAC+(hit?'; '+dealt+' '+damageType+' damage'+(poisonDamage?' + '+poisonDamage+' Poison':''):'')]});
@@ -1465,16 +1468,142 @@ function trainedWeaponMastery(campaign:Campaign,weapon:typeof ITEMS[number]) {
  return selected.some(choice=>choice===weapon.id||choice===weapon.name)&&nighthawkEquippedAttack(campaign,weapon.id)?.proficient?weapon.mastery:undefined;
 }
 
-function verifyLightAttack(campaign:Campaign,battle:CompanionEncounter,weaponId:string|undefined,nick:boolean):void {
- const actor=battle.participants.nighthawk;
- const offhandId=campaign.encounterLoadout?.offhandWeaponId;
- const offhand=ITEMS.find(item=>item.id===offhandId);
- if(!actor.actionUsed||!battle.lightAttack||battle.lightAttack.used||!offhand?.properties?.includes('Light')||offhand.id!==weaponId)throw Error('A verified attack with another Light weapon is required first.');
- if(nick&&trainedWeaponMastery(campaign,offhand)!=='Nick')throw Error('Nick mastery is required for this extra Attack action strike.');
- if(!nick&&(actor.bonusActionUsed||actor.rogueDazeTurns!==undefined))throw Error('A bonus action is unavailable for this Light attack.');
+function verifyLightAttack(campaign:Campaign,battle:CompanionEncounter,weaponId:string|undefined,
+ mode:'light-bonus'|'light-nick'|'dual-wielder'):void {
+ const actor=battle.participants.nighthawk,light=battle.lightAttack;
+ const weapon=ITEMS.find(item=>item.id===weaponId&&item.category==='weapon');
+ if(!actor?.actionUsed||!light||!weapon||!weaponId||
+    (weaponId===light.primaryId&&(campaign.inventoryLedger?.gear??[])
+      .filter(g=>g.name===weapon.name).reduce((n,g)=>n+g.quantity,0)<2))
+  throw Error('A verified attack with another Light weapon is required first.');
+ if(battle.mode==='unified'&&campaign.characterIdentity){
+  const hands=unifiedHeldWeapons(campaign);
+  if(![hands.main,hands.off].includes(weaponId)||
+     weaponId===light.primaryId&&(hands.main!==weaponId||hands.off!==weaponId))
+   throw Error('The different Light extra weapon must actually be held');
+  if(mode==='light-nick'){
+   if(light.used||trainedWeaponMastery(campaign,weapon)!=='Nick'||!weapon.properties?.includes('Light'))
+    throw Error('Nick mastery is required for the unused Light extra attack');
+  }else if(mode==='light-bonus'){
+   if(light.used||!weapon.properties?.includes('Light'))throw Error('Light extra attack already used or weapon is not Light');
+  }else if(!hasDualWielderFeat(campaign)||light.dualWielderUsed||
+    weaponAttackProfile(weapon).rangedWeapon||weapon.properties?.includes('Two-Handed'))
+   throw Error('Dual Wielder requires a different eligible melee weapon');
+ }else{
+  const offhand=ITEMS.find(item=>item.id===campaign.encounterLoadout?.offhandWeaponId);
+  if(light.used||!offhand?.properties?.includes('Light')||offhand.id!==weaponId)
+   throw Error('A verified attack with another Light weapon is required first.');
+  if(mode==='light-nick'&&trainedWeaponMastery(campaign,offhand)!=='Nick')
+   throw Error('Nick mastery is required for this extra Attack action strike.');
+  if(mode==='dual-wielder')throw Error('Dual Wielder requires the imported combat engine');
+ }
+ if(mode!=='light-nick'&&(actor.bonusActionUsed||actor.rogueDazeTurns!==undefined))
+  throw Error('A bonus action is unavailable for this extra attack');
+}
+function hasTwoWeaponFightingStyle(campaign:Campaign):boolean {
+ const classId=campaign.characterIdentity?.classId,level=campaign.character?.level??0;
+ const selected=campaign.characterBuild?.selections.classChoices?.['fighting-style']??[];
+ return (classId==='fighter'||['paladin','ranger'].includes(classId??'')&&level>=2)&&
+   selected.includes('Two-Weapon Fighting')||
+   !!campaign.importedEarnedFeats?.some(f=>f.name==='Two-Weapon Fighting'&&f.level<=level&&f.legacyApproved);
+}
+function hasDualWielderFeat(campaign:Campaign):boolean {
+ return !!campaign.importedEarnedFeats?.some(f=>f.name==='Dual Wielder'&&
+  f.level<=(campaign.character?.level??0)&&f.legacyApproved);
 }
 
-export function attackWithOffhandWeapon(campaign:Campaign,targetId:string,roll:number,damageRoll:number,secondD20?:number):Campaign {
+export type UnifiedLightExtraKind='nick'|'light-bonus'|'dual-wielder';
+export type UnifiedLightExtraChoice={
+ id:string;itemId:string;kind:UnifiedLightExtraKind;name:string;
+ damageDice:string;attackModifier:number;damageModifier:number;damageType:DamageType;
+ handPlan:ReturnType<typeof planOrdinaryWeaponAttack>;
+};
+
+/** Light and Dual Wielder grants are independent. Nick moves the ONE Light
+ * extra strike into the Attack action; it does not create a second Light bonus
+ * attack. The feat can separately grant a Bonus Action extra strike. */
+export function unifiedLightExtraChoices(campaign:Campaign):UnifiedLightExtraChoice[]{
+ const battle=campaign.companionEncounter,actor=battle?.participants.nighthawk;
+ if(battle?.mode!=='unified'||battle.status!=='active'||!campaign.characterIdentity||
+    !actor?.actionUsed||!battle.lightAttack||actor.hp<=0)return [];
+ const primaryId=battle.lightAttack.primaryId,hands=unifiedHeldWeapons(campaign);
+ const canBonus=!actor.bonusActionUsed&&actor.rogueDazeTurns===undefined;
+ const choices:UnifiedLightExtraChoice[]=[];
+ for(const item of ownedOrdinaryWeapons(campaign)){
+  if(weaponAttackProfile(item).rangedWeapon)continue;
+  const owns=(campaign.inventoryLedger?.gear??[])
+   .filter(g=>g.name.toLowerCase()===item.name.toLowerCase()).reduce((n,g)=>n+g.quantity,0);
+  if(item.id===primaryId&&owns<2)continue;
+  const ordinary=ordinaryAttackProfile(campaign,item.id,'melee');
+  const verified=nighthawkEquippedAttack(campaign,item.id);
+  if(!ordinary||!verified)continue;
+  const isLight=!!item.properties?.includes('Light');
+  const eligibleModes:UnifiedLightExtraKind[]=[];
+  if(isLight&&!battle.lightAttack.used){
+   if(trainedWeaponMastery(campaign,item)==='Nick')eligibleModes.push('nick');
+   if(canBonus)eligibleModes.push('light-bonus');
+  }
+  if(canBonus&&hasDualWielderFeat(campaign)&&!battle.lightAttack.dualWielderUsed&&
+     !item.properties?.includes('Two-Handed'))eligibleModes.push('dual-wielder');
+  for(const kind of eligibleModes){
+   const plan=planOrdinaryWeaponAttack(campaign,{
+    ...ordinary,action:kind==='nick'?'action':'bonus'
+   },{hands,objectInteractionUsed:battle.weaponObjectInteractionUsed,
+    distinctWeaponId:primaryId});
+   const style=hasTwoWeaponFightingStyle(campaign);
+   choices.push({
+    id:kind+':'+item.id,itemId:item.id,kind,
+    name:item.name+(kind==='nick'?' · Nick (Attack action)':
+     kind==='dual-wielder'?' · Dual Wielder (Bonus Action)':' · Light (Bonus Action)'),
+    damageDice:ordinary.damageDice,attackModifier:verified.attackModifier,
+    damageModifier:style?verified.damageModifier:Math.min(0,verified.damageModifier),
+    damageType:weaponAttackProfile(item).damageType??'Bludgeoning',handPlan:plan
+   });
+  }
+ }
+ return choices;
+}
+
+/** One atomic real combat attack. No new damage engine, phantom weapon or
+ * permanent preferred-loadout change. Failed interactions mutate nothing. */
+export function attackUnifiedLightExtraWeapon(campaign:Campaign,targetId:string,
+ choiceId:string,roll:number,damageRoll:number,secondD20?:number):Campaign{
+ const battle=activeActor(campaign,'nighthawk');
+ if(battle.mode!=='unified'||!campaign.characterIdentity)throw Error('Imported character required');
+ const choice=unifiedLightExtraChoices(campaign).find(item=>item.id===choiceId);
+ if(!choice)throw Error('No legal Light, Nick or Dual Wielder extra attack selected');
+ if(!choice.handPlan.eligible)throw Error(choice.handPlan.reason??'Weapon interactions are unavailable');
+ const target=battle.participants[targetId];
+ if(!target?.armorClass)throw Error('Verified target AC required');
+ const temporary:Campaign={...campaign,
+  encounterLoadout:{...campaign.encounterLoadout,weaponId:choice.itemId,
+   offhandWeaponId:choice.itemId},
+  companionEncounter:{...battle,weaponHands:choice.handPlan.hands}
+ };
+ const attackMode=choice.kind==='nick'?'light-nick':
+   choice.kind==='dual-wielder'?'dual-wielder':'light-bonus';
+ const range=weaponAttackProfile(ITEMS.find(i=>i.id===choice.itemId)!);
+ const result=attackCompanion(temporary,'nighthawk',targetId,roll,choice.attackModifier,
+  target.armorClass,damageRoll,choice.damageModifier,choice.damageType,range.reach,
+  secondD20,undefined,choice.itemId,undefined,undefined,attackMode);
+ const updated=result.companionEncounter!;
+ return {...result,encounterLoadout:campaign.encounterLoadout,
+  companionEncounter:{...updated,weaponHands:choice.handPlan.hands,
+   weaponObjectInteractionUsed:choice.handPlan.objectInteractionUsed,
+   log:[...battle.log,...choice.handPlan.interactions.map(i=>'Light extra: '+i),
+    ...updated.log.slice(battle.log.length)]}};
+}
+export function attackWithOffhandWeapon(campaign:Campaign,targetId:string,roll:number,damageRoll:number,
+ secondD20?:number,choiceId?:string):Campaign {
+ if(campaign.characterIdentity&&campaign.companionEncounter?.mode==='unified'){
+  const choices=unifiedLightExtraChoices(campaign);
+  const chosen=choiceId?choices.find(choice=>choice.id===choiceId):
+   choices.find(choice=>choice.handPlan.eligible&&choice.kind==='nick')??
+   choices.find(choice=>choice.handPlan.eligible&&choice.kind==='light-bonus')??
+   choices.find(choice=>choice.handPlan.eligible&&choice.kind==='dual-wielder');
+  if(!chosen)throw Error('A verified Light or Dual Wielder extra attack is required first');
+  return attackUnifiedLightExtraWeapon(campaign,targetId,chosen.id,roll,damageRoll,secondD20);
+ }
  const battle=activeActor(campaign,'nighthawk');
  const equipment=campaign.encounterLoadout;
  validateEquipmentHands(campaign,equipment??{});
