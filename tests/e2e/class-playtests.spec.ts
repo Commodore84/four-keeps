@@ -4601,3 +4601,34 @@ test('iPhone Rogue records severe weather hourly saves and preserves exhaustion 
  expect((await saved(page)).wilderness.legs[0].exposure).toEqual(recorded.wilderness.legs[0].exposure);
 });
 
+
+test('iPhone DM can recruit named NPC companion, save party membership, and keep their options separate from PC progression',async({page})=>{
+ test.setTimeout(120000);
+ await page.setViewportSize({width:390,height:844});
+ await createAndImport(page,'rogue');
+ await navigate(page,'Player');
+ const party=page.getByLabel('Party companions');
+ await expect(party).toBeVisible();
+ await party.locator('summary').click();
+ await party.getByLabel('Companion name').fill('Mara');
+ await party.getByLabel('Companion profile').selectOption('scout');
+ await expect(party.getByRole('button',{name:'Add companion'})).toBeDisabled();
+ await party.getByRole('checkbox',{name:/DM confirms this NPC agreed/}).check();
+ await party.getByRole('button',{name:'Add companion'}).click();
+ await expect.poll(async()=> (await saved(page))?.partyAllies?.length).toBe(1);
+ let c=await saved(page);
+ expect(c.partyAllies[0]).toMatchObject({name:'Mara',profile:'scout',active:true,maxHp:16,currentHp:16});
+ await page.screenshot({path:'test-results/iphone-party-npc-recruitment.png',fullPage:false});
+ await page.reload();
+ await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+ await page.getByRole('button',{name:'Continue Adventure'}).click();
+ await navigate(page,'Player');
+ const stored=page.getByLabel('Party companions');
+ await expect(stored.locator('summary')).toContainText('1/3');
+ await stored.locator('summary').click();
+ await expect(stored.getByLabel('Companion Mara')).toContainText('HP 16/16');
+ await stored.getByRole('checkbox',{name:'Active in combat'}).click();
+ await expect.poll(async()=> (await saved(page))?.partyAllies?.[0]?.active).toBe(false);
+ await expect(page.getByLabel('Imported player character')).toBeVisible();
+});
+

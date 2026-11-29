@@ -4,7 +4,8 @@ import {buildSoloEncounter,levelOneEncounterBudget,resolveDmBattlefield,SOLO_ROG
 import {TACTICAL_PROFILES,validateCombatScenario} from './combatScenario';
 describe('SRD 5.2.1 monster compendium and solo encounter director',()=>{
  it('uses documented full stats rather than invented enemy HP and attacks',()=>{
-  expect(monsterIds).toEqual(['giant-rat','bandit','goblin-warrior','goblin-minion']);
+  expect(monsterIds.slice(0,4)).toEqual(['giant-rat','bandit','goblin-warrior','goblin-minion']);
+  expect(monsterIds).toHaveLength(21);
   expect(getMonster('giant-rat')?.ac).toBe(13);
   expect(getMonster('giant-rat')?.actions[0].attack?.bonus).toBe(5);
   expect(getMonster('giant-rat')?.traits[0].effect).toBe('pack-tactics');
@@ -55,6 +56,18 @@ describe('SRD 5.2.1 monster compendium and solo encounter director',()=>{
   expect(()=>resolveDmBattlefield({templateId:'unapproved'},'dasahi')).toThrow('Unknown');
   expect(()=>resolveDmBattlefield({templateId:'warehouse-vermin',battlefield:{}},'dasahi')).toThrow('either');
   expect(()=>resolveDmBattlefield({battlefield:{size:8,actors:[{id:'dragon',profile:'ancient-dragon'}]}},'dasahi')).toThrow();
+ });
+ it('lets the DM generate a reproducible party-aware encounter without inventing enemy profiles',()=>{
+  const args={generate2024:true,environment:'ruins-goblin-scouts',partyLevels:[2,2,3],
+   difficulty:'Moderate',seed:'party-seed-246',allowManualFeatures:true};
+  const first=resolveDmBattlefield(args,'dasahi'),second=resolveDmBattlefield(args,'dasahi');
+  expect(first.actors).toEqual(second.actors);
+  expect(first.actors.length).toBeGreaterThan(0);
+  const xp=first.actors.reduce((sum,a)=>sum+getMonster(a.profile)!.xp,0);
+  expect(xp).toBeLessThanOrEqual(150+150+225);
+  expect(()=>resolveDmBattlefield({...args,environment:'invalid-map'},'dasahi')).toThrow();
+  expect(()=>resolveDmBattlefield({...args,partyLevels:[0]},'dasahi')).toThrow();
+  expect(()=>resolveDmBattlefield({...args,templateId:'warehouse-vermin'},'dasahi')).toThrow();
  });
  it('rejects unknown profiles or arbitrary combat abilities',()=>{
   expect(()=>validateCombatScenario({size:8,starts:[{x:1,y:1}],actors:[

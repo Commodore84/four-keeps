@@ -6,6 +6,8 @@ import {isHealingPotion} from './healingPotions';
 import {isStrengthPotion} from './temporaryEffects';
 import type {CharacterStats} from './checks';
 import {buildSoloEncounter,SOLO_ROGUE_ENCOUNTERS,type SoloEncounterId} from './encounterDirector';
+import {planEncounter2024,buildAdaptiveEncounter,type TargetDifficulty} from './encounterPlanner2024';
+import type {MonsterId} from './monsterCompendium';
 import {restorePracticeEncounter} from './practiceEncounterBridge';
 import {validateGeneratedBattlefield,generateBattlefield} from './battlefieldGenerator';
 
@@ -14,7 +16,9 @@ import {validateGeneratedBattlefield,generateBattlefield} from './battlefieldGen
  * No production combat engine is forked or simulated by the lab.
  */
 export const COMBAT_LAB_SCENARIOS=['warehouse-vermin','roadside-bandit','ruins-goblin-scouts'] as const;
-export type CombatLabRecord={environment:SoloEncounterId;seed:string;originCampaignId?:string;createdAt:string};
+export type CombatLabRecord={environment:SoloEncounterId;seed:string;originCampaignId?:string;createdAt:string;
+ /** Only disposable Combat Lab sessions use adaptive rosters; live campaigns remain untouched. */
+ monsterIds?:MonsterId[];difficulty?:TargetDifficulty};
 
 export function isCombatLab(campaign:Campaign|null|undefined):boolean{
  return !!campaign?.combatLab;
@@ -96,14 +100,22 @@ function freshTrainingGear(source:Campaign|null,ready:Campaign){
   ...(source?.inventoryLedger?{inventoryLedger:{currency:{...source.inventoryLedger.currency},gear:rows}}:{})};
 }
 
-export function makeCombatLabEncounter(environment:SoloEncounterId,seed:string,origin?:Campaign|null,now=new Date().toISOString()):Campaign{
+export function makeCombatLabEncounter(environment:SoloEncounterId,seed:string,origin?:Campaign|null,now=new Date().toISOString(),adaptive=false):Campaign{
  if(!COMBAT_LAB_SCENARIOS.includes(environment)||!/^[-a-zA-Z0-9_]{4,90}$/.test(seed))throw Error('Invalid reproducible encounter seed or environment.');
  const id='combat-lab-'+crypto.randomUUID();
  const originCampaignId=origin?.combatLab?.originCampaignId??(origin&&!origin.combatLab?origin.id:undefined);
- const scenario=buildSoloEncounter(environment,'combat-lab',seed).scenario;
+ const level=origin?.character?.level??1;
+ const difficulty:TargetDifficulty=(['Low','Moderate','High'] as const)[seed.split('').reduce((n,c)=>n+c.charCodeAt(0),0)%3];
+ // Classic combat currently supports only two opponents. Keep the existing engine
+ // and vary verified profiles rather than silently dropping extra enemies.
+ const planned=adaptive?planEncounter2024({partyLevels:[level],difficulty,seed,maxMonsters:2,
+  allowManualFeatures:true}):undefined;
+ const scenario=planned?buildAdaptiveEncounter(environment,seed,planned.monsterIds,'combat-lab'):
+  buildSoloEncounter(environment,'combat-lab',seed).scenario;
  const title='Combat Lab · '+SOLO_ROGUE_ENCOUNTERS[environment].name;
  const starting=newCampaign(title,id,now);
- const lab:CombatLabRecord={environment,seed,createdAt:now,...(originCampaignId?{originCampaignId}:{})};
+ const lab:CombatLabRecord={environment,seed,createdAt:now,...(originCampaignId?{originCampaignId}:{}),
+  ...(planned?{monsterIds:planned.monsterIds,difficulty}: {})};
  // Use the same classic combat handoff as real DM-confirmed tactical encounters.
  // Clone the actual imported sheet/gear into a distinct lab campaign; do not persist
  // anything back to the source adventure.

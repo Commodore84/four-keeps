@@ -1,4 +1,5 @@
-import {generateBattlefield} from './battlefieldGenerator';
+import {generateBattlefield,type BattlefieldEnvironment} from './battlefieldGenerator';
+import {buildAdaptiveEncounter,planEncounter2024,type TargetDifficulty} from './encounterPlanner2024';
 import {getMonster,type MonsterId} from './monsterCompendium';
 import {validateCombatScenario,type CombatScenario} from './combatScenario';
 
@@ -67,6 +68,24 @@ export function buildSoloEncounter(id:SoloEncounterId,locationKey:string,seed=lo
 export function resolveDmBattlefield(input:unknown,locationKey:string,seed=locationKey):CombatScenario{
  if(!input||typeof input!=='object')throw Error('The DM must supply a verified encounter template or complete battlefield.');
  const request=input as Record<string,unknown>;
+ if(request.generate2024===true){
+  if(request.battlefield!==undefined||request.templateId!==undefined)
+   throw Error('Choose generated, template, or custom battlefield, not a combination.');
+  const environment=request.environment,levels=request.partyLevels,difficulty=request.difficulty,encounterSeed=request.seed;
+  if(!['warehouse-vermin','roadside-bandit','ruins-goblin-scouts'].includes(String(environment))||
+   !Array.isArray(levels)||!['Low','Moderate','High'].includes(String(difficulty))||
+   typeof encounterSeed!=='string'||!/^[a-z0-9_-]{4,90}$/i.test(encounterSeed))
+   throw Error('Generated encounter needs a verified map, character levels, difficulty, and repeatable seed.');
+  const recent=Array.isArray(request.recentMonsters)&&request.recentMonsters.every(x=>typeof x==='string'&&!!getMonster(x))
+   ?request.recentMonsters as MonsterId[]:[];
+  const planned=planEncounter2024({
+   partyLevels:levels as number[],difficulty:difficulty as TargetDifficulty,seed:encounterSeed,
+   recentMonsters:recent,allowManualFeatures:request.allowManualFeatures===true,
+   maxMonsters:typeof request.maxMonsters==='number'?request.maxMonsters:8
+  });
+  return buildAdaptiveEncounter(environment as BattlefieldEnvironment,encounterSeed,
+   planned.monsterIds,locationKey);
+ }
  if(request.templateId!==undefined){
   if(typeof request.templateId!=='string'||!Object.prototype.hasOwnProperty.call(SOLO_ROGUE_ENCOUNTERS,request.templateId))
    throw Error('Unknown DM encounter template.');

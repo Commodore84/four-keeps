@@ -9,6 +9,7 @@ import {accessibleOrdinaryAttacks,ordinaryAttackProfile,planOrdinaryWeaponAttack
 import {unifiedHeldWeapons} from './companionEncounter';
 import {magicProtectionBonus} from './magicEquipment';
 import {getMonster} from './monsterCompendium';
+import {withPartyAllies,savePartyBattleHealth} from './partyAllies';
 import {recordMonsterSighting,recordMonsterAbility} from './monsterKnowledge';
 import type {Campaign} from './campaign';
 import {abilityModifier,savingThrowModifier,skillModifier} from './checks';
@@ -42,11 +43,12 @@ function rollDamage(expression:string,critical:boolean,random:RollDie):number{
  return Array.from({length:Number(match[1])*(critical?2:1)},()=>die(random,Number(match[2]))).reduce((a,b)=>a+b,0);
 }
 export function startTacticalEncounter(campaign:Campaign,start:Square,random=rollDie):Campaign{
- const session=campaign.adventureSession,pending=session?.pendingEncounter,scenario=pending?.scenario;
- if(!session||session.status!=='exploring'||!scenario||!pending||campaign.companionEncounter?.status==='active')throw Error('There is no pending battlefield.');
- if(!scenario.starts.some(s=>squareKey(s)===squareKey(start)))throw Error('Choose one of the DM’s starting squares.');
+ const session=campaign.adventureSession,pending=session?.pendingEncounter,baseScenario=pending?.scenario;
+ if(!session||session.status!=='exploring'||!baseScenario||!pending||campaign.companionEncounter?.status==='active')throw Error('There is no pending battlefield.');
+ if(!baseScenario.starts.some(s=>squareKey(s)===squareKey(start)))throw Error('Choose one of the DM’s starting squares.');
  const player=campaign.character;
  if(!player)throw Error('Choose a character before entering combat.');
+ const scenario=withPartyAllies(campaign,baseScenario,start);
  const initiative=(actor:string,modifier:number,surprised:boolean)=>{
   const dice=surprised?[die(random,20),die(random,20)]:[die(random,20)];
   return {actor,dice,modifier,total:Math.min(...dice)+modifier};
@@ -80,7 +82,10 @@ export function startTacticalEncounter(campaign:Campaign,start:Square,random=rol
  const darkvision=['elf','tiefling','dwarf','orc','gnome'].includes(species??'')?species==='dwarf'?120:60:undefined;
  participants.nighthawk={...participants.nighthawk,faction:'allies',initiative:entry.total,darkvision};
  for(const actor of scenario.actors)participants[actor.id]={...participants[actor.id],
-  faction:actor.side,actorKind:actor.side==='allies'?'party':'enemy',initiative:rolls.find(r=>r.actor===actor.id)!.total};
+  faction:actor.side,actorKind:actor.side==='allies'?'party':'enemy',initiative:rolls.find(r=>r.actor===actor.id)!.total,
+  ...(campaign.partyAllies?.find(a=>a.id===actor.id)?{
+   hp:campaign.partyAllies!.find(a=>a.id===actor.id)!.currentHp,
+   maxHp:campaign.partyAllies!.find(a=>a.id===actor.id)!.maxHp}: {})};
  // The DM's declaration order breaks NPC ties. The player acts first in a
  // player/NPC tie under the app's default DM ruling.
  const order=rolls.map((roll,index)=>({...roll,index})).sort((a,b)=>b.total-a.total||a.index-b.index).map(roll=>roll.actor);
@@ -601,7 +606,7 @@ export function finishTacticalEncounter(campaign:Campaign,outcome:EncounterOutco
  const xp=outcome==='victory'?state.scenario.actors.filter(actor=>actor.side==='enemies')
    .reduce((sum,actor)=>sum+(getMonster(actor.profile)?.xp??0),0):0;
  const settled=settleEncounterRewards({...ended,companionEncounter:battleResult},{xp,gold:0,items:[]});
- const resumed=resumeAdventureExploration(settled);
+ const resumed=resumeAdventureExploration(savePartyBattleHealth(settled));
  const now=new Date().toISOString();
  return {...resumed,journal:[...resumed.journal,{id:crypto.randomUUID(),kind:'system',createdAt:now,text:'Encounter ended by '+outcome+(note.trim()?'. '+note.slice(0,300):'.')}]};
 }

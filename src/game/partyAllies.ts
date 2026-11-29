@@ -1,0 +1,97 @@
+import type {Campaign} from './campaign';
+import {TACTICAL_PROFILES,type CombatScenario,type ScenarioActor,type Square} from './combatScenario';
+import {battlefieldBlocked} from './battlefield';
+import {validateBattlefieldAccess} from './battlefieldGenerator';
+
+/** Trial NPC allies are not full 2024 PC class sheets and do not inflate XP budgets. */
+export type PartyAllyProfile='guard'|'scout'|'bandit';
+export interface PartyAlly{
+ id:string;name:string;profile:PartyAllyProfile;active:boolean;
+ currentHp:number;maxHp:number;joinedAt:string;
+}
+const profiles=['guard','scout','bandit'] as const;
+const valid=(a:unknown):a is PartyAlly=>{
+ if(!a||typeof a!=='object'||Array.isArray(a))return false;
+ const v=a as PartyAlly;
+ return typeof v.id==='string'&&/^ally-[a-z0-9]{5,16}$/.test(v.id)&&
+  typeof v.name==='string'&&v.name.trim()===v.name&&v.name.length>=2&&v.name.length<=40&&
+  profiles.some(p=>p===v.profile)&&typeof v.active==='boolean'&&
+  Number.isInteger(v.maxHp)&&v.maxHp===TACTICAL_PROFILES[v.profile].hp&&
+  Number.isInteger(v.currentHp)&&v.currentHp>=0&&v.currentHp<=v.maxHp&&
+  typeof v.joinedAt==='string'&&!Number.isNaN(Date.parse(v.joinedAt));
+};
+export function validPartyAllies(value:unknown):value is PartyAlly[]{
+ return Array.isArray(value)&&value.length<=3&&value.every(valid)&&
+  new Set(value.map(v=>v.id)).size===value.length&&
+  new Set(value.map(v=>v.name.toLowerCase())).size===value.length;
+}
+export function recruitPartyAlly(campaign:Campaign,ally:{id:string;name:string;profile:PartyAllyProfile},confirmed:boolean,now=new Date().toISOString()):Campaign{
+ const party=campaign.partyAllies??[];
+ if(!confirmed)throw Error('A named, DM-confirmed NPC must agree to join the party.');
+ if(campaign.companionEncounter?.status==='active'||campaign.adventureSession?.status==='encounter')
+  throw Error('Recruit or dismiss allies outside active combat.');
+ const maxHp=TACTICAL_PROFILES[ally.profile]?.hp;
+ const candidate={...ally,name:ally.name.trim(),active:true,currentHp:maxHp,maxHp,joinedAt:now};
+ if(!valid(candidate)||!validPartyAllies([...party,candidate]))throw Error('Recruitment requires a unique name, verified NPC profile and an open party slot.');
+ return {...campaign,partyAllies:[...party,candidate],updatedAt:now};
+}
+export function setPartyAllyActive(campaign:Campaign,id:string,active:boolean):Campaign{
+ if(campaign.companionEncounter?.status==='active'||campaign.adventureSession?.status==='encounter')
+  throw Error('Change party composition only outside active combat.');
+ if(!campaign.partyAllies?.some(a=>a.id===id))throw Error('Unknown party member.');
+ if(active&&campaign.partyAllies.find(a=>a.id===id)!.currentHp===0)
+  throw Error('A defeated ally needs recovery before returning to combat.');
+ return {...campaign,partyAllies:campaign.partyAllies.map(a=>a.id===id?{...a,active}:a)};
+}
+export function dismissPartyAlly(campaign:Campaign,id:string,confirmed:boolean):Campaign{
+ if(!confirmed)throw Error('Confirm dismissal.');
+ if(campaign.companionEncounter?.status==='active'||campaign.adventureSession?.status==='encounter')
+  throw Error('Cannot dismiss allies in combat.');
+ if(!campaign.partyAllies?.some(a=>a.id===id))throw Error('Unknown party member.');
+ return {...campaign,partyAllies:campaign.partyAllies.filter(a=>a.id!==id)};
+}
+export function updatePartyAllyHp(campaign:Campaign,id:string,hp:number,dmConfirmed:boolean):Campaign{
+ if(!dmConfirmed)throw Error('DM confirmation is required for NPC healing or injury.');
+ if(!Number.isInteger(hp))throw Error('A verified HP total is required.');
+ const party=campaign.partyAllies??[],ally=party.find(a=>a.id===id);
+ if(!ally||hp<0||hp>ally.maxHp)throw Error('Invalid companion HP total.');
+ if(campaign.companionEncounter?.status==='active'||campaign.adventureSession?.status==='encounter')
+  throw Error('Use the shared combat healing rules during an encounter.');
+ return {...campaign,partyAllies:party.map(a=>a.id===id?{...a,currentHp:hp}:a)};
+}
+/** Reuse the original physical battlefield, never spawn an ally on a monster or another entry. */
+export function withPartyAllies(campaign:Campaign,scenario:CombatScenario,selectedStart:Square):CombatScenario{
+ const active=(campaign.partyAllies??[]).filter(a=>a.active&&a.currentHp>0);
+ if(!active.length)return scenario;
+ if(scenario.actors.length+active.length>12)throw Error('Battlefield exceeds twelve total NPC combatants.');
+ const occupied=new Set([...scenario.starts,...scenario.exits,...scenario.actors.map(a=>a.square)].map(p=>p.x+','+p.y));
+ const candidates:Square[]=[];
+ const width=scenario.battlefield?.width??scenario.size,height=scenario.battlefield?.height??scenario.size;
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const p={x,y};
+  if(scenario.battlefield?battlefieldBlocked(scenario.battlefield,p):scenario.obstacles.some(o=>o.x===x&&o.y===y))continue;
+  if(scenario.battlefield&&!validateBattlefieldAccess(scenario.battlefield,[selectedStart,p]))continue;
+  if(occupied.has(x+','+y))continue;
+  const d=Math.max(Math.abs(x-selectedStart.x),Math.abs(y-selectedStart.y));
+  if(d<=3&&d>0)candidates.push(p);
+ }
+ candidates.sort((a,b)=>{
+  const da=Math.max(Math.abs(a.x-selectedStart.x),Math.abs(a.y-selectedStart.y));
+  const db=Math.max(Math.abs(b.x-selectedStart.x),Math.abs(b.y-selectedStart.y));
+  return da-db||a.y-b.y||a.x-b.x;
+ });
+ if(candidates.length<active.length)throw Error('No legal party deployment squares near the player.');
+ const additions:ScenarioActor[]=active.map((ally,i)=>({
+  id:ally.id,label:ally.name,profile:ally.profile,side:'allies',square:candidates[i]
+ }));
+ return {...scenario,actors:[...scenario.actors,...additions]};
+}
+export function savePartyBattleHealth(campaign:Campaign):Campaign{
+ const battle=campaign.companionEncounter;
+ if(!battle||!campaign.partyAllies?.length)return campaign;
+ return {...campaign,partyAllies:campaign.partyAllies.map(a=>{
+  const actor=battle.participants[a.id];
+  return actor?{...a,currentHp:Math.min(a.maxHp,Math.max(0,actor.hp))}:a;
+ })};
+}
+

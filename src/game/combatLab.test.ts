@@ -22,6 +22,23 @@ describe('shared Combat Lab test entry point',()=>{
    expect(JSON.parse(JSON.stringify(lab)).combat.battlefield).toEqual(normal.battlefield);
   }
  });
+ it('uses varied, seeded low-level monsters in disposable random Combat Lab without changing the classic combat engine',()=>{
+  const source=newCampaign('Nighthawk test','nighthawk-legacy');
+  const before=structuredClone(source);
+  const seed='lab-e91a92a0';
+  const generated=makeCombatLabEncounter('warehouse-vermin',seed,source,'2026-11-29T01:00:00Z',true);
+  expect(isCombatLab(generated)).toBe(true);
+  expect(generated.combatLab?.monsterIds?.length).toBeGreaterThan(0);
+  expect(generated.combatLab?.monsterIds?.length).toBeLessThanOrEqual(2);
+  expect(generated.combat?.classicAdventure?.origin).toBe('dm');
+  expect(generated.combat?.status).toBe('awaiting-initiative');
+  expect(generated.combat?.enemyName).toBeTruthy();
+  expect(source).toEqual(before);
+  expect(generated.combatLab?.seed).toBe(seed);
+  const again=makeCombatLabEncounter('warehouse-vermin',seed,source,'2026-11-29T01:00:00Z',true);
+  expect(again.combatLab?.monsterIds).toEqual(generated.combatLab?.monsterIds);
+  expect(generated.combat?.battlefield).toEqual(again.combat?.battlefield);
+ });
  it('creates isolated new campaigns without editing live character, journal, money, or resources',()=>{
   const real=newCampaign('Story campaign','the-real-campaign');
   const source=structuredClone(real);

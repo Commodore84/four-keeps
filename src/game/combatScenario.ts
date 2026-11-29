@@ -90,7 +90,7 @@ export function validateCombatScenario(value:unknown,locationKey:string):CombatS
   }
  }
  const walls=new Set(obstacles.map(squareKey));
- if(!Array.isArray(input.actors)||!input.actors.length||input.actors.length>8||!starts.length)throw Error('The battlefield needs opponents and valid starting squares.');
+ if(!Array.isArray(input.actors)||!input.actors.length||input.actors.length>12||!starts.length)throw Error('The battlefield needs opponents and valid starting squares.');
  const ids=new Set<string>(),occupied=new Set<string>();
  const actors:ScenarioActor[]=input.actors.map(raw=>{
   if(!raw||typeof raw!=='object')throw Error('Invalid battlefield actor.');
