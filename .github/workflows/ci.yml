@@ -22,7 +22,7 @@ concurrency:
 jobs:
   check:
     name: TypeScript, production build and Vitest
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -42,7 +42,7 @@ jobs:
   iphone:
     name: iPhone Chromium Playwright (shard ${{ matrix.shard }}/4)
     needs: check
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     strategy:
       fail-fast: false
