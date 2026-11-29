@@ -63,7 +63,7 @@ export interface CompanionEncounter {
  weaponVex?:{target:string;round:number};
  weaponSap?:Record<string,{round:number;turnIndex:number}>;
  weaponSlow?:Record<string,number>;
- weaponFollowup?:{kind:'Cleave'|'Push'|'Topple';weaponId:string;targetId:string};
+ weaponFollowup?:{kind:'Cleave'|'Push'|'Topple';weaponId:string;targetId:string;reaction?:true};
  cleaveUsed?:true;
  log:string[];
 }
@@ -1131,7 +1131,7 @@ export function spendUnifiedNighthawkSpellSlot(campaign:Campaign,spell:string,sl
 /** Deterministic opportunity attack from an explicitly verified leaving-reach event.
  * Melee range, target AC and damage are supplied by the DM. No dice are generated.
  */
-export function resolveCompanionOpportunityAttack(campaign:Campaign,attackerId:string,targetId:string,roll:number,modifier:number,targetAC:number,damage:number,damageModifier:number,damageType:DamageType,readied=false):Campaign{
+export function resolveCompanionOpportunityAttack(campaign:Campaign,attackerId:string,targetId:string,roll:number,modifier:number,targetAC:number,damage:number,damageModifier:number,damageType:DamageType,readied=false,verifiedWeaponId?:string):Campaign{
  const battle=encounter(campaign),attacker=battle.participants[attackerId],target=battle.participants[targetId];
  if(!attacker||!target||attackerId===targetId||attacker.hp<=0||target.hp<=0||attacker.reactionUsed||cannotAct(attacker))throw Error('Opportunity reaction unavailable');
  if(!Number.isInteger(roll)||roll<1||roll>20||![modifier,targetAC,damage,damageModifier].every(Number.isInteger)||targetAC<1||damage<0)throw Error('Invalid opportunity attack adjudication');
@@ -1142,7 +1142,31 @@ export function resolveCompanionOpportunityAttack(campaign:Campaign,attackerId:s
  const hit=roll===20||(roll!==1&&roll+modifier>=targetAC);
  const raw=hit?Math.max(0,damage+damageModifier):0;
  const {taken,updated}=resolveTypedCompanionDamage(campaign,targetId,target,raw,damageType,roll===20);
- return save(campaign,{...battle,...(readied&&battle.phaseThree?{phaseThree:{...battle.phaseThree,pendingReady:undefined,readied:undefined,readiedWeaponId:undefined}}:{}),pendingOpportunity:battle.pendingOpportunity?.destination?{...battle.pendingOpportunity,attackerIds:battle.pendingOpportunity.attackerIds.filter(id=>id!==attackerId)}:battle.pendingOpportunity&&battle.pendingOpportunity.attackerIds.some(id=>id!==attackerId)?{...battle.pendingOpportunity,attackerIds:battle.pendingOpportunity.attackerIds.filter(id=>id!==attackerId)}:undefined,participants:{...battle.participants,[attackerId]:{...attacker,reactionUsed:true},[targetId]:updated},log:[...battle.log,attackerId+' opportunity attack vs '+targetId+': '+(hit?'hit for '+taken:'miss')+' (DM verified reach trigger)']});
+ // A weapon's mastery is available when a creature attacks with the weapon,
+ // including a Reaction. Apply the same tracked results as an Attack action;
+ // don't grant an extra Attack-action weapon draw or spend an extra Action.
+ const item=attackerId==='nighthawk'&&battle.mode==='unified'&&campaign.characterIdentity&&verifiedWeaponId?
+  ITEMS.find(entry=>entry.id===verifiedWeaponId&&entry.category==='weapon'):undefined;
+ const mastery=item?trainedWeaponMastery(campaign,item):undefined;
+ let finalTarget=updated,finalDamage=taken;
+ if(mastery==='Graze'&&!hit){
+  const ability=nighthawkEquippedAttack(campaign,item!.id)?.damageModifier??0;
+  const grazed=resolveTypedCompanionDamage(campaign,targetId,target,Math.max(0,ability),damageType);
+  finalTarget=grazed.updated;finalDamage=grazed.taken;
+ }
+ const slow={...battle.weaponSlow};
+ if(mastery==='Slow'&&hit&&taken>0&&!Object.hasOwn(slow,targetId)){
+  slow[targetId]=target.speedFeet;
+  finalTarget={...finalTarget,speedFeet:Math.max(0,target.speedFeet-10)};
+ }
+ const sap={...battle.weaponSap};
+ if(sap[attackerId])delete sap[attackerId];
+ if(mastery==='Sap'&&hit)sap[targetId]={round:battle.round,turnIndex:battle.turnIndex};
+ const vex=mastery==='Vex'&&hit&&taken>0?{target:targetId,round:battle.round}:battle.weaponVex;
+ const followup:CompanionEncounter['weaponFollowup']=mastery&&(hit&&item)&&
+  (mastery==='Topple'||mastery==='Push'||mastery==='Cleave'&&!battle.cleaveUsed)?
+  {kind:mastery,weaponId:item.id,targetId,reaction:true as const}:battle.weaponFollowup;
+ return save(campaign,{...battle,weaponSap:sap,weaponVex:vex,weaponSlow:slow,weaponFollowup:followup,...(readied&&battle.phaseThree?{phaseThree:{...battle.phaseThree,pendingReady:undefined,readied:undefined,readiedWeaponId:undefined}}:{}),pendingOpportunity:battle.pendingOpportunity?.destination?{...battle.pendingOpportunity,attackerIds:battle.pendingOpportunity.attackerIds.filter(id=>id!==attackerId)}:battle.pendingOpportunity&&battle.pendingOpportunity.attackerIds.some(id=>id!==attackerId)?{...battle.pendingOpportunity,attackerIds:battle.pendingOpportunity.attackerIds.filter(id=>id!==attackerId)}:undefined,participants:{...battle.participants,[attackerId]:{...attacker,reactionUsed:true},[targetId]:finalTarget},log:[...battle.log,attackerId+(readied?' readied attack':' opportunity attack')+' vs '+targetId+': '+(hit?'hit for '+finalDamage:mastery==='Graze'?'miss, Graze for '+finalDamage:'miss')+(mastery?' ['+mastery+']':'')+' (DM verified reach trigger)']});
 }
 export function finishCompanionEncounter(campaign:Campaign):Campaign{
  const battle=encounter(campaign);
@@ -1282,7 +1306,9 @@ export function companionAttackRollMode(campaign:Campaign,attackerId:string,targ
 }
 
 export function attackCompanion(campaign:Campaign,attackerId:string,targetId:string,roll:number,attackModifier:number,targetAC:number,damageRoll:number,damageModifier:number,damageType:DamageType,rangeFeet?:number,secondD20?:number,elvenAccuracyReroll?:number,verifiedWeaponId?:string,rollPoison=()=>Math.floor(Math.random()*4)+1,ammunitionPoisonName?:string,attackMode?:'weapon'|'thrown'|'light-bonus'|'light-nick'|'dual-wielder'|'cleave',normalRange?:number,extraThrown=false):Campaign{
- const battle=activeActor(campaign,attackerId);
+ const reactionCleave=attackMode==='cleave'&&attackerId==='nighthawk'&&
+  !!campaign.companionEncounter?.weaponFollowup?.reaction;
+ const battle=reactionCleave?encounter(campaign):activeActor(campaign,attackerId);
  const attacker=battle.participants[attackerId],target=battle.participants[targetId];
  if(!target||attackerId===targetId||attacker.hp<=0||(target.hp<=0&&(!target.conditions.includes('Unconscious')||target.deathSaves?.dead)))throw Error('Invalid attacker or target');
  const lightExtra=attackMode==='light-bonus'||attackMode==='light-nick'||attackMode==='dual-wielder';
@@ -1387,7 +1413,7 @@ export function attackCompanion(campaign:Campaign,attackerId:string,targetId:str
 function verifyCleave(campaign:Campaign,battle:CompanionEncounter,targetId:string,weaponId?:string):void {
  const followup=battle.weaponFollowup,target=battle.participants[targetId],original=followup?battle.participants[followup.targetId]:undefined;
  const weapon=ITEMS.find(item=>item.id===weaponId);
- if(battle.cleaveUsed||!followup||followup.kind!=='Cleave'||followup.weaponId!==weaponId||campaign.encounterLoadout?.weaponId!==weaponId||!weapon||trainedWeaponMastery(campaign,weapon)!=='Cleave'||!target||!original||targetId===followup.targetId||Math.max(Math.abs(target.x-original.x),Math.abs(target.y-original.y))>1)throw Error('Choose a different target within 5 feet of the original target to Cleave.');
+ if(battle.cleaveUsed||!followup||followup.kind!=='Cleave'||followup.weaponId!==weaponId||!(campaign.encounterLoadout?.weaponId===weaponId||battle.mode==='unified'&&[unifiedHeldWeapons(campaign).main,unifiedHeldWeapons(campaign).off].includes(weaponId))||!weapon||trainedWeaponMastery(campaign,weapon)!=='Cleave'||!target||!original||targetId===followup.targetId||Math.max(Math.abs(target.x-original.x),Math.abs(target.y-original.y))>1)throw Error('Choose a different target within 5 feet of the original target to Cleave.');
 }
 
 export function primaryAttackLimit(campaign:Campaign):number{
@@ -1421,8 +1447,8 @@ export function declineTacticalOpportunity(campaign:Campaign,id:string):Campaign
  return save(campaign,{...battle,pendingOpportunity:{...pending,attackerIds:pending.attackerIds.filter(attacker=>attacker!==id)}});
 }
 export function resolveWeaponCleave(campaign:Campaign,targetId:string,roll:number,damageRoll:number,secondD20?:number):Campaign {
- const battle=activeActor(campaign,'nighthawk');
- const equipped=nighthawkEquippedAttack(campaign);
+ const battle=campaign.companionEncounter?.weaponFollowup?.reaction?encounter(campaign):activeActor(campaign,'nighthawk');
+ const equipped=nighthawkEquippedAttack(campaign,battle.weaponFollowup?.weaponId);
  const weapon=ITEMS.find(item=>item.id===equipped?.weaponId);
  const target=battle.participants[targetId];
  if(!equipped||!weapon||!target?.armorClass)throw Error('Verified weapon and target AC required.');
@@ -1430,7 +1456,7 @@ export function resolveWeaponCleave(campaign:Campaign,targetId:string,roll:numbe
 }
 
 export function resolveWeaponTopple(campaign:Campaign,saveTotal:number):Campaign {
- const battle=activeActor(campaign,'nighthawk');
+ const battle=campaign.companionEncounter?.weaponFollowup?.reaction?encounter(campaign):activeActor(campaign,'nighthawk');
  const followup=battle.weaponFollowup;
  const weapon=followup?nighthawkEquippedAttack(campaign,followup.weaponId):null;
  if(followup?.kind!=='Topple'||!weapon||!Number.isSafeInteger(saveTotal)||Math.abs(saveTotal)>100)throw Error('A verified Constitution save total is required for Topple.');
@@ -1440,7 +1466,7 @@ export function resolveWeaponTopple(campaign:Campaign,saveTotal:number):Campaign
 }
 
 export function resolveWeaponPush(campaign:Campaign,distance:5|10,confirmedSize:boolean,groundSaves?:number[]):Campaign {
- const battle=activeActor(campaign,'nighthawk');
+ const battle=campaign.companionEncounter?.weaponFollowup?.reaction?encounter(campaign):activeActor(campaign,'nighthawk');
  const followup=battle.weaponFollowup;
  const target=followup?battle.participants[followup.targetId]:null;
  if(followup?.kind!=='Push'||!target||!confirmedSize||![5,10].includes(distance))throw Error('Confirm a Large or smaller target and choose a Push distance.');
@@ -1606,7 +1632,7 @@ export function attackUnifiedLightExtraWeapon(campaign:Campaign,targetId:string,
   secondD20,undefined,choice.itemId,undefined,undefined,attackMode,
   choice.mode==='thrown'?choice.normalRange:undefined,choice.mode==='thrown');
  const result=choice.mode==='thrown'?
-  spendThrownWeapon(attacked,ITEMS.find(i=>i.id===choice.itemId)!):attacked;
+  spendThrownWeapon(attacked,ITEMS.find(i=>i.id===choice.itemId)!,targetId):attacked;
  const updated=result.companionEncounter!;
  return {...result,encounterLoadout:campaign.encounterLoadout,
   companionEncounter:{...updated,weaponHands:choice.handPlan.hands,
@@ -1745,14 +1771,27 @@ export function attackWithThrownEquippedWeapon(campaign:Campaign,attackerId:stri
  const available=(weapon.id==='dagger'&&!campaign.characterIdentity?campaign.equipment?.daggers??0:0)+(campaign.inventoryLedger?.gear.find(g=>g.name===weapon.name)?.quantity??0);
  if(available<1)throw Error('Insufficient thrown weapons');
  const resolved=attackCompanionWithVerifiedStats(campaign,attackerId,targetId,roll,damageRoll,damageType,rangeFeet,secondD20,undefined,undefined,true);
- return spendThrownWeapon(resolved,weapon);
+ return spendThrownWeapon(resolved,weapon,targetId);
 }
 
-function spendThrownWeapon(campaign:Campaign,weapon:typeof ITEMS[number]):Campaign {
+function spendThrownWeapon(campaign:Campaign,weapon:typeof ITEMS[number],targetId?:string):Campaign {
  const source=weapon.id==='dagger'&&!campaign.characterIdentity&&(campaign.equipment?.daggers??0)>0?'daggers':weapon.name;
  const spent=spendUnifiedNighthawkInventory(campaign,source,1);
  const current=spent.companionEncounter!;
- return save(spent,{...current,...(current.basicPoison?.weaponId===weapon.id?{basicPoison:undefined}:{}),thrownWeaponsPendingRecovery:{...current.thrownWeaponsPendingRecovery,[source]:(current.thrownWeaponsPendingRecovery?.[source]??0)+1},log:[...current.log,'Thrown '+source+' awaiting DM recovery']});
+ // The target's square is the default landing point. The DM can adjudicate
+ // an alternate landing square; this is never an automatic recovered item.
+ const landed=targetId&&current.mode==='unified'&&current.phaseThree?
+  current.participants[targetId]:undefined;
+ const key='ordinary:'+weapon.id+':'+current.round+':'+current.turnIndex+':'+current.log.length;
+ const positions=landed?{...current.improvisedThrownLocations,
+  [key]:{name:weapon.name,itemId:weapon.id,x:landed.x,y:landed.y}}:
+  current.improvisedThrownLocations;
+ return save(spent,{...current,
+  ...(current.basicPoison?.weaponId===weapon.id?{basicPoison:undefined}:{}),
+  improvisedThrownLocations:positions,
+  thrownWeaponsPendingRecovery:{...current.thrownWeaponsPendingRecovery,
+   [source]:(current.thrownWeaponsPendingRecovery?.[source]??0)+1},
+  log:[...current.log,'Thrown '+source+(landed?' landed near ('+landed.x+', '+landed.y+')':'')+'; awaiting recovery']});
 }
 /** Return only thrown weapons explicitly recorded as expended in this encounter.
  * The DM confirms how many were actually recovered; unrecovered items remain spent.
@@ -1919,7 +1958,7 @@ export function attackImportedRogue(campaign:Campaign,targetId:string,roll:numbe
  if(!Number.isInteger(weaponDamageDice)||weaponDamageDice<1||weaponDamageDice>100)throw Error('Invalid weapon damage roll');
  const hit=hitRoll===20||(hitRoll!==1&&hitRoll+attackModifier>=targetAC+(battle.phaseThree&&battle.cover?.some(p=>p.x===target.x&&p.y===target.y)?2:0));
  const resolved=attackWithCampaignAmmunition(actual,item,(reserved,ammunitionName)=>attackCompanion(reserved,'nighthawk',targetId,roll,attackModifier,targetAC,weaponDamageDice+(hit?sneakDice.slice(diceCost*(critical?2:1)).reduce((a,b)=>a+b,0):0),damageModifier,weaponProfile.damageType??'Piercing',rangeFeet,secondD20,elvenAccuracyReroll,equipped.weaponId,poisonDie,ammunitionName,mode,thrown?weaponProfile.normalRange:undefined,!!extra&&thrown));
- const result=thrown?spendThrownWeapon(resolved,item):resolved;
+ const result=thrown?spendThrownWeapon(resolved,item,targetId):resolved;
  if(!hit)return commitExtra(result);
  const combat=result.companionEncounter!;
  const strikeDC=8+ch.proficiencyBonus+abilityModifier(ch.scores.dex);
@@ -2276,18 +2315,23 @@ export function quickDrawUnifiedWeapons(campaign:Campaign,
  * This wrapper never writes a permanent preferred-loadout change. */
 export function withUnifiedCarriedWeaponAttack(
  campaign:Campaign,weaponId:string,mode:OrdinaryAttackMode,
- resolve:(usingWeapon:Campaign)=>Campaign
+ resolve:(usingWeapon:Campaign)=>Campaign,pairedDrawWeaponId?:string
 ):Campaign{
  const battle=activeActor(campaign,'nighthawk');
  if(battle.mode!=='unified'||!campaign.characterIdentity)
   throw Error('An imported character in unified combat is required');
  const selected=unifiedCarriedWeaponChoices(campaign).find(p=>p.itemId===weaponId&&p.mode===mode);
  if(!selected)throw Error('This ordinary weapon is not carried or the attack mode is unavailable');
- if(!selected.handPlan.eligible)throw Error(selected.handPlan.reason??'Not enough free weapon interactions');
+ const plan=pairedDrawWeaponId?
+  planOrdinaryWeaponAttack(campaign,selected,{
+   hands:unifiedHeldWeapons(campaign),objectInteractionUsed:battle.weaponObjectInteractionUsed,
+   pairedDrawWeaponId
+  }):selected.handPlan;
+ if(!plan.eligible)throw Error(plan.reason??'Not enough free weapon interactions');
  const temporary:Campaign={...campaign,encounterLoadout:{
   ...campaign.encounterLoadout,weaponId,
   // Physical hands govern the attack, not the preferred offhand slot.
-  offhandWeaponId:selected.handPlan.hands.off
+  offhandWeaponId:plan.hands.off
  }};
  const resolved=resolve(temporary);
  const result=resolved.companionEncounter;
@@ -2295,12 +2339,12 @@ export function withUnifiedCarriedWeaponAttack(
   throw Error('The verified unified attack did not resolve');
  if(!result.participants.nighthawk?.actionUsed)
   throw Error('The verified attack did not consume the required action');
- const details=selected.handPlan.interactions.length?
-  ['Nighthawk '+selected.handPlan.interactions.join('; ')]:[];
+ const details=plan.interactions.length?
+  ['Nighthawk '+plan.interactions.join('; ')]:[];
  return {...resolved,encounterLoadout:campaign.encounterLoadout,
   companionEncounter:{...result,
-   weaponHands:selected.handPlan.hands,
-   weaponObjectInteractionUsed:selected.handPlan.objectInteractionUsed,
+   weaponHands:plan.hands,
+   weaponObjectInteractionUsed:plan.objectInteractionUsed,
    log:[...battle.log,...details,...result.log.slice(battle.log.length)]}
  };
 }

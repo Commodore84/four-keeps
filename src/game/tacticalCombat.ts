@@ -19,7 +19,7 @@ import {
  addCompanionEnemy,attackCompanion,attackCompanionWithVerifiedStats,attackImportedRogue,attackWithOffhandWeapon,attackWithThrownEquippedWeapon,
  castItemMagicMissile,castItemWeb,companionAttackRollMode,companionCanSee,companionLineOfSight,damageCompanion,declineTacticalOpportunity,endCompanionTurn,finishCompanionEncounter,healCompanion,
  importedRogueCunningAction,importedRogueSteadyAim,moveCompanion,nighthawkEquippedAttack,nighthawkEquippedDefense,pendingWebSave,primaryAttackLimit,resolveCompanionConcentrationSave,resolveCompanionDeathSave,resolveCompanionOpportunityAttack,
- resolveRogueKnockoutSave,resolveRoguePoisonSave,resolveTacticalIncomingHit,resolveWebTurnSave,resumeEnemyInterruptedMovement,startUnifiedEncounter,useCompanionAction,
+ resolveRogueKnockoutSave,resolveRoguePoisonSave,resolveWeaponCleave,resolveWeaponTopple,resolveTacticalIncomingHit,resolveWebTurnSave,resumeEnemyInterruptedMovement,startUnifiedEncounter,useCompanionAction,
  type CompanionEncounter,
 } from './companionEncounter';
 
@@ -106,7 +106,7 @@ function d20Pair(random:RollDie,advantage:boolean,disadvantage:boolean){
  return {a,b,kept};
 }
 type TacticalPlayerWeaponOptions={offhand?:boolean;thrown?:boolean;sneak?:boolean;cunning?:'Trip'|'Poison';
- weaponId?:string;attackMode?:OrdinaryAttackMode;lightExtraChoiceId?:string};
+ weaponId?:string;attackMode?:OrdinaryAttackMode;lightExtraChoiceId?:string;pairedDrawWeaponId?:string};
 /** Rolls the existing tactical dice and delegates all actual damage,
  * cover, action economy and object placement to unified combat. */
 export function tacticalImprovisedAttack(campaign:Campaign,targetId:string,
@@ -170,7 +170,8 @@ export function tacticalPlayerAttack(campaign:Campaign,targetId:string,options:T
     choices.find(p=>p.handPlan.eligible));
   if(!chosen?.itemId)throw Error('Select an owned and accessible ordinary weapon');
   return withUnifiedCarriedWeaponAttack(campaign,chosen.itemId,chosen.mode,using=>
-   tacticalPlayerAttackResolved(using,targetId,{...options,weaponId:chosen.itemId,attackMode:chosen.mode},random));
+   tacticalPlayerAttackResolved(using,targetId,{...options,weaponId:chosen.itemId,attackMode:chosen.mode},random),
+   options.pairedDrawWeaponId);
  }
  return tacticalPlayerAttackResolved(campaign,targetId,options,random);
 }
@@ -406,6 +407,23 @@ export function tacticalPlayerSpell(campaign:Campaign,spell:string,targetId:stri
  throw Error('This spell requires DM adjudication.');
 }
 
+/** A normal tactical roll for a post-hit mastery follow-up, including
+ * masteries that arose on a Reaction during the enemy's turn. */
+export function tacticalMasteryTopple(campaign:Campaign,random=rollDie):Campaign{
+ const followup=campaign.companionEncounter?.weaponFollowup;
+ if(followup?.kind!=='Topple')throw Error('No pending Topple mastery');
+ return resolveWeaponTopple(campaign,die(random,20)+npcAbility(campaign,followup.targetId,'con'));
+}
+export function tacticalMasteryCleave(campaign:Campaign,targetId:string,random=rollDie):Campaign{
+ const followup=campaign.companionEncounter?.weaponFollowup;
+ if(followup?.kind!=='Cleave')throw Error('No pending Cleave mastery');
+ const weapon=ITEM_BY_ID[followup.weaponId],attack=nighthawkEquippedAttack(campaign,followup.weaponId);
+ if(!weapon||!attack)throw Error('The Cleave weapon must be an owned, verified weapon');
+ const mode=companionAttackRollMode(campaign,'nighthawk',targetId,weapon.id);
+ const {a,b,kept}=d20Pair(random,!!mode.attackAdvantage,!!mode.attackDisadvantage);
+ const damage=rollDamage(attack.damageDice,kept===20,random);
+ return resolveWeaponCleave(campaign,targetId,a,damage,b);
+}
 export function resolveTacticalReaction(campaign:Campaign,accept:boolean|'shield',random=rollDie,weaponChoiceId?:string):Campaign{
  const {battle,state}=combat(campaign);
  if(state.pendingHit)return resolveTacticalIncomingHit(campaign,accept);
@@ -427,7 +445,7 @@ export function resolveTacticalReaction(campaign:Campaign,accept:boolean|'shield
   const {kept}=d20Pair(random,!!mode.attackAdvantage,!!mode.attackDisadvantage);
   const damage=selected.damageDice==='1'?1:rollDamage(selected.damageDice,kept===20,random);
   const resolved=resolveCompanionOpportunityAttack(campaign,'nighthawk',id,kept,
-   selected.attackBonus,target.armorClass,damage,selected.damageModifier,selected.damageType,!!readied);
+   selected.attackBonus,target.armorClass,damage,selected.damageModifier,selected.damageType,!!readied,selected.itemId);
   const current=resolved.companionEncounter!;
   return {...resolved,companionEncounter:{...current,weaponHands:selected.hands,
    // No free object interaction can be consumed outside the player's turn.

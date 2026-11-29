@@ -185,7 +185,7 @@ const isTwoHanded=(item:Item,mode:OrdinaryAttackMode)=>mode==='versatile'||
  * Bonus Action attacks have no Attack-action weapon interaction. */
 export function planOrdinaryWeaponAttack(
  campaign:Campaign,profile:OrdinaryWeaponAttack,
- context?:{hands?:CombatWeaponHands;objectInteractionUsed?:boolean;distinctWeaponId?:string}
+ context?:{hands?:CombatWeaponHands;objectInteractionUsed?:boolean;distinctWeaponId?:string;pairedDrawWeaponId?:string}
 ):CombatWeaponHandPlan{
  const current=context?.hands?{...context.hands}:combatHeldWeapons(campaign);
  const interactionUsed=context?.objectInteractionUsed??!!campaign.combat?.objectInteractionUsed;
@@ -199,6 +199,16 @@ export function planOrdinaryWeaponAttack(
  if(!item)return fail('Weapon not in the ordinary catalog.');
  const twoHands=isTwoHanded(item,profile.mode);
  const shield=!!campaign.encounterLoadout?.shieldId;
+ const pairedId=context?.pairedDrawWeaponId;
+ const paired=pairedId?weapons.find(w=>w.id===pairedId):undefined;
+ if(pairedId&&(!paired||!hasOrdinaryQuickDraw(campaign)||profile.action!=='action'||
+   profile.mode==='thrown'||profile.mode==='ranged'||twoHands||isTwoHanded(paired,'melee')||
+   shield||current.main||current.off||profile.ammoName))
+  return fail('Quick Draw on the Attack action requires two free hands, the earned feat, and two one-handed weapons.');
+ if(paired&&ownedQuantity(campaign,item.name)<(paired.id===item.id?2:1))
+  return fail('Not enough physical weapon copies for Quick Draw.');
+ if(paired&&ownedQuantity(campaign,paired.name)<(paired.id===item.id?2:1))
+  return fail('The second Quick Draw weapon is not carried.');
  if(twoHands&&shield)return fail('Two hands required; the shield occupies one.');
  const hasAmmo=!!profile.ammoName;
  const freeLoadingHand=hasAmmo&&!twoHands;
@@ -262,7 +272,14 @@ export function planOrdinaryWeaponAttack(
   }
   if(!drawnByThrown){
    if(!spend('draw',item.name))return fail('No interaction remains to draw '+item.name+'.');
-   if(twoHands||!hands.main)hands.main=item.id;
+   if(paired){
+    // Quick Draw doubles this exact Attack-action DRAW, not a free
+    // object interaction and not a simultaneous draw-plus-stow.
+    if(!interactions.at(-1)?.includes('(Attack interaction)'))
+     return fail('Quick Draw pair requires the Attack-action interaction.');
+    interactions[interactions.length-1]='draw '+item.name+' and '+paired.name+' (Quick Draw Attack interaction)';
+    hands.main=item.id;hands.off=paired.id;
+   }else if(twoHands||!hands.main)hands.main=item.id;
    else hands.off=item.id;
   }else{
    interactions.push('draw '+item.name+' (Thrown property)');

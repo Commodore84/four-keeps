@@ -1,10 +1,11 @@
 import {describe,it,expect} from 'vitest';
 import {newCampaign,type Campaign} from './campaign';
+import {createCharacterDraft} from '../app/CharacterCreator';
 import {beginAdventureSession,proposeAdventureEncounter} from './adventureSession';
-import {companionOpportunityCandidates,endCompanionTurn,unifiedHeldWeapons} from './companionEncounter';
+import {companionOpportunityCandidates,endCompanionTurn,unifiedHeldWeapons,resolveWeaponPush} from './companionEncounter';
 import {
  startTacticalEncounter,tacticalAction,tacticalEndTurn,executeDmTactics,
- tacticalReactionWeaponChoices,resolveTacticalReaction,
+ tacticalReactionWeaponChoices,resolveTacticalReaction,tacticalMasteryTopple,tacticalMasteryCleave,
 } from './tacticalCombat';
 
 const scenario=(enemyX:number)=>({
@@ -40,6 +41,78 @@ function enemyTurn(c:Campaign,x:number){
 }
 const reload=(c:Campaign)=>JSON.parse(JSON.stringify(c)) as Campaign;
 
+function mastered(c:Campaign,weapon:string):Campaign{
+ const build=createCharacterDraft();
+ build.selections.classChoices={'weapon-mastery':[weapon]};
+ const physical=weapon.toLowerCase();
+ const gear=c.inventoryLedger?.gear??[];
+ return {...c,characterBuild:build,
+  inventoryLedger:{...c.inventoryLedger!,gear:gear.some(g=>g.name===weapon)?
+   gear:[...gear,{name:weapon,quantity:1}]},
+  companionEncounter:{...c.companionEncounter!,weaponHands:{main:physical}}};
+}
+
+describe('2024 weapon masteries on verified held reaction attacks',()=>{
+ it('Sap from a held Longsword triggers after a successful opportunity attack',()=>{
+  const pending=enemyTurn(mastered(fighter(2),'Longsword'),3);
+  const resolved=resolveTacticalReaction(pending,true,roll,'longsword');
+  expect(resolved.companionEncounter?.weaponSap?.bandit).toEqual(expect.objectContaining({round:expect.any(Number)}));
+  expect(resolved.companionEncounter?.participants.nighthawk.reactionUsed).toBe(true);
+  expect(resolved.companionEncounter?.log.at(-1)).toContain('Sap');
+ });
+ it('Vex from Shortsword reaction applies only after a damaging hit',()=>{
+  const pending=enemyTurn(mastered(fighter(2),'Shortsword'),3);
+  const resolved=resolveTacticalReaction(pending,true,roll,'shortsword');
+  expect(resolved.companionEncounter?.weaponVex?.target).toBe('bandit');
+  expect(resolved.companionEncounter?.weaponVex?.round).toBe(pending.companionEncounter?.round);
+ });
+ it('Graze from missed Glaive reach reaction deals only the ability modifier',()=>{
+  const pending=enemyTurn(mastered(fighter(3),'Glaive'),4);
+  const before=pending.companionEncounter!.participants.bandit.hp;
+  const missed=resolveTacticalReaction(pending,true,faces=>faces===20?1:2,'glaive');
+  expect(before-missed.companionEncounter!.participants.bandit.hp).toBe(3);
+  expect(missed.companionEncounter?.log.at(-1)).toContain('Graze');
+  expect(missed.companionEncounter?.participants.nighthawk.reactionUsed).toBe(true);
+ });
+ it('Push from a readied or Opportunity reaction can resolve before enemy movement resumes',()=>{
+  const pending=enemyTurn(mastered(fighter(2),'Greatclub'),3);
+  const attacked=resolveTacticalReaction(pending,true,roll,'greatclub');
+  expect(attacked.companionEncounter?.weaponFollowup?.kind).toBe('Push');
+  const pushed=resolveWeaponPush(attacked,5,true);
+  expect(pushed.companionEncounter?.participants.bandit.x).toBe(3);
+  expect(pushed.companionEncounter?.weaponFollowup).toBeUndefined();
+ });
+ it('Cleave after a reaction uses the held weapon instead of the preferred shortbow',()=>{
+  const c=mastered(fighter(2),'Greataxe');
+  const battle=c.companionEncounter!,bandit=battle.participants.bandit;
+  const withEnemy={...c,companionEncounter:{...battle,participants:{...battle.participants,
+   'bandit-two':{...bandit,x:2,y:2,hp:20,maxHp:20}}}};
+  const pending=enemyTurn(withEnemy,3);
+  const hit=resolveTacticalReaction(pending,true,roll,'greataxe');
+  expect(hit.companionEncounter?.weaponFollowup?.kind).toBe('Cleave');
+  const hp=hit.companionEncounter!.participants['bandit-two'].hp;
+  const cleaved=tacticalMasteryCleave(hit,'bandit-two',roll);
+  expect(cleaved.companionEncounter!.participants['bandit-two'].hp).toBeLessThan(hp);
+  expect(cleaved.companionEncounter?.cleaveUsed).toBe(true);
+  expect(cleaved.companionEncounter?.participants.nighthawk.reactionUsed).toBe(true);
+  expect(cleaved.encounterLoadout?.weaponId).toBe('shortbow');
+ });
+ it('Slow and Topple react with the existing mastery state and DM followup',()=>{
+  const pending=enemyTurn(mastered(fighter(2),'Club'),3);
+  const speed=pending.companionEncounter!.participants.bandit.speedFeet;
+  const slowed=resolveTacticalReaction(pending,true,roll,'club');
+  expect(slowed.companionEncounter!.participants.bandit.speedFeet).toBe(speed-10);
+  expect(slowed.companionEncounter?.weaponSlow?.bandit).toBe(speed);
+  const topple=enemyTurn(mastered(fighter(2),'Quarterstaff'),3);
+  const resolved=resolveTacticalReaction(topple,true,roll,'quarterstaff');
+  expect(resolved.companionEncounter?.weaponFollowup).toMatchObject({
+   kind:'Topple',targetId:'bandit',weaponId:'quarterstaff'
+  });
+  const toppled=tacticalMasteryTopple(resolved,()=>1);
+  expect(toppled.companionEncounter?.participants.bandit.conditions).toContain('Prone');
+  expect(toppled.companionEncounter?.weaponFollowup).toBeUndefined();
+ });
+});
 describe('2024 weapon reactions on the original tactical engine',()=>{
  it('opportunity attacks use the physically held dagger in the offhand, not the preferred shortbow',()=>{
   const initial=withHands(fighter(2),'shortbow','dagger');

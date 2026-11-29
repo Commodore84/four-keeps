@@ -4172,3 +4172,246 @@ test('iPhone Rogue Sneak Attack on held Nick dagger uses real action economy',as
  await page.reload();
  expect((await saved(page)).companionEncounter.participants.nighthawk.rogueSneakUsed).toBe(true);
 });
+
+test('iPhone Attack-action Quick Draw pair and physical thrown dagger pickup',async({page})=>{
+ test.setTimeout(90000);
+ await page.setViewportSize({width:390,height:844});
+ await page.addInitScript(()=>{Math.random=()=>0.01;});
+ await createAndImport(page,'fighter');
+ await page.evaluate(async()=>{
+  const db=await new Promise<IDBDatabase>((resolve,reject)=>{
+   const r=indexedDB.open('four-keeps-local',1);
+   r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
+  });
+  const tx=db.transaction('campaigns','readwrite'),store=tx.objectStore('campaigns');
+  const campaigns=await new Promise<any[]>(resolve=>{const r=store.getAll();r.onsuccess=()=>resolve(r.result);});
+  const c=campaigns[0];
+  const gear=c.inventoryLedger?.gear??[];
+  for(const [name,count] of [['Shortbow',1],['Shortsword',1],['Dagger',2],['Scimitar',1],['Arrows',20]] as const){
+   const existing=gear.find((row:{name:string})=>row.name===name);
+   if(existing)existing.quantity=Math.max(existing.quantity,count);
+   else gear.push({name,quantity:count});
+  }
+  c.inventoryLedger={...(c.inventoryLedger??{currency:{CP:0,SP:0,EP:0,GP:0,PP:0}}),gear};
+  c.encounterLoadout={...c.encounterLoadout,weaponId:'shortsword',offhandWeaponId:'scimitar',shieldId:undefined};
+  c.character={...c.character,level:4,proficiencyBonus:2};
+  c.characterBuild.selections.classChoices={
+   ...c.characterBuild.selections.classChoices,
+   'weapon-mastery':['Scimitar','Shortsword','Dagger'],
+   'fighting-style':['Two-Weapon Fighting']
+  };
+  c.importedEarnedFeats=[{level:4,name:'Dual Wielder',legacyApproved:true}];
+  store.put(c);
+  await new Promise<void>((resolve,reject)=>{tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);});
+  db.close();
+  localStorage.setItem('four-keeps-access-code','browser-test-code');
+  localStorage.setItem('four-keeps-dm-mode','on');
+ });
+ await page.route('**/api/dm',async route=>{
+  const request=route.request().postDataJSON();
+  const shared={worldUpdates:{},newFacts:[]};
+  if(request.tacticalTurn){
+   const actor=request.gameState.tactical.active;
+   await route.fulfill({json:{...shared,narration:'The enemy holds position.',tacticalActions:[
+    {kind:'action',actor,action:'Dodge'},{kind:'end',actor}
+   ]}});return;
+  }
+  if(request.opening){await route.fulfill({json:{...shared,narration:'A bandit guards a narrow path.'}});return;}
+  await route.fulfill({json:{...shared,narration:'The bandit approaches with a weapon ready.',
+   combatStart:{enemyName:'Road bandit',battlefield:{
+    size:8,objective:'Survive the bandit.',artwork:'forest-ruins-test.svg',
+    actors:[{id:'bandit',label:'Road bandit',profile:'bandit',side:'enemies',square:{x:2,y:1}},
+     {id:'guard',label:'Watchguard',profile:'guard',side:'allies',square:{x:6,y:5}}],
+    starts:[{x:1,y:1}],difficult:[],obstacles:[],exits:[{x:0,y:1}]
+   }}
+  }});
+ });
+ await page.reload();
+ await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+ await page.getByRole('button',{name:'Continue Adventure'}).click();
+ await expect.poll(async()=> (await saved(page))?.journal?.some((entry:any)=>entry.id?.endsWith('-dm-opening'))).toBe(true);
+ const composer=page.getByLabel('Message the Dungeon Master');
+ await composer.fill('The bandit advances. I prepare to fight.');
+ await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
+ const panel=page.getByRole('region',{name:'Tactical battlefield'});
+ await expect(panel.getByRole('button',{name:'Roll initiative'})).toBeVisible();
+ await panel.getByRole('button',{name:'Roll initiative'}).click();
+ await page.evaluate(async()=>{
+  const db=await new Promise<IDBDatabase>((resolve,reject)=>{
+   const r=indexedDB.open('four-keeps-local',1);
+   r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
+  });
+  const tx=db.transaction('campaigns','readwrite'),store=tx.objectStore('campaigns');
+  const items=await new Promise<any[]>(resolve=>{const r=store.getAll();r.onsuccess=()=>resolve(r.result);});
+  const c=items[0],b=c.companionEncounter;
+  b.order=['nighthawk','bandit','guard'];b.turnIndex=0;
+  b.participants.bandit.hp=120;b.participants.bandit.maxHp=120;
+  b.participants.guard.x=3;b.participants.guard.y=1;
+  b.weaponHands={};b.weaponObjectInteractionUsed=false;
+  store.put(c);
+  await new Promise<void>((resolve,reject)=>{tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);});
+  db.close();
+ });
+ await page.reload();
+ await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+ await page.getByRole('button',{name:'Continue Adventure'}).click();
+ const tactical=page.getByRole('region',{name:'Tactical battlefield'});
+
+
+ const controls=tactical.getByLabel('Dual Wielder Quick Draw controls');
+ await controls.locator('summary').click();
+ await tactical.getByLabel('Tactical attack weapon').selectOption('shortsword');
+ await controls.getByLabel('Attack Quick Draw partner').selectOption('dagger');
+ await tactical.getByRole('button',{name:'Attack target'}).click();
+ await expect.poll(async()=> (await saved(page))?.companionEncounter?.weaponHands?.off).toBe('dagger');
+ const paired=await saved(page);
+ expect(paired.companionEncounter.weaponHands).toMatchObject({main:'shortsword',off:'dagger'});
+ expect(paired.companionEncounter.weaponObjectInteractionUsed).toBe(false);
+ expect(paired.companionEncounter.log.some((l:string)=>l.includes('Quick Draw Attack interaction'))).toBe(true);
+ const extra=tactical.getByLabel('Light and Dual Wielder extra attacks');
+ const picker=extra.getByLabel('Choose Light extra attack');
+ await picker.selectOption('nick:dagger:thrown');
+ await extra.getByRole('button',{name:'Nick strike'}).click();
+ await expect.poll(async()=> (await saved(page))?.companionEncounter?.thrownWeaponsPendingRecovery?.Dagger).toBe(1);
+ const thrown=await saved(page);
+ const landed=Object.entries(thrown.companionEncounter.improvisedThrownLocations??{})
+  .find(([key])=>key.startsWith('ordinary:')) as [string,{name:string;x:number;y:number;recovered?:boolean}]|undefined;
+ expect(landed).toBeDefined();
+ expect(landed?.[1]).toMatchObject({name:'Dagger',x:2,y:1});
+ expect(thrown.inventoryLedger.gear.find((g:{name:string})=>g.name==='Dagger').quantity).toBe(1);
+ await tactical.screenshot({path:'test-results/iphone-attack-quickdraw-ordinary-thrown-pickup.png'});
+ const improvised=tactical.getByLabel('Improvised weapon controls');
+ await improvised.locator('summary').click();
+ await improvised.getByRole('button',{name:'Recover Dagger'}).click();
+ await expect.poll(async()=> (await saved(page))?.companionEncounter?.thrownWeaponsPendingRecovery?.Dagger).toBe(0);
+ const recovered=await saved(page);
+ expect(recovered.inventoryLedger.gear.find((g:{name:string})=>g.name==='Dagger').quantity).toBe(2);
+ expect(recovered.companionEncounter.improvisedThrownLocations[landed![0]].recovered).toBe(true);
+ expect(recovered.companionEncounter.weaponObjectInteractionUsed).toBe(true);
+ await page.reload();
+ expect((await saved(page)).companionEncounter.improvisedThrownLocations[landed![0]].recovered).toBe(true);
+});
+
+test('iPhone reaction Topple mastery resolves within original tactical screen',async({page})=>{
+ test.setTimeout(90000);
+ await page.setViewportSize({width:390,height:844});
+ await page.addInitScript(()=>{Math.random=()=>0.6;});
+ await createAndImport(page,'fighter');
+ await page.evaluate(async()=>{
+  const db=await new Promise<IDBDatabase>((resolve,reject)=>{
+   const r=indexedDB.open('four-keeps-local',1);
+   r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
+  });
+  const tx=db.transaction('campaigns','readwrite'),store=tx.objectStore('campaigns');
+  const campaigns=await new Promise<any[]>(resolve=>{const r=store.getAll();r.onsuccess=()=>resolve(r.result);});
+  const c=campaigns[0];
+  const gear=c.inventoryLedger?.gear??[];
+  for(const [name,count] of [['Shortbow',1],['Shortsword',1],['Dagger',2],['Quarterstaff',1],['Scimitar',1],['Arrows',20]] as const){
+   const existing=gear.find((row:{name:string})=>row.name===name);
+   if(existing)existing.quantity=Math.max(existing.quantity,count);
+   else gear.push({name,quantity:count});
+  }
+  c.inventoryLedger={...(c.inventoryLedger??{currency:{CP:0,SP:0,EP:0,GP:0,PP:0}}),gear};
+  c.encounterLoadout={...c.encounterLoadout,weaponId:'shortsword',offhandWeaponId:'scimitar',shieldId:undefined};
+  c.character={...c.character,level:4,proficiencyBonus:2};
+  c.characterBuild.selections.classChoices={
+   ...c.characterBuild.selections.classChoices,
+   'weapon-mastery':['Quarterstaff','Shortsword','Dagger'],
+   'fighting-style':['Two-Weapon Fighting']
+  };
+  c.importedEarnedFeats=[{level:4,name:'Dual Wielder',legacyApproved:true}];
+  store.put(c);
+  await new Promise<void>((resolve,reject)=>{tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);});
+  db.close();
+  localStorage.setItem('four-keeps-access-code','browser-test-code');
+  localStorage.setItem('four-keeps-dm-mode','on');
+ });
+ await page.route('**/api/dm',async route=>{
+  const request=route.request().postDataJSON();
+  const shared={worldUpdates:{},newFacts:[]};
+  if(request.tacticalTurn){
+   const actor=request.gameState.tactical.active;
+   await route.fulfill({json:{...shared,narration:'The enemy holds position.',tacticalActions:[
+    {kind:'action',actor,action:'Dodge'},{kind:'end',actor}
+   ]}});return;
+  }
+  if(request.opening){await route.fulfill({json:{...shared,narration:'A bandit guards a narrow path.'}});return;}
+  await route.fulfill({json:{...shared,narration:'The bandit approaches with a weapon ready.',
+   combatStart:{enemyName:'Road bandit',battlefield:{
+    size:8,objective:'Survive the bandit.',artwork:'forest-ruins-test.svg',
+    actors:[{id:'bandit',label:'Road bandit',profile:'bandit',side:'enemies',square:{x:2,y:1}},
+     {id:'guard',label:'Watchguard',profile:'guard',side:'allies',square:{x:6,y:5}}],
+    starts:[{x:1,y:1}],difficult:[],obstacles:[],exits:[{x:0,y:1}]
+   }}
+  }});
+ });
+ await page.reload();
+ await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+ await page.getByRole('button',{name:'Continue Adventure'}).click();
+ await expect.poll(async()=> (await saved(page))?.journal?.some((entry:any)=>entry.id?.endsWith('-dm-opening'))).toBe(true);
+ const composer=page.getByLabel('Message the Dungeon Master');
+ await composer.fill('The bandit advances. I prepare to fight.');
+ await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
+ const panel=page.getByRole('region',{name:'Tactical battlefield'});
+ await expect(panel.getByRole('button',{name:'Roll initiative'})).toBeVisible();
+ await panel.getByRole('button',{name:'Roll initiative'}).click();
+ await page.evaluate(async()=>{
+  const db=await new Promise<IDBDatabase>((resolve,reject)=>{
+   const r=indexedDB.open('four-keeps-local',1);
+   r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
+  });
+  const tx=db.transaction('campaigns','readwrite'),store=tx.objectStore('campaigns');
+  const items=await new Promise<any[]>(resolve=>{const r=store.getAll();r.onsuccess=()=>resolve(r.result);});
+  const c=items[0],b=c.companionEncounter;
+  b.order=['nighthawk','bandit','guard'];b.turnIndex=0;
+  b.participants.bandit.hp=120;b.participants.bandit.maxHp=120;
+  b.participants.guard.x=3;b.participants.guard.y=1;
+  b.weaponHands={};b.weaponObjectInteractionUsed=false;
+  store.put(c);
+  await new Promise<void>((resolve,reject)=>{tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);});
+  db.close();
+ });
+ await page.reload();
+ await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+ await page.getByRole('button',{name:'Continue Adventure'}).click();
+ const tactical=page.getByRole('region',{name:'Tactical battlefield'});
+
+
+ await page.evaluate(async()=>{
+  const db=await new Promise<IDBDatabase>((resolve,reject)=>{
+   const r=indexedDB.open('four-keeps-local',1);
+   r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
+  });
+  const tx=db.transaction('campaigns','readwrite'),store=tx.objectStore('campaigns');
+  const c=(await new Promise<any[]>(resolve=>{const r=store.getAll();r.onsuccess=()=>resolve(r.result);}))[0];
+  const b=c.companionEncounter;
+  b.weaponHands={main:'quarterstaff',off:undefined};
+  b.participants.nighthawk.reactionUsed=false;
+  b.participants.bandit.x=2;b.participants.bandit.y=1;
+  b.pendingOpportunity={moverId:'bandit',attackerIds:['nighthawk'],
+   from:{x:2,y:1},to:{x:3,y:1},destination:{x:3,y:1}};
+  store.put(c);
+  await new Promise<void>((resolve,reject)=>{tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);});
+  db.close();
+ });
+ await page.reload();
+ await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+ await page.getByRole('button',{name:'Continue Adventure'}).click();
+ const field=page.getByRole('region',{name:'Tactical battlefield'});
+ const opportunity=field.getByRole('group',{name:'Opportunity attack reaction'});
+ await expect(opportunity).toBeVisible();
+ const choice=opportunity.getByLabel('Opportunity weapon');
+ await choice.selectOption('quarterstaff');
+ await opportunity.getByRole('button',{name:'Opportunity attack'}).click();
+ await expect.poll(async()=> (await saved(page))?.companionEncounter?.weaponFollowup?.kind).toBe('Topple');
+ const followup=field.getByLabel('Tactical weapon mastery follow-up');
+ await expect(followup).toContainText('Topple mastery');
+ await field.screenshot({path:'test-results/iphone-reaction-topple-followup.png'});
+ await followup.getByRole('button',{name:'Roll target Constitution save'}).click();
+ await expect.poll(async()=> (await saved(page))?.companionEncounter?.weaponFollowup).toBeUndefined();
+ const after=await saved(page);
+ expect(after.companionEncounter.participants.nighthawk.reactionUsed).toBe(true);
+ expect(after.companionEncounter.log.some((l:string)=>l.includes('Topple · Constitution save'))).toBe(true);
+ await page.reload();
+ expect((await saved(page)).companionEncounter.weaponFollowup).toBeUndefined();
+});

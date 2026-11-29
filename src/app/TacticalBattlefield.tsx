@@ -4,13 +4,13 @@ import {ClassicCombatMapFrame} from './ClassicCombatMapFrame';
 import {ClassicCombatGrid,ClassicCombatResources,ClassicInitiativeList,classicCombatCellBase} from './ClassicCombatPresentation';
 import {UserRound,Swords} from 'lucide-react';
 import {distanceFeet,squareKey,type Square} from '../game/combatScenario';
-import {improvisedAttackChoices,pickUpImprovisedSceneObject,recoverImprovisedThrownAtLocation,nighthawkEquippedAttack,unifiedCarriedWeaponChoices,unifiedLightExtraChoices,unifiedHeldWeapons,stowUnifiedHeldWeapon,quickDrawUnifiedWeapons,pendingWebSave,previewCompanionMovement,primaryAttackLimit,resolveWebTurnSave,setPlayerLoadout,standCompanionFromProne} from '../game/companionEncounter';
+import {improvisedAttackChoices,pickUpImprovisedSceneObject,recoverImprovisedThrownAtLocation,nighthawkEquippedAttack,unifiedCarriedWeaponChoices,unifiedLightExtraChoices,unifiedHeldWeapons,stowUnifiedHeldWeapon,quickDrawUnifiedWeapons,resolveWeaponPush,pendingWebSave,previewCompanionMovement,primaryAttackLimit,resolveWebTurnSave,setPlayerLoadout,standCompanionFromProne} from '../game/companionEncounter';
 import {ITEM_BY_ID} from '../game/creationEquipment';
 import {weaponAttackProfile} from '../game/weaponAttackProfile';
 import {hasOrdinaryQuickDraw,ownedOrdinaryWeapons} from '../game/ordinaryWeaponCombat';
 import {
  escapeTacticalGrapple,finishTacticalEncounter,resolveTacticalConcentration,resumeTacticalMovement,resolveTacticalReaction,rollDie,startTacticalEncounter,tacticalAction,tacticalDeathSave,tacticalEndTurn,tacticalMove,
- tacticalImprovisedAttack,tacticalPlayerAttack,tacticalPlayerSpell,tacticalReactionWeaponChoices,type TacticalAction,
+ tacticalImprovisedAttack,tacticalPlayerAttack,tacticalPlayerSpell,tacticalReactionWeaponChoices,tacticalMasteryTopple,tacticalMasteryCleave,type TacticalAction,
 } from '../game/tacticalCombat';
 import {abilityModifier} from '../game/checks';
 
@@ -34,6 +34,9 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
  const [lightExtraChoiceId,setLightExtraChoiceId]=useState('');
  const [quickMainId,setQuickMainId]=useState('');
  const [quickOffId,setQuickOffId]=useState('');
+ const [quickAttackPartnerId,setQuickAttackPartnerId]=useState('');
+ const [masterySizeConfirmed,setMasterySizeConfirmed]=useState(false);
+ const [masteryCleaveTarget,setMasteryCleaveTarget]=useState('');
  const [lightExtraSneak,setLightExtraSneak]=useState(false);
  const [readyWeaponChoice,setReadyWeaponChoice]=useState('');
  const [opportunityWeaponChoice,setOpportunityWeaponChoice]=useState('');
@@ -115,6 +118,10 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
  const quickFirst=quickWeaponOptions.find(item=>item.id===quickMainId)?.id??quickWeaponOptions[0]?.id??'';
  const quickSecond=quickWeaponOptions.find(item=>item.id===quickOffId)?.id??
   quickWeaponOptions.find(item=>item.id!==quickFirst)?.id??quickFirst;
+ const attackQuickDrawAvailable=!!dualQuickDraw&&!held.main&&!held.off&&!campaign.encounterLoadout?.shieldId&&
+  !!chosenAttack?.itemId&&chosenAttack.mode==='melee';
+ const attackQuickDrawPartner=attackQuickDrawAvailable&&
+  quickWeaponOptions.some(item=>item.id===quickAttackPartnerId)?quickAttackPartnerId:undefined;
  const improvisedChoices=battle?.mode==='unified'&&battle.status==='active'&&campaign.characterIdentity?
   improvisedAttackChoices(campaign):[];
  const improvisedChoice=improvisedChoices.find(choice=>choice.key===improvisedChoiceId)??improvisedChoices[0];
@@ -275,6 +282,36 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
     <button type="button" className={button} aria-label="Zoom in" disabled={zoom>=2.5} onClick={()=>setZoom(value=>Math.min(2.5,value+0.25))}>+</button>
    </div>
   </ClassicCombatMapFrame>
+  {!setup&&battle?.weaponFollowup&&<div aria-label="Tactical weapon mastery follow-up"
+   className="rounded-lg border border-gold/40 bg-panel p-2 text-xs space-y-2">
+    <p>{battle.weaponFollowup.kind} mastery · {label(battle.weaponFollowup.targetId)}</p>
+    {battle.weaponFollowup.kind==='Topple'&&
+     <button type="button" className={button} disabled={saving}
+      onClick={()=>void apply(()=>tacticalMasteryTopple(campaign),'Topple Constitution save resolved.')}>
+      Roll target Constitution save
+     </button>}
+    {battle.weaponFollowup.kind==='Push'&&<div className="flex flex-wrap items-center gap-2">
+     <label><input type="checkbox" checked={masterySizeConfirmed}
+      onChange={e=>setMasterySizeConfirmed(e.target.checked)}/> DM confirms target is Large or smaller</label>
+     {([5,10] as const).map(feet=><button key={feet} type="button" className={button}
+      disabled={saving||!masterySizeConfirmed}
+      onClick={()=>void apply(()=>resolveWeaponPush(campaign,feet,true),
+       'Push moved target '+feet+' feet.')}>Push {feet} ft</button>)}
+    </div>}
+    {battle.weaponFollowup.kind==='Cleave'&&<div className="flex flex-wrap items-center gap-2">
+     <select className={button} aria-label="Cleave secondary target" value={masteryCleaveTarget}
+      onChange={e=>setMasteryCleaveTarget(e.target.value)}>
+      <option value="">Choose another target</option>
+      {Object.entries(battle.participants).filter(([id,actor])=>actor.faction!==player?.faction&&actor.hp>0&&
+       id!==battle.weaponFollowup?.targetId&&
+       distanceFeet(actor,battle.participants[battle.weaponFollowup!.targetId])<=5).map(([id])=>
+        <option value={id} key={id}>{label(id)}</option>)}
+     </select>
+     <button type="button" className={button} disabled={saving||!masteryCleaveTarget}
+      onClick={()=>void apply(()=>tacticalMasteryCleave(campaign,masteryCleaveTarget),
+       'Cleave follow-up resolved.')}>Cleave</button>
+    </div>}
+   </div>}
   {!setup&&isPlayer&&!awaitingPlayer&&<>
    {campaign.characterIdentity&&<div className="flex flex-wrap items-center gap-2 rounded-lg border border-gold/25 p-2 text-xs" aria-label="Carried weapon controls">
     <select aria-label="Tactical attack weapon" value={chosenAttack?.id??''} onChange={event=>{setAttackWeaponId(event.target.value);setMode('weapon');}} className="min-w-0 flex-1 rounded border border-gold/40 bg-panel p-2">
@@ -303,12 +340,21 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
      <button className={button} type="button" disabled={saving||!!battle?.weaponObjectInteractionUsed||!held.main&&!held.off}
       onClick={()=>void apply(()=>quickDrawUnifiedWeapons(campaign,{kind:'stow'}),'Quick Draw stowed held weapons.')}>Stow held weapons</button>
      <span className="opacity-70">One object interaction, no Action or Bonus Action.</span>
+     <label className="flex items-center gap-1">Attack-action paired draw
+      <select className={button} aria-label="Attack Quick Draw partner" value={attackQuickDrawPartner??''}
+       disabled={!attackQuickDrawAvailable}
+       onChange={e=>setQuickAttackPartnerId(e.target.value)}>
+       <option value="">No paired draw</option>
+       {quickWeaponOptions.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
+      </select>
+     </label>
+     <span className="opacity-70">When attacking from empty hands, Quick Draw can draw a second weapon with the Attack interaction without spending your object interaction.</span>
     </div>
    </details>}
    {campaign.characterIdentity&&<details aria-label="Improvised weapon controls" className="rounded-lg border border-white/20 p-2 text-xs">
-    <summary className="cursor-pointer font-semibold">Improvised weapons · 1d4</summary>
+    <summary className="cursor-pointer font-semibold">Improvised objects &amp; thrown gear</summary>
     <div className="space-y-2 pt-2">
-     <p className="opacity-75">Objects must come from the DM's scene. Pickup uses the free object interaction; damage type needs DM approval. Throw range: 20/60 ft.</p>
+     <p className="opacity-75">Objects must come from the DM's scene. Pickup uses the free object interaction; damage type needs DM approval. Improvised throw range: 20/60 ft. Ordinary thrown gear lands near the target square unless the DM determines otherwise.</p>
      {nearbyThrown.map(([key,object])=><button key={key} type="button" className={button}
        disabled={saving||!!battle?.weaponObjectInteractionUsed}
        onClick={()=>void apply(()=>recoverImprovisedThrownAtLocation(campaign,key),'Recovered '+object.name+'.')}>Recover {object.name}</button>)}
@@ -342,7 +388,8 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
    <div aria-label="Quick combat controls" className="grid grid-cols-2 gap-2 rounded-xl border border-gold/30 bg-panel/70 p-2">
     <button type="button" aria-label="Attack target" className="min-h-12 rounded-lg bg-gold px-2 text-sm font-semibold text-ink disabled:opacity-40"
      disabled={saving||!current||!equipment||!quickInRange||(!!campaign.characterIdentity&&!quickAttack?.handPlan.eligible)||!!player?.actionUsed&&((player.primaryAttacks??0)===0||(player.primaryAttacks??0)>=primaryAttackLimit(campaign))}
-     onClick={()=>void apply(()=>tacticalPlayerAttack(campaign,target,{offhand:false,thrown:quickThrown,sneak:false,weaponId:quickAttack?.itemId,attackMode:quickAttack?.mode}),'Attack resolved.')}>Attack {current?label(target):'· Select enemy'}</button>
+     onClick={()=>void apply(()=>tacticalPlayerAttack(campaign,target,{offhand:false,thrown:quickThrown,sneak:false,weaponId:quickAttack?.itemId,attackMode:quickAttack?.mode,
+      pairedDrawWeaponId:attackQuickDrawPartner}),'Attack resolved.')}>Attack {current?label(target):'· Select enemy'}</button>
     <button type="button" className="min-h-12 rounded-lg border border-gold/50 px-2 text-sm font-semibold disabled:opacity-40"
      disabled={saving||!destination||!preview||!!preview.error}
      onClick={()=>destination&&void apply(()=>tacticalMove(campaign,'nighthawk',destination),'Movement resolved.')}>Confirm move</button>
