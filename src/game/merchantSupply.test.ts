@@ -99,7 +99,7 @@ describe('authoritative traveling merchant route arrivals',()=>{
   expect(remainingMerchantStock(route,'torch')).toBe(0);
   const first=travelAdventure(route,'crossroads');
   const arrivalId='north-road:leg-1-crossroads';
-  expect(first.merchantTraderResupply?.[arrivalId]).toBe(30000);
+  expect(first.merchantTraderResupply?.[arrivalId]).toBe(30040); // arrival after 40 minutes of actual travel
   expect(first.merchantTraderRoute?.nextStopIndex).toBe(2);
   expect(remainingMerchantStock({...first,elapsedMinutes:90000},'torch')).toBeGreaterThan(0);
   const reloaded=JSON.parse(JSON.stringify(first));

@@ -1,3 +1,4 @@
+import {WildernessTravelPanel} from './WildernessTravelPanel';
 import {rerollPendingCheckWithInspiration} from '../game/heroicInspiration';
 import {hasEarnedFeat} from '../game/featEngine';
 import {DeveloperFeatLab} from './DeveloperFeatLab';
@@ -216,6 +217,7 @@ function Adventure({ campaign, fullHistory, onToggleHistory, onAdventureChange, 
   if(campaign?.merchantShopOpen && campaign.adventureSession?.site==='frontier' && campaign.adventureSession.status==='exploring')return <section aria-label="Adventure storefront" className="h-full min-h-0 pb-0"><MerchantShop showDmRecommendations={showDmRecommendations} campaign={campaign} saving={saving} onClose={onShopClose} onPrepare={onShopPrepare} onRevise={onShopRevise} onSettle={onShopSettle} onDiscuss={onShopDiscuss} onSupplyChange={onAdventureChange}/></section>;
   return <section className="space-y-5" aria-label="Adventure">
     {campaign&&<HealingPotionPanel campaign={campaign} saving={saving} onUse={onUsePotion}/>}
+    {campaign?.characterIdentity&&!campaign.merchantShopOpen&&!campaign.combat&&<WildernessTravelPanel campaign={campaign} saving={saving} onChange={onAdventureChange}/>}
     {campaign?.adventureSession && campaign.adventureSession.status==='encounter' && <AdventureSessionPanel campaign={campaign} saving={saving} onChange={onAdventureChange}/>}
     {campaign?.adventureSession?.pendingEncounter && <AdventureEncounterSetupPanel key={campaign.id+'-'+campaign.adventureSession.pendingEncounter.actionId} campaign={campaign} saving={saving} onChange={onAdventureChange}/>}
     {campaign?.characterIdentity && allTurns.length===0 && <section aria-label="Adventure opening" className="mx-auto max-w-xl rounded-2xl border border-gold/20 bg-panel/70 px-6 py-12 text-center shadow-lg">
@@ -226,7 +228,7 @@ function Adventure({ campaign, fullHistory, onToggleHistory, onAdventureChange, 
     </section>}
     {campaign?.pendingAdventureAction && !campaign.pendingClarification && <p role="status" className="text-sm text-gold">Unfinished action saved: {campaign.pendingAdventureAction.message}. <button type="button" disabled={saving} onClick={()=>void onRetryAction()} className="underline text-gold">Retry saved action</button></p>}
     {allTurns.length > 6 && <button type="button" onClick={onToggleHistory} className="w-full rounded-lg border border-gold/30 px-4 py-3 text-sm text-gold">{fullHistory ? "Show recent conversation" : "View full conversation history ("+allTurns.length+" messages)"}</button>}
-    
+
     {turns.map((entry) => <article key={entry.id} className={entry.kind === 'player' ? 'ml-8 rounded-xl border border-gold/30 bg-gold/10 p-4' : 'mr-3 rounded-xl border border-white/10 bg-panel p-5'}>
       <p className="eyebrow">{entry.kind === 'player' ? (campaign?.characterIdentity?.name??'Nighthawk') : 'Dungeon Master'}</p>
       {entry.kind==='dm'?<DMNarration key={entry.id} id={entry.id} text={entry.text} speed={narrationSpeed} animate={!seen.includes(entry.id)} onComplete={()=>markSeen(entry.id)}/>:<p className="mt-2 whitespace-pre-wrap leading-7 text-parchment/90">{entry.text}</p>}
@@ -326,8 +328,8 @@ function Party({ campaign, onRoll, onSaveRoll, onAwardXP, onLevelUp, onLevelThre
         <button type="button" disabled={saving || cantripChoices.length!==2 || spellChoices.length!==3} onClick={()=>onLevelThree(Number(hpChoice),cantripChoices,spellChoices)} className="w-full rounded-lg bg-gold px-4 py-3 font-semibold text-ink disabled:opacity-40">Confirm Level 3</button>
       </div>}
       <details className="mt-3 rounded-lg border border-gold/30 p-3"><summary className="cursor-pointer text-sm font-semibold">Review provisional ability scores</summary><p className="mt-2 text-sm text-parchment/75">Earlier build notes suggest STR 8, DEX 17, CON 14, INT 16, WIS 10, CHA 8. Your current campaign may have different provisional scores. Nothing changes unless you confirm, and you can undo the correction.</p><p className="mt-2 text-xs">Current: STR {stats.scores.str}, DEX {stats.scores.dex}, CON {stats.scores.con}, INT {stats.scores.int}, WIS {stats.scores.wis}, CHA {stats.scores.cha}</p>{campaign?.preReconciliationScores ? <button type="button" disabled={saving} onClick={onUndoReconcile} className="mt-3 rounded-lg border border-gold px-3 py-2 text-sm">Undo score correction</button> : <button type="button" disabled={saving || !campaign} onClick={onReconcile} className="mt-3 rounded-lg border border-gold px-3 py-2 text-sm">Confirm and apply proposed scores</button>}</details>
-      
-      
+
+
       <section aria-label="Abilities, saving throws and skills" className="mt-5 space-y-3">
         <div><h3 className="font-serif text-xl">Abilities, Saving Throws &amp; Skills</h3><p className="mt-1 text-xs text-parchment/65">Six ability groups · tap a save or skill to roll. Proficiency and Expertise are included in the displayed modifier.</p></div>
         <div className="rounded-xl border border-gold/30 bg-ink/30 p-3"><p className="mb-2 text-xs font-semibold uppercase tracking-wider text-gold">Roll mode</p><div className="grid grid-cols-3 gap-1 text-center text-xs text-parchment/75"><span>Disadvantage</span><span>Normal</span><span>Advantage</span></div><input aria-label="Roll mode" type="range" min={-1} max={1} step={1} value={mode === 'disadvantage' ? -1 : mode === 'advantage' ? 1 : 0} onChange={e => setMode(Number(e.target.value) === -1 ? 'disadvantage' : Number(e.target.value) === 1 ? 'advantage' : 'normal')} className="mt-2 w-full accent-gold"/><p className="mt-1 text-center text-xs text-gold">{mode === 'normal' ? 'Normal roll' : mode === 'advantage' ? 'Advantage: higher d20' : 'Disadvantage: lower d20'}</p></div>
@@ -1185,7 +1187,7 @@ export function App() {
   }
   async function confirmRest() {
     if(!campaign||!pendingRest||!restApproved||saving)return;
-    
+
     setSaving(true);
     try {
       const eligible=!campaign.characterIdentity&&pendingRest==='long'?advanceToLongRestEligibility(campaign,restWaitMinutes):campaign;
@@ -2457,7 +2459,7 @@ export function App() {
            {!!campaign.combat.battlefield&&!!campaign.combat.entryOptions?.length&&
              <CombatDeploymentMap combat={campaign.combat} disabled={saving} onSelect={square=>void selectDeploymentSquare(square)}/>}
            <p className="text-sm">The enemy's initiative has been rolled. Roll Nighthawk's d20 to establish turn order.</p><button type="button" disabled={saving} className="w-full rounded-lg bg-gold p-3 font-semibold text-ink disabled:opacity-40" onClick={()=>void rollInitiative()}>Roll initiative (d20 + DEX)</button></> : <><p className="font-semibold text-gold">{campaign.combat.order?.[campaign.combat.turnIndex??0]==='Nighthawk'?'Your turn — Nighthawk':'Enemy turn — '+campaign.combat.order?.[campaign.combat.turnIndex??0]}</p>{!campaign.combat.secondEnemy&&<button type="button" disabled={saving} className="hidden" onClick={()=>void addSecondDummy()}>Add Second Training Dummy · Test Multiple Enemies</button>}
-          
+
           <div className="rounded-xl border border-gold/40 bg-gold/5 p-3 space-y-3" aria-label="Combat turn summary">
             <p className="text-sm font-semibold text-gold">Initiative · Round {campaign.combat.round}</p>
             {(()=>{
@@ -2577,7 +2579,7 @@ export function App() {
               {!provokes&&campaign.combat!.disengaged&&<p className="text-xs text-emerald-300">Disengage protects this route from Opportunity Attacks.</p>}
               <div className="flex gap-2"><button type="button" className="flex-1 rounded border border-white/40 px-3 py-2" onClick={()=>setGridDestination(null)}>Cancel</button><button type="button" disabled={saving} className="flex-1 rounded bg-gold text-ink px-3 py-2 font-semibold" onClick={()=>void confirmGridMove()}>{provokes?'Move Anyway':'Confirm Move'}</button></div>
             </div>;})()}</ScenePortal>
-            
+
           </div>
           <ScenePortal active={sceneMode} targetId="scene-result-panel">{campaign.combat.attack&&<div className="space-y-3 rounded-lg border border-gold/60 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2607,8 +2609,8 @@ export function App() {
           </div>}
           </ScenePortal>{campaign.combatAdjudication&&<div className="rounded border border-gold/60 p-3 space-y-2 text-sm"><p>Pending DM adjudication: {campaign.combatAdjudication.kind==='skill'?'skill check':'Ready reaction'}</p><button type="button" disabled={saving||!accessCode} className="rounded border border-gold p-2 disabled:opacity-35" onClick={()=>void retryCombatAdjudication()}>Retry DM adjudication</button>{!accessCode&&<p>Enter the game access code to request DM narration.</p>}</div>}
           {campaign.combat.readiedAction&&<div className="rounded border border-gold/60 p-3 space-y-2 text-sm"><p>Readied: if {campaign.combat.readiedAction.trigger}, then {campaign.combat.readiedAction.response}</p><button type="button" disabled={saving||campaign.combat.order?.[campaign.combat.turnIndex??0]==='Nighthawk'||!!campaign.combat.reactionUsed} className="rounded border border-gold p-2 disabled:opacity-35" onClick={()=>void triggerReady()}>Confirm trigger · {campaign.combat.readiedAction.weapon?'Roll weapon attack':campaign.combat.readiedAction.spell?'Release spell':'Spend Reaction'}</button></div>}
-          
-          
+
+
           <ScenePortal active={sceneMode} targetId="scene-action-panel"><div className={(sceneMode&&!sceneMoreOpen?'scene-choices-only ':'')+(sceneMode?'scene-context-actions ':'')+(sceneMode&&sceneMoreOpen?'grid grid-cols-4 gap-1.5':'grid grid-cols-2 gap-2')} aria-label="2024 D&D actions">
             {([
               ['attack','Attack',activeCombatToken==='owl'?false:campaign.characterIdentity?

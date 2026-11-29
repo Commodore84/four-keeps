@@ -1,3 +1,4 @@
+import {resolveWildernessLeg} from './wildernessTravel';
 import type {CombatScenario} from './combatScenario';
 import {resolveDmBattlefield} from './encounterDirector';
 import {scenarioFromExplorationScene} from './explorationScene';
@@ -50,14 +51,25 @@ export function beginTravelingMerchantRoute(campaign:Campaign,routeId:string,sto
  if((campaign.merchantTraderResupply&&Object.keys(campaign.merchantTraderResupply).some(k=>k.startsWith(routeId+':')))||campaign.merchantTraderRoute?.id===routeId)throw Error('Route ID already used.');
  return {...campaign,merchantTraderRoute:{id:routeId,stops:[...stops],nextStopIndex:1,completedArrivalIds:[]}};
 }
-export function travelAdventure(campaign:Campaign,destination:AdventureSite,now=new Date().toISOString()):Campaign{
+export function travelAdventure(campaign:Campaign,destination:AdventureSite,now=new Date().toISOString(),alreadyResolved=false):Campaign{
  const session=campaign.adventureSession;
  if(!session||session.status!=='exploring')throw Error('Adventure exploration is not active');
  if(!ADVENTURE_SITES[session.site].neighbors.includes(destination))throw Error('Destination is not adjacent');
  const route=campaign.merchantTraderRoute;
  if(route&&route.nextStopIndex<route.stops.length&&(settlementTier(campaign)!=='traveling'||route.stops[route.nextStopIndex]!==destination||route.stops[route.nextStopIndex-1]!==session.site))throw Error('Travel must follow the verified merchant route.');
- const scene=campaign.explorationScene;
- const traveled={...campaign,...(scene?{explorationScene:{...scene,visible:false}}:{}),adventureSession:{...session,site:destination,visited:session.visited.includes(destination)?session.visited:[...session.visited,destination]},location:adventureSiteForCampaign(campaign,destination).name,updatedAt:now,journal:[...campaign.journal,{id:crypto.randomUUID(),kind:'system' as const,text:'Travelled to '+adventureSiteForCampaign(campaign,destination).name+'. '+adventureSiteForCampaign(campaign,destination).description,createdAt:now}]};
+ // The conversational DM route uses safe, known roads. Explicit off-road
+ // checks are resolved first by the wilderness UI and cannot advance twice.
+ const source=alreadyResolved?campaign:resolveWildernessLeg(campaign,{
+  id:crypto.randomUUID(),to:destination,pace:campaign.wilderness?.pace??'normal',
+  weather:campaign.wilderness?.weather??'clear',now
+ });
+ if(alreadyResolved){
+  const last=campaign.wilderness?.legs.at(-1);
+  if(!last||!last.arrived||last.from!==session.site||last.to!==destination)
+   throw Error('Only a verified completed travel stage can advance the location.');
+ }
+ const scene=source.explorationScene;
+ const traveled={...source,...(scene?{explorationScene:{...scene,visible:false}}:{}),adventureSession:{...session,site:destination,visited:session.visited.includes(destination)?session.visited:[...session.visited,destination]},location:adventureSiteForCampaign(campaign,destination).name,updatedAt:now,journal:[...source.journal,{id:crypto.randomUUID(),kind:'system' as const,text:'Travelled to '+adventureSiteForCampaign(campaign,destination).name+'. '+adventureSiteForCampaign(campaign,destination).description,createdAt:now}]};
  if(!route||route.nextStopIndex>=route.stops.length)return traveled;
  const arrivalId='leg-'+route.nextStopIndex+'-'+destination;
  if(route.completedArrivalIds.includes(arrivalId))throw Error('Merchant route arrival already processed.');
