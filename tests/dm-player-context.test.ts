@@ -136,3 +136,35 @@ it('applies owned tool proficiency with skill expertise, and rejects an unowned 
  await handler(req({message:'I work with thieves’ tools.',character:caster,gameState:{...scene,equipment:{...gear,owned:[]}}}),absent);
  expect(absent.body).toMatchObject({checkRequest:null,narration:expect.stringContaining('not in your inventory')});
 });
+
+it('seals Lucky eligibility and applies an optional point to a DM skill check without trusting a forged roll',async()=>{
+ setup({narration:'The shadowed passage narrows.',checkRequest:{skill:'Stealth',difficulty:'moderate',mode:'normal',reason:'Move unseen'}});
+ const first=response();
+ await handler(req({message:'I sneak ahead.',character,gameState:{lucky:{remaining:2}}}),first);
+ expect(first.body.checkRequest).toMatchObject({luckyEligible:true,mode:'normal'});
+ setup({narration:'You slip past the guards.'});
+ const second=response();
+ await handler(req({checkToken:first.body.checkRequest.token,dice:[4,17],luckyUsed:true,character}),second);
+ expect(second.body.checkResult).toMatchObject({mode:'advantage',kept:17,luckyUsed:true});
+ const malformed=response();
+ await handler(req({checkToken:first.body.checkRequest.token,dice:[4],luckyUsed:true,character}),malformed);
+ expect(malformed.body.checkResult).toBeUndefined();
+ expect(malformed.code).not.toBe(200);
+ const unauthorized=response();
+ setup({narration:'The guards notice you.',checkRequest:{skill:'Stealth',difficulty:'moderate',mode:'normal'}});
+ const firstWithout=response();
+ await handler(req({message:'Sneak without Lucky',character}),firstWithout);
+ await handler(req({checkToken:firstWithout.body.checkRequest.token,dice:[4,17],luckyUsed:true,character}),unauthorized);
+ expect(unauthorized.body.checkResult).toBeUndefined();
+ expect(unauthorized.code).not.toBe(200);
+});
+it('Lucky cancels sealed disadvantage instead of stacking dice',async()=>{
+ setup({narration:'The mud slows you.',checkRequest:{skill:'Stealth',difficulty:'moderate',mode:'disadvantage'}});
+ const issued=response();
+ await handler(req({message:'I cross carefully',character,gameState:{lucky:{remaining:1}}}),issued);
+ expect(issued.body.checkRequest.mode).toBe('disadvantage');
+ setup({narration:'You make it through.'});
+ const resolved=response();
+ await handler(req({checkToken:issued.body.checkRequest.token,dice:[12],luckyUsed:true,character}),resolved);
+ expect(resolved.body.checkResult).toMatchObject({mode:'normal',kept:12,luckyUsed:true});
+});

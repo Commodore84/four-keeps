@@ -1,3 +1,5 @@
+import {luckPoints,spendLucky} from './rogueFeats';
+import {elvenAccuracyEligible} from './rogueFeats';
 import {unifiedCarriedWeaponChoices,unifiedLightExtraChoices,attackUnifiedLightExtraWeapon,
  withUnifiedCarriedWeaponAttack} from './companionEncounter';
 import {accessibleOrdinaryAttacks,ordinaryAttackProfile,planOrdinaryWeaponAttack,type OrdinaryAttackMode} from './ordinaryWeaponCombat';
@@ -100,12 +102,14 @@ function requireTurn(campaign:Campaign,id:string){
 function sameSide(battle:CompanionEncounter,actor:string,id:string){
  return !!battle.participants[id]&&battle.participants[actor]?.faction===battle.participants[id].faction;
 }
-function d20Pair(random:RollDie,advantage:boolean,disadvantage:boolean){
+function d20Pair(random:RollDie,advantage:boolean,disadvantage:boolean,elvenAccuracy=false){
  const a=die(random,20),b=advantage!==disadvantage?die(random,20):undefined;
- const kept=b===undefined?a:advantage?Math.max(a,b):Math.min(a,b);
- return {a,b,kept};
+ // Elven Accuracy rerolls one die of an eligible advantaged attack, once.
+ const reroll=elvenAccuracy&&advantage&&!disadvantage&&b!==undefined?die(random,20):undefined;
+ const kept=b===undefined?a:advantage?Math.max(a,b,reroll??0):Math.min(a,b);
+ return {a,b,kept,reroll};
 }
-type TacticalPlayerWeaponOptions={offhand?:boolean;thrown?:boolean;sneak?:boolean;cunning?:'Trip'|'Poison';
+type TacticalPlayerWeaponOptions={offhand?:boolean;thrown?:boolean;sneak?:boolean;lucky?:boolean;cunning?:'Trip'|'Poison';
  weaponId?:string;attackMode?:OrdinaryAttackMode;lightExtraChoiceId?:string;pairedDrawWeaponId?:string};
 /** Rolls the existing tactical dice and delegates all actual damage,
  * cover, action economy and object placement to unified combat. */
@@ -126,6 +130,16 @@ export function tacticalImprovisedAttack(campaign:Campaign,targetId:string,
  return attackImprovisedWeapon(campaign,source,mode,targetId,a,damage,damageType,b);
 }
 export function tacticalPlayerAttack(campaign:Campaign,targetId:string,options:TacticalPlayerWeaponOptions={},random=rollDie):Campaign{
+ if(options.lucky){
+  const spent=spendLucky(campaign,'weapon attack');
+  const battle=spent.companionEncounter;
+  if(!battle||battle.status!=='active')throw Error('Lucky attack requires active combat');
+  // A local scoped flag lets every existing resolver validate the same attack mode.
+  // The flag cannot persist as an advantage on the next attack.
+  const rolled=tacticalPlayerAttack({...spent,companionEncounter:{...battle,luckyAttack:true}},
+   targetId,{...options,lucky:false},random);
+  return {...rolled,companionEncounter:{...rolled.companionEncounter!,luckyAttack:undefined}};
+ }
  if(campaign.characterIdentity&&options.offhand){
   const {battle}=requireTurn(campaign,'nighthawk');
   const target=battle.participants[targetId];
@@ -142,7 +156,8 @@ export function tacticalPlayerAttack(campaign:Campaign,targetId:string,options:T
   const extraThrown=selected.mode==='thrown';
   const rollMode=companionAttackRollMode(campaign,'nighthawk',targetId,selected.itemId,
    extraThrown,extraThrown?selected.normalRange:undefined);
-  const {a,b,kept}=d20Pair(random,!!rollMode.attackAdvantage,!!rollMode.attackDisadvantage);
+  const {a,b,kept,reroll}=d20Pair(random,!!rollMode.attackAdvantage,!!rollMode.attackDisadvantage,
+   elvenAccuracyEligible(campaign,nighthawkEquippedAttack(campaign,selected.itemId)?.ability));
   const critical=kept===20||kept!==1&&target.conditions.includes('Unconscious')&&
     distanceFeet(battle.participants.nighthawk,target)<=5;
   const damage=rollDamage(selected.damageDice,critical,random);
@@ -152,10 +167,10 @@ export function tacticalPlayerAttack(campaign:Campaign,targetId:string,options:T
    const strike=options.cunning?{effect:options.cunning,
     saveTotal:die(random,20)+npcAbility(campaign,targetId,options.cunning==='Trip'?'dex':'con')}:undefined;
    return attackImportedRogue(campaign,targetId,a,damage,selected.maximumRange,
-    Array.from({length:count},()=>die(random,6)),b,strike,undefined,
+    Array.from({length:count},()=>die(random,6)),b,strike,reroll,
     true,()=>die(random,4),extraThrown,selected.id);
   }
-  return attackUnifiedLightExtraWeapon(campaign,targetId,selected.id,a,damage,b);
+  return attackUnifiedLightExtraWeapon(campaign,targetId,selected.id,a,damage,b,reroll);
  }
 
  if(campaign.characterIdentity&&!options.offhand){
@@ -186,18 +201,19 @@ function tacticalPlayerAttackResolved(campaign:Campaign,targetId:string,options:
  if(thrown&&!item.properties?.some(property=>property.startsWith('Thrown ')))throw Error('This weapon cannot be thrown.');
  const profile=weaponAttackProfile(item,thrown);
  const mode=companionAttackRollMode(campaign,'nighthawk',targetId,item.id,thrown);
- const {a,b,kept}=d20Pair(random,!!mode.attackAdvantage,!!mode.attackDisadvantage);
+ const {a,b,kept,reroll}=d20Pair(random,!!mode.attackAdvantage,!!mode.attackDisadvantage,
+  elvenAccuracyEligible(campaign,equipped.ability));
  const critical=kept===20||kept!==1&&target.conditions.includes('Unconscious')&&mode.distanceFeet<=5;
  const dice=options.attackMode==='versatile'?profile.versatileDamage??equipped.damageDice:equipped.damageDice;
  const damage=rollDamage(dice,critical,random);
  if(options.sneak){
   const count=Math.ceil((campaign.character?.level??1)/2)*(kept===20?2:1);
   const strike=options.cunning?{effect:options.cunning,saveTotal:die(random,20)+npcAbility(campaign,targetId,options.cunning==='Trip'?'dex':'con')}:undefined;
-  return attackImportedRogue(campaign,targetId,a,damage,profile.maximumRange,Array.from({length:count},()=>die(random,6)),b,strike,undefined,options.offhand,()=>die(random,4),thrown);
+  return attackImportedRogue(campaign,targetId,a,damage,profile.maximumRange,Array.from({length:count},()=>die(random,6)),b,strike,reroll,options.offhand,()=>die(random,4),thrown);
  }
- if(options.offhand)return attackWithOffhandWeapon(campaign,targetId,a,damage,b);
- if(thrown)return attackWithThrownEquippedWeapon(campaign,'nighthawk',targetId,a,damage,profile.damageType??'Piercing',profile.maximumRange,b);
- return attackCompanionWithVerifiedStats(campaign,'nighthawk',targetId,a,damage,profile.damageType??'Bludgeoning',profile.maximumRange,b,undefined,()=>die(random,4),false,options.attackMode==='versatile');
+ if(options.offhand)return attackWithOffhandWeapon(campaign,targetId,a,damage,b,undefined,reroll);
+ if(thrown)return attackWithThrownEquippedWeapon(campaign,'nighthawk',targetId,a,damage,profile.damageType??'Piercing',profile.maximumRange,b,reroll);
+ return attackCompanionWithVerifiedStats(campaign,'nighthawk',targetId,a,damage,profile.damageType??'Bludgeoning',profile.maximumRange,b,reroll,()=>die(random,4),false,options.attackMode==='versatile');
 }
 function profileActor(campaign:Campaign,id:string):ScenarioActor|undefined{
  return campaign.companionEncounter?.phaseThree?.scenario.actors.find(actor=>actor.id===id);
@@ -531,6 +547,12 @@ function castTacticalNpcSpell(campaign:Campaign,id:string,name:unknown,destinati
 }
 
 const outcomes=new Set<EncounterOutcome>(['victory','defeat','retreat','escape','surrender','negotiation','objective','abandoned']);
+export function setLuckyDefense(campaign:Campaign,armed:boolean):Campaign{
+ const {battle,active}=combat(campaign);
+ if(active!=='nighthawk'||!campaign.characterIdentity)throw Error('Arm Lucky defense on your turn');
+ if(armed&&luckPoints(campaign).remaining<1)throw Error('No Luck Points remain');
+ return {...campaign,companionEncounter:{...battle,luckyDefenseArmed:armed}};
+}
 export function executeDmTactics(campaign:Campaign,value:unknown,random=rollDie):Campaign{
  if(!Array.isArray(value)||!value.length||value.length>8)throw Error('The DM did not provide a bounded tactical command list.');
  let next=campaign;

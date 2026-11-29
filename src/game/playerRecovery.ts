@@ -5,6 +5,7 @@ import type {Campaign} from './campaign';
 import type {CharacterStats} from './checks';
 import {abilityModifier} from './checks';
 import {classSummary} from './creationClasses';
+import {hasLuckyFeat} from './rogueFeats';
 export type PlayerResource=NonNullable<CharacterStats['resources']>[string];
 /** Level-one pools; shortRecovery is the number restored, not a full reset. */
 export function initialPlayerResources(classId:string,charisma:number):NonNullable<CharacterStats['resources']>{
@@ -55,6 +56,7 @@ export function completePlayerRest(campaign:Campaign,kind:'short'|'long',options
  // Old saves retain spent counts. Recovery policy comes from the class, not saved labels.
  const resources=Object.fromEntries(Object.entries(c.resources??{}).map(([name,p])=>[name,{...p,used:kind==='long'?0:Math.max(0,p.used-(defaults[name]?.shortRecovery??(p.recovery==='short'?p.maximum:0)))}]));
  if(kind==='long')for(const [name,p] of Object.entries(defaults))if(!Object.hasOwn(resources,name))resources[name]=p;
+ if(hasLuckyFeat(campaign))resources['Luck Points']={maximum:c.proficiencyBonus,used:kind==='long'?0:Math.min(c.proficiencyBonus,c.resources?.['Luck Points']?.used??0),recovery:'long'};
  let slots=c.spellSlots?{...c.spellSlots}:undefined;
  if(slots&&(!Number.isInteger(slots.level1)||!Number.isInteger(slots.usedLevel1)||slots.usedLevel1<0||slots.usedLevel1>slots.level1))throw Error('Invalid spell-slot state');
  if(slots&&(slots.level2!==undefined||slots.usedLevel2!==undefined)&&(!Number.isInteger(slots.level2)||!Number.isInteger(slots.usedLevel2)||slots.level2!<0||slots.usedLevel2!<0||slots.usedLevel2!>slots.level2!))throw Error('Invalid second-level spell slots');

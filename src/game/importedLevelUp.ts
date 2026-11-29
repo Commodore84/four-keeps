@@ -1,3 +1,4 @@
+import {resolveBackground} from './creationOrigins';
 import {SPELLS,SPELL_BY_ID,WIZARD_LEVEL2_SPELLS} from './creationMagic';
 import type {Campaign} from './campaign';
 import type {Skill} from './checks';
@@ -100,6 +101,7 @@ export function applyImportedLevelUp(c:Campaign,choice:ImportedLevelChoice):Camp
  const warlock=c.characterIdentity?.classId==='warlock',wizard=c.characterIdentity?.classId==='wizard';
  const priorInvocations=c.importedWarlockInvocations??c.characterBuild?.selections?.magic?.invocations??[];
  const next={...ch,level,savingThrowProficiencies:c.characterIdentity?.classId==='rogue'&&level>=15?[...new Set([...(ch.savingThrowProficiencies??[]),'wis' as const,'cha' as const])]:ch.savingThrowProficiencies,maxHitPoints:adjustedMax,currentHitPoints:Math.min(adjustedMax,(ch.currentHitPoints??1)+choice.hpGain+conChange*level),scores,proficiencyBonus:Math.ceil(level/4)+1,
+  ...(c.characterBuild&&resolveBackground(c.characterBuild.selections,c.characterBuild.rules.allowCompatibleLegacy)?.feat==='Lucky'?{resources:{...ch.resources,'Luck Points':{maximum:Math.ceil(level/4)+1,used:ch.resources?.['Luck Points']?.used??0,recovery:'long' as const}}}:{}),
   proficientSkills:(level===4||c.characterIdentity?.classId==='rogue'&&(level===8||level===10||level===12||level===16))&&choice.featPlan==='Skill Expert'?[...ch.proficientSkills,choice.skillProficiency!]:ch.proficientSkills,
   expertiseSkills:level===6&&c.characterIdentity?.classId==='rogue'?[...(ch.expertiseSkills??[]),...(choice.rogueExpertise??[])]:(level===4||c.characterIdentity?.classId==='rogue'&&(level===8||level===10||level===12||level===16))&&choice.featPlan==='Skill Expert'?[...(ch.expertiseSkills??[]),choice.skillExpertise!]:ch.expertiseSkills,
   ...(wizard?{preparedSpells:[...(choice.wizardPrepared??[])],spellSlots:{level1:level===2?3:4,usedLevel1:Math.min(ch.spellSlots?.usedLevel1??0,level===2?3:4),...(level>=3?{level2:level===3?2:3,usedLevel2:Math.min(ch.spellSlots?.usedLevel2??0,level===3?2:3)}:{})},resources:{...ch.resources,'Arcane Recovery':{maximum:1,used:ch.resources?.['Arcane Recovery']?.used??0,recovery:'long' as const},...(level===3?{'Portent':{maximum:2,used:0,recovery:'long' as const}}:{})}}:{}),

@@ -1,9 +1,11 @@
+import {createCharacterDraft} from '../app/CharacterCreator';
+import {luckPoints} from './rogueFeats';
 import {describe,expect,it} from 'vitest';
 import {newCampaign,type Campaign} from './campaign';
 import {beginAdventureSession,proposeAdventureEncounter} from './adventureSession';
 import {previewCompanionMovement,primaryAttackLimit} from './companionEncounter';
 import {executeDmTactics,finishTacticalEncounter,resolveTacticalReaction,resumeTacticalMovement,startTacticalEncounter,
- tacticalAction,tacticalEndTurn,tacticalMove,tacticalPlayerAttack,tacticalPlayerSpell} from './tacticalCombat';
+ tacticalAction,tacticalEndTurn,tacticalMove,tacticalPlayerAttack,tacticalPlayerSpell,setLuckyDefense} from './tacticalCombat';
 
 const battlePlan={
  size:8,objective:'Reach the north gate.',actors:[
@@ -125,5 +127,48 @@ describe('structured tactical combat',()=>{
   const attacked=resolveTacticalReaction(approached,true,middle);
   expect(attacked.companionEncounter?.participants.nighthawk.reactionUsed).toBe(true);
   expect(attacked.companionEncounter?.phaseThree?.pendingReady).toBeUndefined();
+ });
+});
+
+describe('Nighthawk Lucky and Elven Accuracy tactical paths',()=>{
+ const earnedRogue=()=>{
+  const base=begin('rogue',5);
+  const draft=createCharacterDraft();draft.selections.backgroundId='wayfarer';
+  return {...base,characterIdentity:{...base.characterIdentity!,speciesId:'elf',backgroundId:'wayfarer'},
+   characterBuild:draft};
+ };
+ it('spends one Luck Point on a verified weapon attack, granting Sneak Attack without duplicating expenditure',()=>{
+  const c=earnedRogue();
+  const dice=[2,19,1,1,1,1,1,1,1,1,1];
+  const attacked=tacticalPlayerAttack(c,'bandit',{lucky:true,sneak:true},()=>dice.shift()??1);
+  expect(luckPoints(attacked)).toMatchObject({used:1,remaining:1});
+  expect(attacked.companionEncounter?.luckyAttack).toBeUndefined();
+  expect(attacked.companionEncounter?.participants.nighthawk.rogueSneakUsed).toBe(true);
+  expect(luckPoints(c).remaining).toBe(2);
+  expect(()=>tacticalPlayerAttack(attacked,'bandit',{lucky:true,sneak:true},()=>15)).toThrow();
+ });
+ it('automatically rolls the Elven Accuracy third d20 with Advantage and resolves the critical Sneak Attack',()=>{
+  const c=earnedRogue();
+  const earned={...c,importedEarnedFeats:[{level:4,name:'Elven Accuracy',legacyApproved:true,ability:'Dex'}]};
+  const dice=[2,3,20,1,1,1,1,1,1,1,1,1];
+  const attacked=tacticalPlayerAttack(earned,'bandit',{lucky:true,sneak:true},()=>dice.shift()??1);
+  expect(luckPoints(attacked).used).toBe(1);
+  expect(attacked.companionEncounter?.participants.nighthawk.rogueSneakUsed).toBe(true);
+  expect(attacked.companionEncounter?.luckyAttack).toBeUndefined();
+  expect(attacked.companionEncounter?.log.join(' ')).toMatch(/Elven Accuracy|reroll/i);
+ });
+ it('arms Luck defensively, consumes it only when an enemy attacks, then clears protection',()=>{
+  const c=earnedRogue(),armed=setLuckyDefense(c,true),battle=armed.companionEncounter!;
+  expect(luckPoints(armed).remaining).toBe(2);
+  const moved={...armed,companionEncounter:{...battle,turnIndex:battle.order.indexOf('bandit'),
+   participants:{...battle.participants,bandit:{...battle.participants.bandit,x:2,y:1}}}};
+  const result=moved;
+  expect(result.companionEncounter?.luckyDefenseArmed).toBe(true);
+  // DM actions use the original verified monster profile and dice.
+  const after=executeDmTactics(result,[{kind:'attack',actor:'bandit',target:'nighthawk'}],(()=>
+   {const values=[2,18,1,1];return ()=>values.shift()??1;})());
+  expect(luckPoints(after).used).toBe(1);
+  expect(after.companionEncounter?.luckyDefenseArmed).toBe(false);
+  expect(after.companionEncounter?.participants.nighthawk.hp).toBe(c.companionEncounter?.participants.nighthawk.hp);
  });
 });

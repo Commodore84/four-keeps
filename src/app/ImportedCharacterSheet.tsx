@@ -1,3 +1,4 @@
+import {luckPoints} from '../game/rogueFeats';
 import {isHealingPotion} from '../game/healingPotions';
 import {isStrengthPotion} from '../game/temporaryEffects';
 import {ItemSpellFields,useItemSpellInputs} from './ItemSpellFields';
@@ -306,6 +307,8 @@ function InventoryEquipment({campaign,saving,onChange}:{campaign:Campaign;saving
 export function ImportedCharacterSheet({campaign,saving,onChange,consumables,development=false}:{campaign:Campaign;saving:boolean;onChange:(next:Campaign,message:string)=>Promise<boolean>|boolean|void;consumables?:ReactNode;development?:boolean}){
  const c=campaign.character!,identity=campaign.characterIdentity!,cls=classSummary(identity.classId),attack=playerEquippedAttack(campaign),handoff=campaignAdvancementReview(campaign);
  const sheet=playerSheetSummary(campaign);
+ const luck=luckPoints(campaign);
+ const displayedResources=luck.maximum>0?{...c.resources,'Luck Points':{maximum:luck.maximum,used:luck.used,recovery:'long' as const}}:c.resources??{};
  const mastered=campaign.characterBuild?.selections.classChoices?.['weapon-mastery']??[];
  const equippedItem=attack?ITEMS.find(item=>item.name.toLowerCase()===attack.name.toLowerCase()):undefined;
  const species=SPECIES.find(entry=>entry.id===identity.speciesId);
@@ -379,7 +382,7 @@ export function ImportedCharacterSheet({campaign,saving,onChange,consumables,dev
  <div aria-label="Earned feats"><h4 className="font-medium">Earned feats</h4>{earnedFeats.length?[...new Map(earnedFeats.map(feat=>[feat.name.toLowerCase(),feat])).values()].map((feat,index)=><div key={feat.name+index} className="mt-2 rounded-lg border border-white/10 p-2 text-sm"><strong>{feat.name}</strong><span className="ml-2 text-xs opacity-70">{feat.source}</span><p>{ORIGIN_FEAT_DETAILS[feat.name]??futureFeat(feat.name)?.description??'Description unavailable in the current rules catalog.'}</p></div>):<p className="text-sm opacity-70">No recorded feats.</p>}</div>
  </section>
  <section  className="scroll-mt-36 space-y-2 rounded-xl border border-white/20 p-3" aria-label="Player class resources"><h3 className="font-semibold">Class resources</h3><p className="text-xs opacity-70">Saved resource totals. The Spend 1 use control appears only on your active encounter turn; its effect requires DM adjudication.</p>
- {Object.entries(c.resources??{}).length===0?<p className="text-sm opacity-70">No tracked class resources.</p>:Object.entries(c.resources??{}).map(([name,pool])=><div key={name} className="rounded-lg border border-white/10 p-2 text-sm"><div className="flex justify-between gap-2"><strong>{name}</strong><span>{Math.max(0,pool.maximum-pool.used)} / {pool.maximum} remaining</span></div><p className="text-xs opacity-70">Recovery: {resourceRecoveryLabel(pool)} · {pool.used} used</p>{playerTurn&&pool.used<pool.maximum&&<button type="button" className="mt-1 rounded border border-gold/40 px-2 py-1 text-xs" disabled={saving} aria-label={`Spend ${name} use`} onClick={()=>{try{void onChange(spendPlayerResource(campaign,name),`Spent one ${name} use; effect requires DM adjudication.`)}catch(e){setError(String(e))}}}>Spend 1 use (DM adjudicated)</button>}</div>)}
+ {Object.entries(displayedResources).length===0?<p className="text-sm opacity-70">No tracked class resources.</p>:Object.entries(displayedResources).map(([name,pool])=><div key={name} className="rounded-lg border border-white/10 p-2 text-sm"><div className="flex justify-between gap-2"><strong>{name}</strong><span>{Math.max(0,pool.maximum-pool.used)} / {pool.maximum} remaining</span></div><p className="text-xs opacity-70">Recovery: {resourceRecoveryLabel(pool)} · {pool.used} used</p>{name==='Luck Points'&&<p className='text-xs text-parchment/70'>Use Lucky when rolling a check or attack, or to protect against the next incoming attack.</p>}{playerTurn&&name!=='Luck Points'&&pool.used<pool.maximum&&<button type="button" className="mt-1 rounded border border-gold/40 px-2 py-1 text-xs" disabled={saving} aria-label={`Spend ${name} use`} onClick={()=>{try{void onChange(spendPlayerResource(campaign,name),`Spent one ${name} use; effect requires DM adjudication.`)}catch(e){setError(String(e))}}}>Spend 1 use (DM adjudicated)</button>}</div>)}
  </section>
  <section id="player-equipment" className="scroll-mt-36 space-y-2" aria-label="Equipment and inventory">
   <h3 className="font-semibold">Equipment and inventory</h3>

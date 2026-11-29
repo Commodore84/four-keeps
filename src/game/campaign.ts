@@ -116,7 +116,7 @@ export interface Campaign {
   pendingAftermath?: { opponent: string; playerDefeated: boolean };
   postCombatFollowUp?: import('./postCombatFollowUp').PostCombatFollowUp;
   questPayouts?: import('./encounterRewardResolution').QuestPayout[];
-  pendingCheck?: { skill: string; tool?:string; mode: 'normal' | 'advantage' | 'disadvantage'; reason: string; token: string; dice?: number[] };
+  pendingCheck?: { skill: string; tool?:string; mode: 'normal' | 'advantage' | 'disadvantage'; reason: string; token: string; dice?: number[]; luckyUsed?:boolean; luckyEligible?:boolean };
 }
 export function newCampaign(title: string, id: string = crypto.randomUUID(), now: string = new Date().toISOString()): Campaign {
   const clean = title.trim();

@@ -1,3 +1,4 @@
+import {spendLucky} from './rogueFeats';
 import type {Campaign} from './campaign';
 import type {NPCRecord} from './world';
 import {carryingCapacity} from './carryingCapacity';
@@ -47,7 +48,7 @@ export type TrapEffect={
 };
 export type PendingTrapSave={
  sceneId:string;featureId:string;stage:'hazard'|'concentration';concentrationDC?:number;
- die?:number;damageDice?:number[];
+ die?:number;damageDice?:number[];luckyUsed?:boolean;secondDie?:number;
 };
 const trapDice=(dice:TrapEffect['damageDice'])=>({count:Number(dice[0]),sides:Number(dice.slice(2))});
 export function pendingTrapValid(value:unknown):value is PendingTrapSave{
@@ -57,6 +58,10 @@ export function pendingTrapValid(value:unknown):value is PendingTrapSave{
  ['hazard','concentration'].includes(String(p.stage))&&
  (p.concentrationDC===undefined||Number.isInteger(p.concentrationDC)&&Number(p.concentrationDC)>=10&&Number(p.concentrationDC)<=30)&&
  (p.die===undefined||Number.isInteger(p.die)&&Number(p.die)>=1&&Number(p.die)<=20)&&
+ (p.luckyUsed===undefined||typeof p.luckyUsed==='boolean')&&
+ (p.secondDie===undefined||Number.isInteger(p.secondDie)&&Number(p.secondDie)>=1&&Number(p.secondDie)<=20)&&
+ (p.secondDie===undefined||p.luckyUsed===true&&p.die!==undefined)&&
+ (p.luckyUsed!==true||p.secondDie!==undefined)&&
  (p.damageDice===undefined||Array.isArray(p.damageDice)&&p.damageDice.length<=2&&p.damageDice.every(d=>Number.isInteger(d)&&d>=1&&d<=6))&&
  (p.die!==undefined||p.damageDice===undefined)&&
  (p.stage==='hazard'&&p.concentrationDC===undefined||p.stage==='concentration'&&p.concentrationDC!==undefined);
@@ -796,20 +801,23 @@ export function pendingTrapEffect(campaign:Campaign):TrapEffect|undefined{
  const feature=scene.features?.find(f=>f.id===pending.featureId&&f.kind==='trap'&&f.triggered);
  return feature?.trapEffect;
 }
-export function pendingTrapRoll(campaign:Campaign,die:number,damageDice:number[]=[]):Campaign{
+export function pendingTrapRoll(campaign:Campaign,die:number,damageDice:number[]=[],secondDie?:number,luckyUsed=false):Campaign{
  const pending=campaign.pendingTrapSave,effect=pendingTrapEffect(campaign);
- if(!pending||!effect||!Number.isInteger(die)||die<1||die>20)throw Error('Invalid pending trap saving throw.');
+ if(!pending||!effect||!Number.isInteger(die)||die<1||die>20||
+  (luckyUsed?(!Number.isInteger(secondDie)||secondDie!<1||secondDie!>20):secondDie!==undefined))
+  throw Error('Invalid pending trap saving throw.');
  if(pending.stage==='hazard'){
   const {count,sides}=trapDice(effect.damageDice);
   if(damageDice.length!==count||damageDice.some(n=>!Number.isInteger(n)||n<1||n>sides))
    throw Error('Invalid trap damage dice.');
  }else if(damageDice.length!==0)throw Error('A concentration save does not deal damage.');
  if(pending.die!==undefined){
-  if(pending.die!==die||JSON.stringify(pending.damageDice??[])!==JSON.stringify(damageDice))
+  if(pending.die!==die||pending.secondDie!==secondDie||!!pending.luckyUsed!==luckyUsed||JSON.stringify(pending.damageDice??[])!==JSON.stringify(damageDice))
    throw Error('The saved trap dice cannot be rerolled.');
   return campaign;
  }
- return {...campaign,pendingTrapSave:{...pending,die,damageDice}};
+ const spent=luckyUsed?spendLucky(campaign,pending.stage==='concentration'?'concentration saving throw':'trap saving throw'):campaign;
+ return {...spent,pendingTrapSave:{...pending,die,damageDice,...(luckyUsed?{secondDie,luckyUsed:true}:{})}};
 }
 export function resolvePendingTrap(campaign:Campaign,saveModifier:number,now=new Date().toISOString()):Campaign{
  const pending=campaign.pendingTrapSave,effect=pendingTrapEffect(campaign);
@@ -824,7 +832,8 @@ export function resolvePendingTrap(campaign:Campaign,saveModifier:number,now=new
   if(pending.damageDice?.length!==count||pending.damageDice.some(n=>!Number.isInteger(n)||n<1||n>sides))
    throw Error('Saved trap damage dice are invalid.');
  }else if(pending.damageDice?.length)throw Error('Concentration cannot carry damage dice.');
- const total=pending.die+saveModifier,success=total>=dc;
+ const savedDie=pending.luckyUsed?Math.max(pending.die,pending.secondDie!):pending.die;
+ const total=savedDie+saveModifier,success=total>=dc;
  const name=campaign.characterIdentity?.name??'Character',feature=campaign.explorationScene!.features!.find(f=>f.id===pending.featureId)!;
  const eventId='trap-'+pending.stage+'-'+pending.sceneId+'-'+pending.featureId;
  if(pending.stage==='concentration'){
@@ -834,7 +843,7 @@ export function resolvePendingTrap(campaign:Campaign,saveModifier:number,now=new
    ...(lost?{concentration:undefined,
      spellEffects:(campaign.spellEffects??[]).filter(e=>e.spell!==spell||e.status!=='active')}:{}) ,
    updatedAt:now,journal:[...campaign.journal,{id:eventId,kind:'system' as const,
-     text:name+' CON concentration save '+pending.die+(saveModifier>=0?'+':'')+saveModifier+'='+total+
+     text:name+' CON concentration save '+(pending.luckyUsed?pending.die+'/'+pending.secondDie+' Lucky='+savedDie:savedDie)+(saveModifier>=0?'+':'')+saveModifier+'='+total+
        ' vs DC '+dc+': '+(success?'concentration maintained.':'concentration lost.'),createdAt:now}]};
   return next;
  }
@@ -858,7 +867,7 @@ export function resolvePendingTrap(campaign:Campaign,saveModifier:number,now=new
   ...(after===0&&concentration?{concentration:undefined,
    spellEffects:(campaign.spellEffects??[]).filter(e=>e.spell!==concentration.spell||e.status!=='active')}:{}) ,
   updatedAt:now,journal:[...campaign.journal,{id:eventId,kind:'system',
-   text:name+' '+effect.saveAbility.toUpperCase()+' save '+pending.die+(saveModifier>=0?'+':'')+
+   text:name+' '+effect.saveAbility.toUpperCase()+' save '+(pending.luckyUsed?pending.die+'/'+pending.secondDie+' Lucky='+savedDie:savedDie)+(saveModifier>=0?'+':'')+
      saveModifier+'='+total+' vs DC '+dc+': '+(success?'success':'failure')+'. '+
      (damage?feature.label+' deals '+damage+' '+effect.damageType+' damage'+(absorb?' ('+absorb+' absorbed by temporary HP)':'')+'. ':feature.label+' deals no damage. ')+
      'HP '+before+' → '+after+'/'+(character.maxHitPoints??10)+'.'+

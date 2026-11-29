@@ -1,8 +1,10 @@
+import {createCharacterDraft} from '../app/CharacterCreator';
+import {luckPoints} from './rogueFeats';
 import {describe,it,expect} from 'vitest';
 import {newCampaign,isCampaign} from './campaign';
 import {beginAdventureSession,travelAdventure,proposeAdventureEncounter} from './adventureSession';
 import {adventureMemory,prepareAdventureAction,commitAdventureAction} from './adventureOrchestrator';
-import {applyDmSceneAction,explorationRoute,sceneCheckRequest,resolveSceneCheck,normalizeExplorationScene,syncSceneWithCombat,pendingTrapEffect,pendingTrapRoll,resolvePendingTrap} from './explorationScene';
+import {applyDmSceneAction,explorationRoute,sceneCheckRequest,resolveSceneCheck,normalizeExplorationScene,syncSceneWithCombat,pendingTrapEffect,pendingTrapRoll,pendingTrapValid,resolvePendingTrap} from './explorationScene';
 import {battlefieldBlocked,type Battlefield} from './battlefield';
 import type {Campaign} from './campaign';
 
@@ -180,6 +182,23 @@ describe('conversation-primary scene authority',()=>{
    features:[{id:'spike-plate',kind:'trap',label:'Pressure plate',position:{x:3,y:0},
     dc:15,skill:'Perception',trapEffect:dangerous}]},now);
  }
+ it('uses a real Lucky point once for an environmental save, preserves both dice and picks the higher result',()=>{
+  const draft=createCharacterDraft();draft.selections.backgroundId='wayfarer';
+  const step=applyDmSceneAction(trapped(),{type:'move',id:'trap-corridor',x:6,y:0},now,'Walk to the gate.');
+  const learned={...step,characterBuild:draft,characterIdentity:{...step.characterIdentity!,backgroundId:'wayfarer',speciesId:'elf'}};
+  const rolled=pendingTrapRoll(learned,3,[4,6],19,true);
+  expect(luckPoints(rolled)).toMatchObject({used:1,remaining:1});
+  expect(luckPoints(learned).remaining).toBe(2);
+  expect(rolled.pendingTrapSave).toMatchObject({die:3,secondDie:19,luckyUsed:true});
+  expect(pendingTrapValid(JSON.parse(JSON.stringify(rolled.pendingTrapSave)))).toBe(true);
+  expect(isCampaign({...rolled,characterBuild:undefined})).toBe(true);
+  expect(pendingTrapRoll(rolled,3,[4,6],19,true)).toBe(rolled);
+  expect(()=>pendingTrapRoll(rolled,3,[4,6],17,true)).toThrow('cannot be rerolled');
+  const safe=resolvePendingTrap(rolled,0,now);
+  expect(safe.character?.currentHitPoints).toBe((learned.character?.currentHitPoints??0)-5);
+  expect(safe.journal.at(-1)?.text).toContain('Lucky=19');
+  expect(()=>pendingTrapRoll(step,3,[4,6],19,true)).toThrow('earned Lucky');
+ });
  it('interrupts path movement at first armed trap and does not secretly reach the destination',()=>{
   const initial=trapped();
   expect(isCampaign(initial)).toBe(true);

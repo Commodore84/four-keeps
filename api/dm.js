@@ -36,9 +36,11 @@ function openCheck(token) {
   if (!SKILLS.includes(value.skill) || !['normal','advantage','disadvantage'].includes(value.mode) || !Number.isInteger(value.dc) || !Number.isInteger(value.issuedAt) || Date.now() - value.issuedAt > 86400000 || value.issuedAt > Date.now()+60000) throw Error('Expired or invalid check');
   return value;
 }
-function adjudicate(value,dice) {
-  if (!Array.isArray(dice) || dice.length !== (value.mode === 'normal' ? 1 : 2) || dice.some(n => !Number.isInteger(n) || n < 1 || n > 20)) throw Error('Invalid dice');
-  const kept = value.mode === 'advantage' ? Math.max(...dice) : value.mode === 'disadvantage' ? Math.min(...dice) : dice[0];
+function adjudicate(value,dice,luckyUsed=false) {
+  if(luckyUsed&&(value.luckyEligible!==true||value.npcId!==undefined))throw Error('Lucky is not available for this check');
+  const mode=luckyUsed?(value.mode==='disadvantage'?'normal':'advantage'):value.mode;
+  if (!Array.isArray(dice) || dice.length !== (mode === 'normal' ? 1 : 2) || dice.some(n => !Number.isInteger(n) || n < 1 || n > 20)) throw Error('Invalid dice');
+  const kept = mode === 'advantage' ? Math.max(...dice) : mode === 'disadvantage' ? Math.min(...dice) : dice[0];
   const character = validatedCharacter(value.character);
   const expertise=character.expertiseSkills?.includes(value.skill);
   const proficient=expertise||character.proficientSkills.includes(value.skill)||value.toolProficient===true;
@@ -46,7 +48,7 @@ function adjudicate(value,dice) {
     Math.floor((character.scores[SKILL_ABILITIES[value.skill]]-10)/2)+(expertise?2*character.proficiencyBonus:proficient?character.proficiencyBonus:0);
   const reliable=value.npcId===undefined&&value.rogueReliableTalent===true&&proficient;
   const total=(reliable?Math.max(kept,10):kept)+modifier;
-  return {skill:value.skill,...(value.npcId?{npcId:value.npcId}:{}),...(value.tool?{tool:value.tool}:{}),mode:value.mode,dice,kept,modifier,total,success:total>=value.dc};
+  return {skill:value.skill,...(value.npcId?{npcId:value.npcId}:{}),...(value.tool?{tool:value.tool}:{}),mode,dice,kept,modifier,total,success:total>=value.dc,luckyUsed:!!luckyUsed};
 }
 const MODEL = process.env.OPENAI_MODEL || 'gpt-5.4';
 const SYSTEM = `MAGIC ITEM QUEST BUYERS: Magic items are never sold through ordinary merchant resale. If and only if the player asks to sell an owned magic item and you establish a believable named buyer and a specific quest or negotiation, you may propose a nonbinding offer in magicSaleOffer:{buyer:string,questId:string,itemName:string,quantity:integer,proceedsCp:integer}. Use an exact item name and quantity from gameState.magicSaleInventory. Express the total offer in copper pieces, not gold. Explain the buyer and quest naturally in narration. Do not narrate a completed sale, payment or item transfer. Return magicSaleOffer:null otherwise. Do not make an offer during combat, checks, travel, clarification, or the first-session opening.
@@ -90,7 +92,7 @@ export default async function handler(req, res) {
   if ((!resolving && !opening && !message) || message.length > (opening ? 4000 : 1500)) return res.status(400).json({ error: 'Message must be 1–1500 characters.' });
   let checkResult = null;
   if (resolving) {
-    try { checkResult = adjudicate(openCheck(body.checkToken),body.dice); }
+    try { checkResult = adjudicate(openCheck(body.checkToken),body.dice,body.luckyUsed===true); }
     catch { return res.status(400).json({ error: 'That skill check expired or was invalid. Please request it again.' }); }
   }
   // Treat the saved campaign as authoritative. User-provided narrative is not a state mutation.
@@ -297,9 +299,10 @@ export default async function handler(req, res) {
       const disadvantage=requested.mode==='disadvantage'||equipment.armor.untrainedArmor&&['str','dex'].includes(ability)||equipment.armor.stealthDisadvantage&&requested.skill==='Stealth';
       const mode=advantage===disadvantage?'normal':advantage?'advantage':'disadvantage';
       const rogueReliableTalent=characterIdentity?.classId==='rogue'&&Number.isInteger(rawCharacter.level)&&rawCharacter.level>=7;
-      const token=sealCheck({skill:requested.skill,mode,dc:DC[requested.difficulty],character,tool,toolProficient,rogueReliableTalent,
+      const luckyEligible=!validNpcSceneCheck&&Number.isInteger(state.lucky?.remaining)&&state.lucky.remaining>0&&state.lucky.remaining<=character.proficiencyBonus;
+      const token=sealCheck({skill:requested.skill,mode,dc:DC[requested.difficulty],character,tool,toolProficient,rogueReliableTalent,luckyEligible,
         ...(validNpcSceneCheck?{npcId:sceneNpc.npcId,npcModifier:npcSkillBonus}:{}),issuedAt:Date.now()});
-      checkRequest={skill:requested.skill,mode,...(tool?{tool}:{}),reason:typeof requested.reason==='string'?requested.reason.slice(0,160):'Resolve the uncertain action',token,...(validSceneCheck?{sceneCheck:{sceneId:rawScene.id,featureId:sceneGoal==='unlock'?boundDoor.id:boundFeature.id,goal:sceneGoal,...(validNpcSceneCheck?{npcId:sceneNpc.npcId}:{}),...(sceneGoal==='heavy-shift'?{x:heavyTarget.x,y:heavyTarget.y}:{}),...(validHeavy&&heavyMethod?{method:heavyMethod}:{})}}:{})};
+      checkRequest={skill:requested.skill,mode,luckyEligible,...(tool?{tool}:{}),reason:typeof requested.reason==='string'?requested.reason.slice(0,160):'Resolve the uncertain action',token,...(validSceneCheck?{sceneCheck:{sceneId:rawScene.id,featureId:sceneGoal==='unlock'?boundDoor.id:boundFeature.id,goal:sceneGoal,...(validNpcSceneCheck?{npcId:sceneNpc.npcId}:{}),...(sceneGoal==='heavy-shift'?{x:heavyTarget.x,y:heavyTarget.y}:{}),...(validHeavy&&heavyMethod?{method:heavyMethod}:{})}}:{})};
     }
     if(!validTool)return res.status(200).json({narration:'That tool is not in your inventory. What would you like to do?',checkRequest:null,newFacts:[],worldUpdates:{}});
     const clarificationRequest = !opening && !restRequest && !checkResult && !combatAdjudication && !sharedEncounterActive && parsed.clarificationRequest && typeof parsed.clarificationRequest.question==='string' && parsed.clarificationRequest.question.trim() ? {question:parsed.clarificationRequest.question.trim().slice(0,300)} : null;

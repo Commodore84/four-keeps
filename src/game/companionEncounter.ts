@@ -1,3 +1,4 @@
+import {spendLucky} from './rogueFeats';
 import {battlefieldCover} from './battlefield';
 import {fitsBattlefield,type TacticalState,type CombatScenario} from './combatScenario';
 import {effectiveStrength,gameSeconds,resistsTemporaryDamage} from './temporaryEffects';
@@ -26,6 +27,10 @@ export interface CompanionEncounter {
  settlement?:{xp:number;gold:number;items:{name:string;quantity:number}[];completedAt:string};
  status:'active'|'completed';
  mode?:'companions'|'unified';
+ /** One attack's temporary Lucky advantage, never retained after resolution. */
+ luckyAttack?:boolean;
+ /** Armed for the next incoming DM-controlled attack against the character. */
+ luckyDefenseArmed?:boolean;
  /** Combat-time hand occupancy, independent of preferred equipment slots. */
  weaponHands?:CombatWeaponHands;
  /** Normal once-per-turn object interaction (not the Attack interaction). */
@@ -1294,21 +1299,21 @@ export function companionAttackRollMode(campaign:Campaign,attackerId:string,targ
  const vex=attackerId==='nighthawk'&&battle.weaponVex?.target===targetId&&battle.round<=battle.weaponVex.round+1;
  const help=battle.phaseThree?.help;
  const helped=help?.target===targetId&&help.by!==attackerId&&battle.participants[help.by]?.faction===attacker.faction;
- const attackAdvantage=!!battle.phaseThree&&!companionCanSee(battle,target,attacker)||helped||vex||((attackerId==='nighthawk'||battle.phaseThree)&&(attacker.rogueSteadyAim||(attacker.rogueHidden&&!(attacker.rogueDetectedBy??[]).includes(targetId))))||attacker.conditions.includes('Invisible')||target.conditions.some(c=>['Blinded','Paralyzed','Restrained','Stunned','Unconscious'].includes(c))||(target.conditions.includes('Prone')&&distanceFeet<=5);
+ const attackAdvantage=attackerId==='nighthawk'&&battle.luckyAttack===true||!!battle.phaseThree&&!companionCanSee(battle,target,attacker)||helped||vex||((attackerId==='nighthawk'||battle.phaseThree)&&(attacker.rogueSteadyAim||(attacker.rogueHidden&&!(attacker.rogueDetectedBy??[]).includes(targetId))))||attacker.conditions.includes('Invisible')||target.conditions.some(c=>['Blinded','Paralyzed','Restrained','Stunned','Unconscious'].includes(c))||(target.conditions.includes('Prone')&&distanceFeet<=5);
  const verifiedWeapon=attackerId==='nighthawk'&&campaign.characterIdentity?ITEMS.find(item=>item.id===verifiedWeaponId):undefined;
  const equipmentDisadvantage=verifiedWeapon?verifiedWeaponDisadvantage(campaign,battle,verifiedWeapon,targetId,thrown):false;
  const untrained=attackerId==='nighthawk'&&!!verifiedWeaponId&&armorEffects(campaign).untrainedArmor;
  const sap=battle.weaponSap?.[attackerId];
  const sapped=!!sap&&(battle.round===sap.round||battle.round===sap.round+1&&battle.turnIndex<sap.turnIndex);
  const grapple=battle.phaseThree?.grapples?.[attackerId];
- const attackDisadvantage=!!battle.phaseThree&&!companionCanSee(battle,attacker,target)||!!grapple&&grapple.by!==targetId||equipmentDisadvantage||normalRange!==undefined&&(distanceFeet>normalRange||distanceFeet<=5)||untrained||sapped||target.dodging||(target.rogueHidden&&!(target.rogueDetectedBy??[]).includes(attackerId))||target.conditions.includes('Invisible')||attacker.conditions.some(c=>['Poisoned','Blinded','Restrained'].includes(c))||(target.conditions.includes('Prone')&&distanceFeet>5);
+ const attackDisadvantage=targetId==='nighthawk'&&battle.luckyDefenseArmed===true&&attackerId!=='nighthawk'||!!battle.phaseThree&&!companionCanSee(battle,attacker,target)||!!grapple&&grapple.by!==targetId||equipmentDisadvantage||normalRange!==undefined&&(distanceFeet>normalRange||distanceFeet<=5)||untrained||sapped||target.dodging||(target.rogueHidden&&!(target.rogueDetectedBy??[]).includes(attackerId))||target.conditions.includes('Invisible')||attacker.conditions.some(c=>['Poisoned','Blinded','Restrained'].includes(c))||(target.conditions.includes('Prone')&&distanceFeet>5);
  return {distanceFeet,vex,helped,verifiedWeapon,sap,attackAdvantage,attackDisadvantage};
 }
 
 export function attackCompanion(campaign:Campaign,attackerId:string,targetId:string,roll:number,attackModifier:number,targetAC:number,damageRoll:number,damageModifier:number,damageType:DamageType,rangeFeet?:number,secondD20?:number,elvenAccuracyReroll?:number,verifiedWeaponId?:string,rollPoison=()=>Math.floor(Math.random()*4)+1,ammunitionPoisonName?:string,attackMode?:'weapon'|'thrown'|'light-bonus'|'light-nick'|'dual-wielder'|'cleave',normalRange?:number,extraThrown=false):Campaign{
  const reactionCleave=attackMode==='cleave'&&attackerId==='nighthawk'&&
   !!campaign.companionEncounter?.weaponFollowup?.reaction;
- const battle=reactionCleave?encounter(campaign):activeActor(campaign,attackerId);
+ let battle=reactionCleave?encounter(campaign):activeActor(campaign,attackerId);
  const attacker=battle.participants[attackerId],target=battle.participants[targetId];
  if(!target||attackerId===targetId||attacker.hp<=0||(target.hp<=0&&(!target.conditions.includes('Unconscious')||target.deathSaves?.dead)))throw Error('Invalid attacker or target');
  const lightExtra=attackMode==='light-bonus'||attackMode==='light-nick'||attackMode==='dual-wielder';
@@ -1333,6 +1338,12 @@ export function attackCompanion(campaign:Campaign,attackerId:string,targetId:str
  if(!Number.isInteger(roll)||roll<1||roll>20||!Number.isInteger(attackModifier)||attackModifier< -20||attackModifier>30||!Number.isInteger(targetAC)||targetAC<1||targetAC>40||!Number.isInteger(damageRoll)||damageRoll<0||damageRoll>1000||!Number.isInteger(damageModifier)||damageModifier< -20||damageModifier>30)throw Error('Invalid attack inputs');
  const elvenEligible=attackerId==='nighthawk'&&battle.mode==='unified'&&!!campaign.characterIdentity&&campaign.importedEarnedFeats?.some(f=>f.name==='Elven Accuracy'&&f.legacyApproved&&f.level<=(campaign.character?.level??0))===true&&['Dexterity','Intelligence','Wisdom','Charisma'].includes(nighthawkEquippedAttack(campaign)?.ability??'')&&attackAdvantage&&!attackDisadvantage;
  if(elvenAccuracyReroll!==undefined&&(!elvenEligible||secondD20===undefined||!Number.isInteger(elvenAccuracyReroll)||elvenAccuracyReroll<1||elvenAccuracyReroll>20))throw Error('Elven Accuracy reroll requires an earned approved feat, eligible ability and uncancelled advantage');
+ // Resolve the protected attack once across normal, opportunity and readied attack paths.
+ // A rejected attack never commits the Lucky Point or clears the protection.
+ if(targetId==='nighthawk'&&attackerId!=='nighthawk'&&battle.luckyDefenseArmed){
+  campaign=spendLucky(campaign,'incoming attack');
+  battle={...battle,luckyDefenseArmed:false};
+ }
  // The player rerolls the lower of the original two d20s and must use the new result.
  const effectiveRoll=elvenAccuracyReroll!==undefined?Math.max(Math.max(roll,secondD20!),elvenAccuracyReroll):attackAdvantage&&attackDisadvantage?roll:attackDisadvantage?Math.min(roll,secondD20!):attackAdvantage?Math.max(roll,secondD20!):roll;
  const critical=effectiveRoll===20;
@@ -1612,7 +1623,7 @@ export function unifiedLightExtraChoices(campaign:Campaign):UnifiedLightExtraCho
 /** One atomic real combat attack. No new damage engine, phantom weapon or
  * permanent preferred-loadout change. Failed interactions mutate nothing. */
 export function attackUnifiedLightExtraWeapon(campaign:Campaign,targetId:string,
- choiceId:string,roll:number,damageRoll:number,secondD20?:number):Campaign{
+ choiceId:string,roll:number,damageRoll:number,secondD20?:number,elvenAccuracyReroll?:number):Campaign{
  const battle=activeActor(campaign,'nighthawk');
  if(battle.mode!=='unified'||!campaign.characterIdentity)throw Error('Imported character required');
  const choice=unifiedLightExtraChoices(campaign).find(item=>item.id===choiceId);
@@ -1629,7 +1640,7 @@ export function attackUnifiedLightExtraWeapon(campaign:Campaign,targetId:string,
    choice.kind==='dual-wielder'?'dual-wielder':'light-bonus';
  const attacked=attackCompanion(temporary,'nighthawk',targetId,roll,choice.attackModifier,
   target.armorClass,damageRoll,choice.damageModifier,choice.damageType,choice.maximumRange,
-  secondD20,undefined,choice.itemId,undefined,undefined,attackMode,
+  secondD20,elvenAccuracyReroll,choice.itemId,undefined,undefined,attackMode,
   choice.mode==='thrown'?choice.normalRange:undefined,choice.mode==='thrown');
  const result=choice.mode==='thrown'?
   spendThrownWeapon(attacked,ITEMS.find(i=>i.id===choice.itemId)!,targetId):attacked;
@@ -1641,7 +1652,7 @@ export function attackUnifiedLightExtraWeapon(campaign:Campaign,targetId:string,
     ...updated.log.slice(battle.log.length)]}};
 }
 export function attackWithOffhandWeapon(campaign:Campaign,targetId:string,roll:number,damageRoll:number,
- secondD20?:number,choiceId?:string):Campaign {
+ secondD20?:number,choiceId?:string,elvenAccuracyReroll?:number):Campaign {
  if(campaign.characterIdentity&&campaign.companionEncounter?.mode==='unified'){
   const choices=unifiedLightExtraChoices(campaign);
   const chosen=choiceId?choices.find(choice=>choice.id===choiceId):
@@ -1649,7 +1660,7 @@ export function attackWithOffhandWeapon(campaign:Campaign,targetId:string,roll:n
    choices.find(choice=>choice.handPlan.eligible&&choice.kind==='light-bonus')??
    choices.find(choice=>choice.handPlan.eligible&&choice.kind==='dual-wielder');
   if(!chosen)throw Error('A verified Light or Dual Wielder extra attack is required first');
-  return attackUnifiedLightExtraWeapon(campaign,targetId,chosen.id,roll,damageRoll,secondD20);
+  return attackUnifiedLightExtraWeapon(campaign,targetId,chosen.id,roll,damageRoll,secondD20,elvenAccuracyReroll);
  }
  const battle=activeActor(campaign,'nighthawk');
  const equipment=campaign.encounterLoadout;
@@ -1762,7 +1773,7 @@ export function collectSpentAmmunition(campaign:Campaign):Campaign {
  * Ordinary melee attacks do not spend a weapon; recovered weapons must be
  * returned through a separate DM inventory action.
  */
-export function attackWithThrownEquippedWeapon(campaign:Campaign,attackerId:string,targetId:string,roll:number,damageRoll:number,damageType:DamageType,rangeFeet:number,secondD20?:number):Campaign{
+export function attackWithThrownEquippedWeapon(campaign:Campaign,attackerId:string,targetId:string,roll:number,damageRoll:number,damageType:DamageType,rangeFeet:number,secondD20?:number,elvenAccuracyReroll?:number):Campaign{
  const equipped=attackerId==='nighthawk'?nighthawkEquippedAttack(campaign):null;
  const weapon=equipped?ITEMS.find(item=>item.id===equipped.weaponId):undefined;
  if(!weapon?.properties?.some(p=>p.startsWith('Thrown ')))throw Error('Verified equipped thrown weapon required');
@@ -1770,7 +1781,7 @@ export function attackWithThrownEquippedWeapon(campaign:Campaign,attackerId:stri
  if(!Number.isInteger(rangeFeet)||rangeFeet<5||rangeFeet>maximum||!campaign.characterIdentity&&rangeFeet>normal)throw Error('Thrown weapon range requires DM disadvantage adjudication');
  const available=(weapon.id==='dagger'&&!campaign.characterIdentity?campaign.equipment?.daggers??0:0)+(campaign.inventoryLedger?.gear.find(g=>g.name===weapon.name)?.quantity??0);
  if(available<1)throw Error('Insufficient thrown weapons');
- const resolved=attackCompanionWithVerifiedStats(campaign,attackerId,targetId,roll,damageRoll,damageType,rangeFeet,secondD20,undefined,undefined,true);
+ const resolved=attackCompanionWithVerifiedStats(campaign,attackerId,targetId,roll,damageRoll,damageType,rangeFeet,secondD20,elvenAccuracyReroll,undefined,true);
  return spendThrownWeapon(resolved,weapon,targetId);
 }
 
@@ -1933,7 +1944,7 @@ export function attackImportedRogue(campaign:Campaign,targetId:string,roll:numbe
   throw Error('A thrown Light extra must explicitly select its Thrown mode');
  const mode=extra?(extra.kind==='nick'?'light-nick':extra.kind==='dual-wielder'?'dual-wielder':'light-bonus'):
   useOffhand?(trainedWeaponMastery(campaign,item)==='Nick'?'light-nick':'light-bonus'):thrown?'thrown':'weapon';
- const advantage=battle.weaponVex?.target===targetId&&battle.round<=battle.weaponVex.round+1||!!(actor.rogueSteadyAim||(actor.rogueHidden&&!(actor.rogueDetectedBy??[]).includes(targetId)))||actor.conditions.includes('Invisible')||target.conditions.some(c=>['Blinded','Paralyzed','Restrained','Stunned','Unconscious'].includes(c))||(target.conditions.includes('Prone')&&distance<=5);
+ const advantage=battle.luckyAttack===true||battle.weaponVex?.target===targetId&&battle.round<=battle.weaponVex.round+1||!!(actor.rogueSteadyAim||(actor.rogueHidden&&!(actor.rogueDetectedBy??[]).includes(targetId)))||actor.conditions.includes('Invisible')||target.conditions.some(c=>['Blinded','Paralyzed','Restrained','Stunned','Unconscious'].includes(c))||(target.conditions.includes('Prone')&&distance<=5);
  const disadvantage=verifiedWeaponDisadvantage(campaign,battle,item,targetId,thrown)||armorEffects(campaign).untrainedArmor||target.dodging||(target.rogueHidden&&!(target.rogueDetectedBy??[]).includes('nighthawk'))||target.conditions.includes('Invisible')||actor.conditions.some(c=>['Poisoned','Blinded','Restrained'].includes(c))||(target.conditions.includes('Prone')&&distance>5);
  const ally=Object.entries(battle.participants).some(([id,p])=>id!=='nighthawk'&&id!==targetId&&p.hp>0&&p.faction!=='enemies'&&Math.max(Math.abs(p.x-target.x),Math.abs(p.y-target.y))<=1&&!p.conditions.includes('Incapacitated'));
  if(disadvantage&&!advantage||!(advantage&&!disadvantage||ally))throw Error('Sneak Attack requires advantage or an adjacent eligible ally, without disadvantage');

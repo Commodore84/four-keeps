@@ -1,3 +1,4 @@
+import {luckPoints,luckyRollMode,spendLucky} from '../game/rogueFeats';
 import {prepareOrdinaryWeaponAttack,stowCombatWeapon} from '../game/campaign';
 import {CombatDeploymentMap} from './CombatDeploymentMap';
 import {BastionPlace} from './BastionPlace';
@@ -790,7 +791,7 @@ export function App() {
     finally { setSaving(false); }
   }
 
-  async function resolveTrapSavingThrow(){
+  async function resolveTrapSavingThrow(useLucky=false){
     if(saving||!campaign?.pendingTrapSave)return;
     const pending=campaign.pendingTrapSave,effect=pendingTrapEffect(campaign);
     if(!effect){setNotice('The saved trap event is incomplete; no damage has been applied.');return;}
@@ -804,7 +805,8 @@ export function App() {
       };
       const damage=pending.stage==='hazard'?
         Array.from({length:Number(effect.damageDice[0])},()=>rollDie(Number(effect.damageDice.slice(2)))):[];
-      const locked=pendingTrapRoll(campaign,pending.die??rollDie(20),pending.damageDice??damage);
+      const lucky=pending.die!==undefined?!!pending.luckyUsed:useLucky;
+      const locked=pendingTrapRoll(campaign,pending.die??rollDie(20),pending.damageDice??damage,lucky?(pending.secondDie??rollDie(20)):undefined,lucky);
       // Save rolled dice before applying any changes so retry/reload cannot reroll.
       await localCampaignStorage.save(locked);
       setCampaign(locked);setCampaigns(items=>items.map(item=>item.id===locked.id?locked:item));
@@ -820,7 +822,7 @@ export function App() {
     finally{setSaving(false);}
   }
 
-  async function resolvePendingCheck() {
+  async function resolvePendingCheck(spendLuckyPoint=false) {
     if (resolvingCheckRef.current || saving || !campaign?.pendingCheck || !accessCode) { if (!accessCode) setNotice('Enter your game access code to resolve the check.'); return; }
     resolvingCheckRef.current = true;
     setSaving(true);
@@ -831,15 +833,18 @@ export function App() {
         do { crypto.getRandomValues(bytes); } while (bytes[0] >= 240);
         return (bytes[0] % 20) + 1;
       };
-      const dice = pending.dice ?? Array.from({ length: pending.mode === 'normal' ? 1 : 2 }, rollD20);
-      const locked = { ...campaign, pendingCheck: { ...pending, dice } };
+      const usingLucky=pending.dice!==undefined?pending.luckyUsed===true:spendLuckyPoint&&pending.luckyEligible===true&&!campaign.pendingSceneCheck?.npcId;
+      const mode=usingLucky?luckyRollMode(pending.mode):pending.mode;
+      const dice = pending.dice ?? Array.from({ length: mode === 'normal' ? 1 : 2 }, rollD20);
+      const changed=usingLucky&&pending.dice===undefined?spendLucky(campaign,pending.skill+' check'):campaign;
+      const locked = { ...changed, pendingCheck: { ...pending, dice, luckyUsed:usingLucky } };
       // Render the immutable dice result immediately; do not wait for disk or AI.
       setCampaign(locked);
       setCampaigns(items => items.map(item => item.id === locked.id ? locked : item));
       setNotice('Dice rolled. DM is resolving the check…');
       await localCampaignStorage.save(locked);
       if(locked.merchantCartNegotiation?.checkToken===pending.token){
-        const used=dice.length===1?dice[0]:pending.mode==='advantage'?Math.max(...dice):Math.min(...dice);
+        const used=dice.length===1?dice[0]:mode==='advantage'?Math.max(...dice):Math.min(...dice);
         const modifier=skillModifier(locked.character??prototypeNighthawk,pending.skill as Parameters<typeof skillModifier>[1]);
         const total=used+modifier;
         const next=resolveCartNegotiation({...locked,pendingCheck:undefined},pending.token,total);
@@ -852,8 +857,8 @@ export function App() {
       const history = locked.journal.filter(entry => entry.kind === 'player' || entry.kind === 'dm').slice(-12)
         .map(entry => ({ role: entry.kind === 'player' ? 'user' : 'assistant', content: entry.text }));
       const response = await fetch('/api/dm', { method:'POST', headers:{ 'Content-Type':'application/json','x-four-keeps-access':accessCode },
-        body:JSON.stringify({ checkToken:pending.token, dice, character:locked.character ?? prototypeNighthawk, gameState:{ questPayouts:locked.questPayouts??[],magicWishlist:magicWishlistNames(locked.id),scene:adventureMemory(locked).scene,...campaignPlayerContext(locked), familiar:locked.familiar ?? null, elapsedMinutes:locked.elapsedMinutes ?? 0, concentration:locked.concentration??null, spellEffects:(locked.spellEffects??[]).slice(-12), recentEvents:locked.journal.filter(e=>e.kind==='system').slice(-8).map(e=>e.text) }, history, worldFacts:locked.worldFacts ?? [], world:locked.world ?? emptyWorld() }) });
-      const result: { narration?:string; newFacts?:string[]; worldUpdates?:unknown; combatStart?:{enemyName:string;templateId?:string;battlefield?:unknown}|null;checkResult?:{skill:string;tool?:string;npcId?:string;dice:number[];kept:number;modifier:number;total:number;success:boolean}; error?:string; sceneAction?:unknown } = await response.json();
+        body:JSON.stringify({ checkToken:pending.token, dice, luckyUsed:usingLucky, character:locked.character ?? prototypeNighthawk, gameState:{ questPayouts:locked.questPayouts??[],magicWishlist:magicWishlistNames(locked.id),scene:adventureMemory(locked).scene,...campaignPlayerContext(locked), familiar:locked.familiar ?? null, elapsedMinutes:locked.elapsedMinutes ?? 0, concentration:locked.concentration??null, spellEffects:(locked.spellEffects??[]).slice(-12), recentEvents:locked.journal.filter(e=>e.kind==='system').slice(-8).map(e=>e.text) }, history, worldFacts:locked.worldFacts ?? [], world:locked.world ?? emptyWorld() }) });
+      const result: { narration?:string; newFacts?:string[]; worldUpdates?:unknown; combatStart?:{enemyName:string;templateId?:string;battlefield?:unknown}|null;checkResult?:{skill:string;tool?:string;npcId?:string;mode:'normal'|'advantage'|'disadvantage';luckyUsed?:boolean;dice:number[];kept:number;modifier:number;total:number;success:boolean}; error?:string; sceneAction?:unknown } = await response.json();
       if (!response.ok || !result.narration || !result.checkResult) throw new Error(result.error || 'Check resolution failed');
       const r = result.checkResult;
       if((locked.pendingSceneCheck?.npcId??null)!==(r.npcId??null))
@@ -861,7 +866,7 @@ export function App() {
       const actor=locked.pendingSceneCheck?.npcId
         ? locked.world?.npcs.find(n=>n.id===locked.pendingSceneCheck?.npcId)?.name??'NPC'
         : locked.characterIdentity?.name??'Nighthawk';
-      const rollText = actor+' · '+r.skill+(r.tool?' with '+r.tool:'')+': '+(r.dice.length === 1 ? String(r.dice[0]) : r.dice.join(' / ')+' ('+pending.mode+': '+r.kept+')')+' '+(r.modifier >= 0 ? '+' : '−')+Math.abs(r.modifier)+' = '+r.total+'.';
+      const rollText = actor+' · '+r.skill+(r.tool?' with '+r.tool:'')+': '+(r.dice.length === 1 ? String(r.dice[0]) : r.dice.join(' / ')+' ('+(r.luckyUsed?'Lucky ':'')+r.mode+': '+r.kept+')')+' '+(r.modifier >= 0 ? '+' : '−')+Math.abs(r.modifier)+' = '+r.total+'.';
       const narrated = addExchange(locked, rollText, result.narration, new Date().toISOString(), result.newFacts ?? [], result.worldUpdates);
       const resolvedScene=resolveSceneCheck(narrated,pending.token,r.success);
       const verified=locked.pendingMerchantNegotiation?.checkToken===pending.token
@@ -1047,7 +1052,7 @@ export function App() {
           const token=crypto.randomUUID();
           const requested=beginCartNegotiation(campaign,percent,token);
           const skill=/intimidat|threat/i.test(message)?'Intimidation':/deceiv|lie|bluff/i.test(message)?'Deception':'Persuasion';
-          const pendingCheck={skill,mode:'normal' as const,reason:'Negotiate the merchant offer.',token};
+          const pendingCheck={skill,mode:'normal' as const,luckyEligible:luckPoints(campaign).remaining>0,reason:'Negotiate the merchant offer.',token};
           const next=addExchange(requested,message,'The merchant considers your offer. Make a '+skill+' check.',undefined,[],undefined,pendingCheck);
           await localCampaignStorage.save(next);setCampaign(next);setCampaigns(items=>items.map(c=>c.id===next.id?next:c));setDraft('');
         }catch(error){setNotice('Negotiation: '+String(error));}finally{setSaving(false);}
@@ -1267,7 +1272,7 @@ export function App() {
       const memory=adventureMemory(prepared);
       const history=memory.recentConversation;
       const response = await fetch('/api/dm', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-four-keeps-access': accessCode },
-        body: JSON.stringify({ message:aiSession?prepared.pendingAdventureAction!.message:message, clarification:prepared.pendingClarification??null, actionId, character:statsWithTemporaryEffects(current) ?? prototypeNighthawk, gameState:{ questPayouts:current.questPayouts??[],magicWishlist:magicWishlistNames(current.id),magicSaleInventory:(current.inventoryLedger?.gear??[]).filter(item=>item.quantity>0).slice(0,40).map(item=>({name:item.name,quantity:item.quantity})), ...campaignPlayerContext(current), adventureSession:current.adventureSession??null, scene:memory.scene, merchant:frontierMerchantContext(current), characterIdentity:current.characterIdentity??null, location:current.location, combat:current.combat??null,
+        body: JSON.stringify({ message:aiSession?prepared.pendingAdventureAction!.message:message, clarification:prepared.pendingClarification??null, actionId, character:statsWithTemporaryEffects(current) ?? prototypeNighthawk, gameState:{ questPayouts:current.questPayouts??[],magicWishlist:magicWishlistNames(current.id),magicSaleInventory:(current.inventoryLedger?.gear??[]).filter(item=>item.quantity>0).slice(0,40).map(item=>({name:item.name,quantity:item.quantity})), ...campaignPlayerContext(current), lucky:luckPoints(current), adventureSession:current.adventureSession??null, scene:memory.scene, merchant:frontierMerchantContext(current), characterIdentity:current.characterIdentity??null, location:current.location, combat:current.combat??null,
  bastion:current.bastion?{name:current.bastion.name,region:current.bastion.region,biome:current.bastion.biome,
  status:current.bastion.status,description:current.bastion.description,visited:current.bastion.visited,
  defenders:current.bastion.defenders,facilities:current.bastion.facilities.map(f=>({name:f.name,kind:f.kind,size:f.size,zone:f.zone})).slice(0,30),
@@ -2387,20 +2392,26 @@ export function App() {
           <p className="text-sm text-parchment/70">{campaign.pendingTrapSave.stage==='concentration'?
              'Damage threatens your concentration. Resolve this save before continuing.':
              'Movement stopped at an armed trap. Its effect will be rolled and recorded using your character saving throw.'}</p>
-          <button type="button" disabled={saving} onClick={()=>void resolveTrapSavingThrow()}
+          <button type="button" disabled={saving} onClick={()=>void resolveTrapSavingThrow(false)}
             className="w-full min-h-11 rounded-lg bg-gold px-4 py-3 font-semibold text-ink disabled:opacity-40">
             {campaign.pendingTrapSave.die!==undefined?'Resolve saved saving throw':'Roll saving throw'}
           </button>
+          {campaign.pendingTrapSave.die===undefined&&luckPoints(campaign).remaining>0&&
+            <button type="button" disabled={saving} onClick={()=>void resolveTrapSavingThrow(true)}
+              className="w-full min-h-11 rounded-lg border border-gold/50 px-4 py-2 text-sm text-gold disabled:opacity-40">
+              Use Lucky · {luckPoints(campaign).remaining} points left
+            </button>}
           {campaign.pendingTrapSave.die!==undefined&&<p role="status" className="text-xs text-gold">d20: {campaign.pendingTrapSave.die} · Dice preserved for retry.</p>}
         </div>}
         {activeView==='adventure' && campaign?.pendingCheck && <div className="mt-4 rounded-xl border border-gold/40 bg-panel p-4 space-y-2" role="group" aria-label="Pending skill check">
           <p className="eyebrow">Dungeon Master requests a check</p>
           <p className="font-serif text-xl">{campaign.pendingCheck.skill}{campaign.pendingCheck.tool?' · '+campaign.pendingCheck.tool:''} · {campaign.pendingCheck.mode}</p>
           <p className="text-sm text-parchment/70">{campaign.pendingCheck.reason}</p>
-          <button type="button" disabled={saving || !dmMode} onClick={() => void resolvePendingCheck()} className="w-full rounded-lg bg-gold px-4 py-3 font-semibold text-ink disabled:opacity-40">{campaign.pendingCheck.dice ? (saving ? 'DM is resolving…' : 'Retry DM response') : 'Roll '+(campaign.pendingSceneCheck?.npcId?
+          <button type="button" disabled={saving || !dmMode} onClick={() => void resolvePendingCheck(false)} className="w-full rounded-lg bg-gold px-4 py-3 font-semibold text-ink disabled:opacity-40">{campaign.pendingCheck.dice ? (saving ? 'DM is resolving…' : 'Retry DM response') : 'Roll '+(campaign.pendingSceneCheck?.npcId?
              (campaign.world?.npcs.find(n=>n.id===campaign.pendingSceneCheck?.npcId)?.name??'NPC')+' · ':
              '')+campaign.pendingCheck.skill}</button>
-           {campaign.pendingCheck.dice && (() => { const dice = campaign.pendingCheck.dice; const used = dice.length === 1 ? dice[0] : campaign.pendingCheck.mode === 'advantage' ? Math.max(...dice) : Math.min(...dice); const modifier = skillModifier(campaign.character ?? prototypeNighthawk, campaign.pendingCheck.skill as Parameters<typeof skillModifier>[1]); return <div role="status" aria-live="polite" className="rounded-lg border border-gold/30 bg-ink/60 p-3"><p className="text-xs uppercase tracking-widest text-gold">Nighthawk · {campaign.pendingCheck.skill} check</p><p className="mt-2 text-xl font-semibold">{dice.length === 1 ? String(dice[0]) : dice.join(' / ')+' ('+campaign.pendingCheck.mode+': '+used+')'} <span className="text-parchment/70">{modifier >= 0 ? '+' : '−'}{Math.abs(modifier)} =</span> {used + modifier}</p><p className="mt-1 text-xs text-parchment/65">{saving ? 'Waiting for the Dungeon Master. Your roll is saved.' : 'Roll saved. Retry the DM response without rerolling.'}</p></div>; })()}
+           {!campaign.pendingCheck.dice&&campaign.pendingCheck.luckyEligible&&luckPoints(campaign).remaining>0&&!campaign.pendingSceneCheck?.npcId&&<button type='button' disabled={saving||!dmMode} onClick={()=>void resolvePendingCheck(true)} className='w-full rounded-lg border border-gold/50 p-2 text-sm text-gold disabled:opacity-40'>Use Lucky · {luckPoints(campaign).remaining} points left</button>}
+           {campaign.pendingCheck.dice && (() => { const dice = campaign.pendingCheck.dice; const effectiveMode=campaign.pendingCheck.luckyUsed?luckyRollMode(campaign.pendingCheck.mode):campaign.pendingCheck.mode; const used = dice.length === 1 ? dice[0] : effectiveMode === 'advantage' ? Math.max(...dice) : Math.min(...dice); const modifier = skillModifier(campaign.character ?? prototypeNighthawk, campaign.pendingCheck.skill as Parameters<typeof skillModifier>[1]); return <div role="status" aria-live="polite" className="rounded-lg border border-gold/30 bg-ink/60 p-3"><p className="text-xs uppercase tracking-widest text-gold">Nighthawk · {campaign.pendingCheck.skill} check</p><p className="mt-2 text-xl font-semibold">{dice.length === 1 ? String(dice[0]) : dice.join(' / ')+' ('+effectiveMode+(campaign.pendingCheck.luckyUsed?' · Lucky':'')+': '+used+')'} <span className="text-parchment/70">{modifier >= 0 ? '+' : '−'}{Math.abs(modifier)} =</span> {used + modifier}</p><p className="mt-1 text-xs text-parchment/65">{saving ? 'Waiting for the Dungeon Master. Your roll is saved.' : 'Roll saved. Retry the DM response without rerolling.'}</p></div>; })()}
           <p className="text-xs text-parchment/60">The target number is hidden. Your roll is saved before adjudication.</p>
         </div>}
         {activeView==='adventure' && campaign?.pendingAftermath && !campaign.combat && <div className="mt-4 space-y-3 rounded-xl border border-gold/50 bg-panel p-4" role="status"><p className="eyebrow">Combat concluded · aftermath pending</p><p className="text-sm">{campaign.pendingAftermath.playerDefeated?'Nighthawk':' '+campaign.pendingAftermath.opponent} was knocked unconscious in the nonlethal sparring match. The result is saved; the DM narration can be retried without repeating combat.</p><button type="button" disabled={saving} className="w-full rounded-lg bg-gold p-3 font-semibold text-ink disabled:opacity-40" onClick={()=>void retryCombatAftermath()}>{saving?'Contacting DM…':'Continue aftermath'}</button></div>}

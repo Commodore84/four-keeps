@@ -10,9 +10,10 @@ import {weaponAttackProfile} from '../game/weaponAttackProfile';
 import {hasOrdinaryQuickDraw,ownedOrdinaryWeapons} from '../game/ordinaryWeaponCombat';
 import {
  escapeTacticalGrapple,finishTacticalEncounter,resolveTacticalConcentration,resumeTacticalMovement,resolveTacticalReaction,rollDie,startTacticalEncounter,tacticalAction,tacticalDeathSave,tacticalEndTurn,tacticalMove,
- tacticalImprovisedAttack,tacticalPlayerAttack,tacticalPlayerSpell,tacticalReactionWeaponChoices,tacticalMasteryTopple,tacticalMasteryCleave,type TacticalAction,
+ tacticalImprovisedAttack,tacticalPlayerAttack,tacticalPlayerSpell,setLuckyDefense,tacticalReactionWeaponChoices,tacticalMasteryTopple,tacticalMasteryCleave,type TacticalAction,
 } from '../game/tacticalCombat';
 import {abilityModifier} from '../game/checks';
+import {luckPoints} from '../game/rogueFeats';
 
 const actionNames:TacticalAction[]=['Dash','Disengage','Dodge','Hide','Search','Study','Help','Grapple','Shove','Ready','Utilize'];
 const button='min-h-10 rounded-md border border-gold/40 bg-panel px-2 py-1 text-sm disabled:opacity-45';
@@ -23,6 +24,7 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
  const setup=campaign.adventureSession?.pendingEncounter?.scenario;
  const scenario=setup??tactical?.scenario;
  const player=battle?.participants.nighthawk;
+ const remainingLuck=luckPoints(campaign).remaining;
  const active=battle?.order[battle.turnIndex];
  const [destination,setDestination]=useState<Square|undefined>(()=>setup?.starts[0]);
  const activeStart=setup&&(destination===undefined||!setup.starts.some(tile=>squareKey(tile)===squareKey(destination)))?setup.starts[0]:destination;
@@ -38,6 +40,7 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
  const [masterySizeConfirmed,setMasterySizeConfirmed]=useState(false);
  const [masteryCleaveTarget,setMasteryCleaveTarget]=useState('');
  const [lightExtraSneak,setLightExtraSneak]=useState(false);
+ const [luckyAttack,setLuckyAttack]=useState(false);
  const [readyWeaponChoice,setReadyWeaponChoice]=useState('');
  const [opportunityWeaponChoice,setOpportunityWeaponChoice]=useState('');
  const [improvisedChoiceId,setImprovisedChoiceId]=useState('');
@@ -385,11 +388,15 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
       <option value="">Choose a weapon</option>{ownedWeapons.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
      </select>:<p className="text-xs text-parchment/70">No owned weapon found. Use magic or other actions, or acquire equipment.</p>}
    </div>}
+   {active==='nighthawk'&&campaign.characterIdentity&&(remainingLuck>0||battle?.luckyDefenseArmed)&&<div aria-label="Lucky feat combat controls" className="flex flex-wrap items-center gap-2 rounded-lg border border-gold/30 p-2 text-xs">
+    <label className="flex items-center gap-1"><input type="checkbox" aria-label="Spend Lucky on next attack" checked={luckyAttack} disabled={saving||remainingLuck<1} onChange={e=>setLuckyAttack(e.target.checked)}/> Lucky on next attack ({remainingLuck} left)</label>
+    <button type="button" className={button} disabled={saving||remainingLuck<1&&!battle?.luckyDefenseArmed} onClick={()=>void apply(()=>setLuckyDefense(campaign,!battle?.luckyDefenseArmed),battle?.luckyDefenseArmed?'Lucky defense canceled.':'Lucky defense armed for next incoming attack.')}>{battle?.luckyDefenseArmed?'Cancel Lucky defense':'Protect against next attack'}</button>
+   </div>}
    <div aria-label="Quick combat controls" className="grid grid-cols-2 gap-2 rounded-xl border border-gold/30 bg-panel/70 p-2">
     <button type="button" aria-label="Attack target" className="min-h-12 rounded-lg bg-gold px-2 text-sm font-semibold text-ink disabled:opacity-40"
      disabled={saving||!current||!equipment||!quickInRange||(!!campaign.characterIdentity&&!quickAttack?.handPlan.eligible)||!!player?.actionUsed&&((player.primaryAttacks??0)===0||(player.primaryAttacks??0)>=primaryAttackLimit(campaign))}
-     onClick={()=>void apply(()=>tacticalPlayerAttack(campaign,target,{offhand:false,thrown:quickThrown,sneak:false,weaponId:quickAttack?.itemId,attackMode:quickAttack?.mode,
-      pairedDrawWeaponId:attackQuickDrawPartner}),'Attack resolved.')}>Attack {current?label(target):'· Select enemy'}</button>
+     onClick={()=>{const lucky=luckyAttack;setLuckyAttack(false);void apply(()=>tacticalPlayerAttack(campaign,target,{offhand:false,thrown:quickThrown,sneak:false,lucky,weaponId:quickAttack?.itemId,attackMode:quickAttack?.mode,
+      pairedDrawWeaponId:attackQuickDrawPartner}),'Attack resolved.')}}>Attack {current?label(target):'· Select enemy'}</button>
     <button type="button" className="min-h-12 rounded-lg border border-gold/50 px-2 text-sm font-semibold disabled:opacity-40"
      disabled={saving||!destination||!preview||!!preview.error}
      onClick={()=>destination&&void apply(()=>tacticalMove(campaign,'nighthawk',destination),'Movement resolved.')}>Confirm move</button>
@@ -473,7 +480,7 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
         {rogue&&level>=5&&<><option value="trip">Cunning Strike · Trip</option><option value="poison">Cunning Strike · Poison</option></>}
        </select>
        <button className={button} disabled={saving||!current||!equipment||(!!campaign.characterIdentity&&!chosenAttack?.handPlan.eligible&&mode!=='offhand')||!!player?.actionUsed&&mode!=='offhand'&&((player.primaryAttacks??0)===0||(player.primaryAttacks??0)>=primaryAttackLimit(campaign))}
-        onClick={()=>void apply(()=>tacticalPlayerAttack(campaign,target,{offhand:mode==='offhand',thrown:mode==='thrown'||chosenAttack?.mode==='thrown',weaponId:chosenAttack?.itemId,attackMode:mode==='thrown'?'thrown':chosenAttack?.mode,sneak:['sneak','trip','poison'].includes(mode),cunning:mode==='trip'?'Trip':mode==='poison'?'Poison':undefined}),'Attack resolved.')}>Attack</button>
+        onClick={()=>{const lucky=luckyAttack;setLuckyAttack(false);void apply(()=>tacticalPlayerAttack(campaign,target,{offhand:mode==='offhand',lucky,thrown:mode==='thrown'||chosenAttack?.mode==='thrown',weaponId:chosenAttack?.itemId,attackMode:mode==='thrown'?'thrown':chosenAttack?.mode,sneak:['sneak','trip','poison'].includes(mode),cunning:mode==='trip'?'Trip':mode==='poison'?'Poison':undefined}),'Attack resolved.')}}>Attack</button>
        {!!spells.length&&<><label className="sr-only" htmlFor="tactical-spell">Spell</label><select id="tactical-spell" className={button} value={spell} onChange={event=>setSpell(event.target.value)}><option value="">Spell</option>{spells.map(name=><option key={name}>{name}</option>)}</select>
         <button className={button} disabled={saving||player?.actionUsed||!spell||spell!=='Web'&&!target||spell==='Web'&&!destination} onClick={()=>void apply(()=>tacticalPlayerSpell(campaign,spell,target||'nighthawk',rollDie,destination),'Spell resolved.')}>Cast</button></>}
       </div>
@@ -491,9 +498,9 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
            onChange={e=>setLightExtraSneak(e.target.checked)}/> Sneak Attack
          </label>}
         <button className={button} type="button" disabled={saving||!current||!selectedLightExtra?.handPlan.eligible}
-         onClick={()=>selectedLightExtra&&void apply(()=>tacticalPlayerAttack(campaign,target,
-          {offhand:true,lightExtraChoiceId:selectedLightExtra.id,sneak:lightExtraSneak}),
-          lightExtraSneak?'Light extra Sneak Attack resolved.':'Light extra attack resolved.')}>
+         onClick={()=>{const lucky=luckyAttack;setLuckyAttack(false);selectedLightExtra&&void apply(()=>tacticalPlayerAttack(campaign,target,
+          {offhand:true,lucky,lightExtraChoiceId:selectedLightExtra.id,sneak:lightExtraSneak}),
+          lightExtraSneak?'Light extra Sneak Attack resolved.':'Light extra attack resolved.')}}>
          {selectedLightExtra?.kind==='nick'?'Nick strike':selectedLightExtra?.kind==='dual-wielder'?'Dual Wielder strike':'Light bonus strike'}
         </button>
         {selectedLightExtra?.handPlan.eligible&&<span aria-label="Light extra attack interaction">{selectedLightExtra.handPlan.summary}</span>}
