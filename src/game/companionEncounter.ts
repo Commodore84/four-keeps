@@ -1,3 +1,4 @@
+import {hasEarnedFeat} from './featEngine';
 import {spendLucky} from './rogueFeats';
 import {battlefieldCover} from './battlefield';
 import {fitsBattlefield,type TacticalState,type CombatScenario} from './combatScenario';
@@ -27,6 +28,10 @@ export interface CompanionEncounter {
  settlement?:{xp:number;gold:number;items:{name:string;quantity:number}[];completedAt:string};
  status:'active'|'completed';
  mode?:'companions'|'unified';
+ /** A verified optional weapon-dice reroll, consumed only on a hit. */
+ savageAttackerPending?:{secondDamage:number;turnKey:string};
+ /** Record the player turn where Savage Attacker was already spent. */
+ savageAttackerUsedTurn?:string;
  /** One attack's temporary Lucky advantage, never retained after resolution. */
  luckyAttack?:boolean;
  /** Armed for the next incoming DM-controlled attack against the character. */
@@ -1349,6 +1354,16 @@ export function attackCompanion(campaign:Campaign,attackerId:string,targetId:str
  const critical=effectiveRoll===20;
  const hit=critical||(effectiveRoll!==1&&effectiveRoll+attackModifier>=targetAC);
  const criticalHit=hit&&(critical||(target.conditions.includes('Unconscious')&&distanceFeet<=5));
+ if(battle.savageAttackerPending){
+  const pending=battle.savageAttackerPending,turnKey=battle.round+':'+battle.turnIndex;
+  if(attackerId!=='nighthawk'||!verifiedWeaponId||!hasEarnedFeat(campaign,'savage-attacker')||
+    !Number.isInteger(pending.secondDamage)||pending.secondDamage<0||
+    pending.turnKey!==turnKey||battle.savageAttackerUsedTurn===turnKey)
+   throw Error('Invalid Savage Attacker selection.');
+  if(hit)damageRoll=Math.max(damageRoll,pending.secondDamage);
+  battle={...battle,savageAttackerPending:undefined,
+   ...(hit?{savageAttackerUsedTurn:turnKey}:{})};
+ }
  const primary=!!battle.phaseThree&&attackerId==='nighthawk'&&!!verifiedWeaponId&&!lightExtra&&attackMode!=='cleave';
  const used={...attacker,actionUsed:true,rogueHidden:false,...(primary?{primaryAttacks:(attacker.primaryAttacks??0)+1}:{})};
  const reactionEligible=hit&&battle.phaseThree&&targetId==='nighthawk'&&attacker.actorKind==='enemy'&&!target.reactionUsed&&

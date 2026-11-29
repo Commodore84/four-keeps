@@ -172,3 +172,31 @@ describe('Nighthawk Lucky and Elven Accuracy tactical paths',()=>{
   expect(after.companionEncounter?.participants.nighthawk.hp).toBe(c.companionEncounter?.participants.nighthawk.hp);
  });
 });
+
+describe('2024 Savage Attacker on the real tactical combat engine',()=>{
+ const soldier=()=>{
+  const base=begin('rogue',5);
+  const draft=createCharacterDraft();draft.selections.backgroundId='soldier';
+  return {...base,characterIdentity:{...base.characterIdentity!,backgroundId:'soldier'},
+   characterBuild:draft};
+ };
+ it('uses the better weapon damage dice on a hit, records one use per turn and persists it',()=>{
+  const c=soldier(),originalHP=c.companionEncounter!.participants.bandit.hp;
+  const values=[19,1,4,1,1,1];
+  const next=tacticalPlayerAttack(c,'bandit',{savageAttacker:true},()=>values.shift()??1);
+  const battle=next.companionEncounter!;
+  expect(battle.savageAttackerUsedTurn).toBe(battle.round+':'+battle.turnIndex);
+  expect(battle.savageAttackerPending).toBeUndefined();
+  expect(originalHP-battle.participants.bandit.hp).toBeGreaterThanOrEqual(4);
+  expect(JSON.parse(JSON.stringify(next)).companionEncounter.savageAttackerUsedTurn).toBe(battle.savageAttackerUsedTurn);
+  expect(()=>tacticalPlayerAttack(next,'bandit',{savageAttacker:true},()=>19)).toThrow();
+ });
+ it('does not consume Savage Attacker on a miss and forbids unearned use',()=>{
+  const c=soldier(),values=[1,1,4,1,1];
+  const missed=tacticalPlayerAttack(c,'bandit',{savageAttacker:true},()=>values.shift()??1);
+  expect(missed.companionEncounter?.savageAttackerUsedTurn).toBeUndefined();
+  expect(missed.companionEncounter?.savageAttackerPending).toBeUndefined();
+  const noFeat={...c,characterBuild:{...c.characterBuild!,selections:{...c.characterBuild!.selections,backgroundId:'criminal'}}};
+  expect(()=>tacticalPlayerAttack(noFeat,'bandit',{savageAttacker:true},faces=>faces===20?19:1)).toThrow('Savage Attacker');
+ });
+});

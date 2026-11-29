@@ -101,7 +101,7 @@ describe('authoritative Player sheet summary',()=>{
   const c=rogue(),s=playerSheetSummary(c)!;
   expect(s.tools).toContain('Herbalism Kit');
   expect(s.tools.filter(x=>x==='Herbalism Kit')).toHaveLength(1);
-  expect(s.initiative).toBe(3);
+  expect(s.initiative).toBe(5); // Criminal Alert adds PB +2 to Dexterity initiative +3
   expect(playerSheetSummary(JSON.parse(JSON.stringify(c)))).toEqual(s);
  });
  it('lists verified owned weapons only and derives attack bonuses without mutating campaign',()=>{

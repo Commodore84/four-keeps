@@ -1,3 +1,4 @@
+import {DeveloperFeatLab} from './DeveloperFeatLab';
 import {luckPoints,luckyRollMode,spendLucky} from '../game/rogueFeats';
 import {prepareOrdinaryWeaponAttack,stowCombatWeapon} from '../game/campaign';
 import {CombatDeploymentMap} from './CombatDeploymentMap';
@@ -2315,6 +2316,7 @@ export function App() {
           <button type="button" onClick={() => { setAccessCode(''); setDmConnection(''); setNotice('Saved access code cleared from this browser.'); }} className="rounded-lg border border-white/20 px-3 py-2 text-xs text-parchment/70">Forget access code</button><p className="text-xs text-parchment/55">Your access code stays in this browser until you clear it. Do not use this on a shared device. The rules engine resolves skill checks; combat and inventory are not yet connected.</p></>}
         </section>}
         </>}
+        {activeView === 'development' && <DeveloperFeatLab campaign={campaign??undefined} />}
         {activeView === 'development' && <section aria-label="Combat Lab" className="mb-3 rounded-xl border border-gold/35 bg-panel p-3 space-y-2">
           <h2 className="font-serif text-lg">Combat Lab</h2>
           <p className="text-xs text-parchment/70">A random warehouse, roadside or ruins with varied enemy positions and physical objects. Runs on the original encounter engine, using your current character and saved equipment. Test saves never alter your adventure.</p>

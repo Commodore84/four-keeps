@@ -1,3 +1,4 @@
+import {originFeatChoices} from '../game/featEngine';
 import {featBenefitDetails,reviewPlannedAdvancement} from '../game/creationFeatReview';
 import {featPlanningIssues,featRequirementLabel} from '../game/creationFeatPlanning';
 import {forecastSummary} from '../game/creationForecastSummary';
@@ -26,7 +27,7 @@ export interface CharacterDraft {
   rules: { edition: '2024'; allowCompatibleLegacy: boolean };
   step: CreationStep;
   identity: { name: string; pronouns: string; appearance: string; personality: string; backstory: string; portrait: null|string };
-  selections: { speciesId?: string; speciesSkill?:string; lineageId?: string; backgroundId?: string; classId?: string; classChoices?: ChoiceSelections; abilities?: AbilityDraft; equipment?: EquipmentDraft; magic?: MagicDraft; originMagic?: OriginMagicDraft; customBackground?:CustomBackground; skillReplacements?:Record<string,string>; toolReplacement?:string };
+  selections: { speciesId?: string; speciesSkill?:string; lineageId?: string; backgroundId?: string; classId?: string; classChoices?: ChoiceSelections; abilities?: AbilityDraft; equipment?: EquipmentDraft; magic?: MagicDraft; originMagic?: OriginMagicDraft; featProficiencies?:string[]; customBackground?:CustomBackground; skillReplacements?:Record<string,string>; toolReplacement?:string };
   forecast?: AdvancementForecast;
   createdAt: string;
   updatedAt: string;
@@ -155,6 +156,21 @@ export function CharacterCreator({onBeginAdventure}:{onBeginAdventure?:(draftId:
         </div>
         {(()=>{const classSkills=[...(draft.selections.classChoices?.['class-skills']??[]),...(draft.selections.speciesSkill?[draft.selections.speciesSkill]:[])];const bgSkills=resolveBackground(draft.selections,draft.rules.allowCompatibleLegacy)?.skills??[];const duplicates=requiredSkillReplacements(classSkills,bgSkills);return duplicates.length>0?<fieldset aria-label="Overlapping skill proficiency replacements" className="space-y-2 rounded-lg border border-gold/30 p-3"><legend className="font-semibold">Replace overlapping proficiencies</legend><p className="text-sm">Your class already grants these background skills. Choose a different skill proficiency for each overlap; this does not grant Expertise or an ability increase.</p>{duplicates.map(skill=><label key={skill} className="block text-sm">Replace {skill}<select aria-label={'Replacement for '+skill} className="block w-full rounded border border-white/20 bg-ink p-2" value={draft.selections.skillReplacements?.[skill]??''} onChange={e=>updateSelections({skillReplacements:{...draft.selections.skillReplacements,[skill]:e.target.value}})}><option value="">Choose another skill</option>{ALL_SKILLS.filter(option=>!classSkills.includes(option)&&!bgSkills.includes(option)&&!duplicates.some(other=>other!==skill&&draft.selections.skillReplacements?.[other]===option)).map(option=><option key={option}>{option}</option>)}</select></label>)}</fieldset>:null})()}
         {(()=>{const tool=resolveBackground(draft.selections,draft.rules.allowCompatibleLegacy)?.tool??'';const classTools=classSummary(draft.selections.classId??'')?.tools??[];return isDuplicateTool(classTools,tool)?<label className="block rounded-lg border border-gold/30 p-3 text-sm">Your class already grants {tool}. Replace the duplicate with another tool proficiency.<select aria-label={'Replacement for tool '+tool} className="block w-full rounded border border-white/20 bg-ink p-2" value={draft.selections.toolReplacement??''} onChange={e=>updateSelections({toolReplacement:e.target.value})}><option value="">Choose another tool</option>{CUSTOM_TOOLS.filter(option=>option!==tool&&!isDuplicateTool(classTools,option)).map(option=><option key={option}>{option}</option>)}</select></label>:null})()}
+        {(()=>{const feat=resolveBackground(draft.selections,draft.rules.allowCompatibleLegacy)?.feat;
+          const available=feat?originFeatChoices(feat):[];
+          if(!available.length)return null;
+          const choices=draft.selections.featProficiencies??[];
+          const existing=[...(draft.selections.classChoices?.['class-skills']??[]),...(draft.selections.speciesSkill?[draft.selections.speciesSkill]:[]),...(resolveBackground(draft.selections,draft.rules.allowCompatibleLegacy)?.skills??[]),...(classSummary(draft.selections.classId??'')?.tools??[]),resolveBackground(draft.selections,draft.rules.allowCompatibleLegacy)?.tool??''];
+          return <fieldset aria-label={feat+' proficiency choices'} className="rounded-lg border border-gold/35 p-3 space-y-2">
+            <legend className="font-semibold">{feat} · choose three additional proficiencies ({choices.length}/3)</legend>
+            <p className="text-xs text-parchment/65">Select three different skills, tools or instruments permitted by this feat. Existing proficiencies cannot be selected again.</p>
+            <div className="grid grid-cols-2 gap-x-2 gap-y-1">{available.map(option=><label key={option} className="flex min-h-9 items-center gap-1.5 text-xs">
+              <input type="checkbox" checked={choices.includes(option)} disabled={!choices.includes(option)&&(choices.length>=3||existing.some(x=>x.toLowerCase()===option.toLowerCase()))}
+               onChange={e=>updateSelections({featProficiencies:e.target.checked?[...choices,option]:choices.filter(x=>x!==option)})}/>
+              {option}
+            </label>)}</div>
+           </fieldset>;
+        })()}
         <div className="rounded-lg border border-gold/30 p-3 space-y-1"><h5 className="font-semibold">Origin benefits preview</h5>{(()=>{const b=originBenefits(draft.selections,draft.rules.allowCompatibleLegacy);return <div className="text-sm text-parchment/80"><p>{[b.species,b.lineage,b.background].filter(Boolean).join(' · ')||'Choose your origins above'}</p>{b.originFeat&&<p>Origin feat: {b.originFeat}</p>}{b.speed&&<p>Speed: {b.speed} ft.</p>}{b.skills.length>0&&<p>Skills: {b.skills.join(', ')}</p>}</div>})()}</div>
         {validateOrigins(draft.selections,draft.rules.allowCompatibleLegacy).length>0&&<p role="status" className="text-sm text-amber-200">{validateOrigins(draft.selections,draft.rules.allowCompatibleLegacy).join(' ')}</p>}
         <section aria-label="Background ability bonuses" className="space-y-3 rounded-lg border border-gold/30 p-3">

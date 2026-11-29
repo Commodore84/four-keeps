@@ -1,3 +1,6 @@
+import {featInitiativeBonus} from './featEngine';
+import {effectiveOriginFeatProficiencies} from './featEngine';
+import {ALL_SKILLS} from './creationOrigins';
 import {effectiveStrength} from './temporaryEffects';
 import {effectiveEquipmentSpeed} from './armorEffects';
 import type {Campaign} from './campaign';
@@ -13,7 +16,12 @@ export function playerToolTraining(campaign:Campaign){
  const background=campaign.characterBuild?resolveBackground(campaign.characterBuild.selections,campaign.characterBuild.rules.allowCompatibleLegacy):undefined;
  const toolReplacement=campaign.characterBuild?.selections.toolReplacement;
  const classTools=cls?.tools??[];
- const toolNames=[...new Set([...classTools,...(background?.tool?[toolReplacement||background.tool]:[])])];
+ const selections=campaign.characterBuild?.selections;
+ const chosen=effectiveOriginFeatProficiencies(background?.feat,selections?.featProficiencies,
+  [...(selections?.classChoices?.['class-skills']??[]),...(selections?.speciesSkill?[selections.speciesSkill]:[]),...(background?.skills??[])],
+  [...classTools,toolReplacement||background?.tool||'']);
+ const toolNames=[...new Set([...classTools,...(background?.tool?[toolReplacement||background.tool]:[]),
+  ...chosen.filter(x=>!ALL_SKILLS.includes(x))])];
  return {toolNames,background};
 }
 
@@ -38,5 +46,5 @@ export function playerSheetSummary(campaign:Campaign){
  });
  const totalWeight=owned.reduce((sum,g)=>sum+g.quantity*(ITEMS.find(i=>i.name.toLowerCase()===g.name.toLowerCase())?.weight??0),0);
  const unverifiedWeight=owned.filter(g=>!ITEMS.some(i=>i.name.toLowerCase()===g.name.toLowerCase())).map(g=>g.name);
- return {armorClass:playerEquippedDefense(campaign)?.armorClass??null,initiative:abilityModifier(c.scores.dex),speed:effectiveEquipmentSpeed(campaign),proficiencyBonus:c.proficiencyBonus,tools:toolNames,backgroundTool:background?.tool??null,attacks,totalKnownWeight:totalWeight,unverifiedWeight,inventory:owned};
+ return {armorClass:playerEquippedDefense(campaign)?.armorClass??null,initiative:abilityModifier(c.scores.dex)+featInitiativeBonus(campaign),speed:effectiveEquipmentSpeed(campaign),proficiencyBonus:c.proficiencyBonus,tools:toolNames,backgroundTool:background?.tool??null,attacks,totalKnownWeight:totalWeight,unverifiedWeight,inventory:owned};
 }

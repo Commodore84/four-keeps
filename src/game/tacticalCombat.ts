@@ -1,3 +1,5 @@
+import {hasEarnedFeat} from './featEngine';
+import {featInitiativeBonus} from './featEngine';
 import {luckPoints,spendLucky} from './rogueFeats';
 import {elvenAccuracyEligible} from './rogueFeats';
 import {unifiedCarriedWeaponChoices,unifiedLightExtraChoices,attackUnifiedLightExtraWeapon,
@@ -48,7 +50,7 @@ export function startTacticalEncounter(campaign:Campaign,start:Square,random=rol
   const dice=surprised?[die(random,20),die(random,20)]:[die(random,20)];
   return {actor,dice,modifier,total:Math.min(...dice)+modifier};
  };
- const entry=initiative('nighthawk',abilityModifier(player.scores.dex),scenario.surprised);
+ const entry=initiative('nighthawk',abilityModifier(player.scores.dex)+featInitiativeBonus(campaign),scenario.surprised);
  const grouped=new Map<string,number[]>();
  const rolls=[entry,...scenario.actors.map(actor=>{
   const profile=TACTICAL_PROFILES[actor.profile];
@@ -109,7 +111,7 @@ function d20Pair(random:RollDie,advantage:boolean,disadvantage:boolean,elvenAccu
  const kept=b===undefined?a:advantage?Math.max(a,b,reroll??0):Math.min(a,b);
  return {a,b,kept,reroll};
 }
-type TacticalPlayerWeaponOptions={offhand?:boolean;thrown?:boolean;sneak?:boolean;lucky?:boolean;cunning?:'Trip'|'Poison';
+type TacticalPlayerWeaponOptions={offhand?:boolean;thrown?:boolean;sneak?:boolean;lucky?:boolean;savageAttacker?:boolean;cunning?:'Trip'|'Poison';
  weaponId?:string;attackMode?:OrdinaryAttackMode;lightExtraChoiceId?:string;pairedDrawWeaponId?:string};
 /** Rolls the existing tactical dice and delegates all actual damage,
  * cover, action economy and object placement to unified combat. */
@@ -128,6 +130,16 @@ export function tacticalImprovisedAttack(campaign:Campaign,targetId:string,
  const damage=die(random,4)+(critical?die(random,4):0);
  if(stats.damageDice!=='1d4')throw Error('Improvised damage dice mismatch');
  return attackImprovisedWeapon(campaign,source,mode,targetId,a,damage,damageType,b);
+}
+function prepareSavageAttacker(campaign:Campaign,damageDice:string,critical:boolean,
+ option:boolean|undefined,random:RollDie):Campaign{
+ if(!option)return campaign;
+ const {battle,active}=combat(campaign);
+ const turnKey=battle.round+':'+battle.turnIndex;
+ if(active!=='nighthawk'||!hasEarnedFeat(campaign,'savage-attacker')||battle.savageAttackerUsedTurn===turnKey)
+  throw Error('Savage Attacker is unavailable for this attack.');
+ const secondDamage=rollDamage(damageDice,critical,random);
+ return {...campaign,companionEncounter:{...battle,savageAttackerPending:{secondDamage,turnKey}}};
 }
 export function tacticalPlayerAttack(campaign:Campaign,targetId:string,options:TacticalPlayerWeaponOptions={},random=rollDie):Campaign{
  if(options.lucky){
@@ -161,8 +173,9 @@ export function tacticalPlayerAttack(campaign:Campaign,targetId:string,options:T
   const critical=kept===20||kept!==1&&target.conditions.includes('Unconscious')&&
     distanceFeet(battle.participants.nighthawk,target)<=5;
   const damage=rollDamage(selected.damageDice,critical,random);
+  campaign=prepareSavageAttacker(campaign,selected.damageDice,critical,options.savageAttacker,random);
   if(options.sneak){
-   if(campaign.characterIdentity.classId!=='rogue')throw Error('Sneak Attack requires a Rogue');
+   if(campaign.characterIdentity?.classId!=='rogue')throw Error('Sneak Attack requires a Rogue');
    const count=Math.ceil((campaign.character?.level??1)/2)*(kept===20?2:1);
    const strike=options.cunning?{effect:options.cunning,
     saveTotal:die(random,20)+npcAbility(campaign,targetId,options.cunning==='Trip'?'dex':'con')}:undefined;
@@ -206,6 +219,7 @@ function tacticalPlayerAttackResolved(campaign:Campaign,targetId:string,options:
  const critical=kept===20||kept!==1&&target.conditions.includes('Unconscious')&&mode.distanceFeet<=5;
  const dice=options.attackMode==='versatile'?profile.versatileDamage??equipped.damageDice:equipped.damageDice;
  const damage=rollDamage(dice,critical,random);
+ campaign=prepareSavageAttacker(campaign,dice,critical,options.savageAttacker,random);
  if(options.sneak){
   const count=Math.ceil((campaign.character?.level??1)/2)*(kept===20?2:1);
   const strike=options.cunning?{effect:options.cunning,saveTotal:die(random,20)+npcAbility(campaign,targetId,options.cunning==='Trip'?'dex':'con')}:undefined;

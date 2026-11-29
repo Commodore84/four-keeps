@@ -1,3 +1,4 @@
+import {hasEarnedFeat} from './featEngine';
 import {forgetSoldMagicEquipment} from './magicEquipment';
 import type {Campaign} from './campaign';
 import {MAGIC_ITEMS} from './magicWishlist';
@@ -144,7 +145,15 @@ export function refreshMerchantStock(campaign:Campaign):Campaign {
  }
  return changed?{...campaign,merchantStockRemaining:remaining,merchantStockRestockedAt:restocked}:campaign;
 }
-export function merchantCatalog(campaign:Campaign):string {return merchantStock(campaign).map(item=>item.name+": "+formatFrontierPrice(item.costCp)+(item.packQuantity?" per pack of "+item.packQuantity:" each")+" ("+remainingMerchantStock(campaign,item.id)+" available)").join("; ");}
+/** Apply the Crafter discount to nonmagical merchandise, then any negotiated discount. */
+export function merchantUnitCost(campaign:Campaign,item:(typeof OFFICIAL_EQUIPMENT_2024)[number]):number{
+ const crafter=hasEarnedFeat(campaign,'crafter')&&!isMagic(item);
+ const base=item.costCp-(crafter?Math.floor(item.costCp*0.2):0);
+ const negotiated=campaign.merchantDiscount?.itemId===item.id?campaign.merchantDiscount.percent:0;
+ if(!Number.isInteger(negotiated)||negotiated<0||negotiated>20)throw Error('Invalid merchant discount.');
+ return base-Math.floor(base*negotiated/100);
+}
+export function merchantCatalog(campaign:Campaign):string {return merchantStock(campaign).map(item=>item.name+": "+formatFrontierPrice(merchantUnitCost(campaign,item))+(item.packQuantity?" per pack of "+item.packQuantity:" each")+" ("+remainingMerchantStock(campaign,item.id)+" available)").join("; ");}
 /** Detect a merchant conversation without treating every city scene as a storefront. */
 const merchantDialogue=/\b(?:merchant|shopkeeper|weaponsmith|blacksmith|armorer|armourer|apothecary|outfitter|trader|shop owner|shopkeeper|shop|store|wares|stocked weapons|inventory|shelves)\b/i;
 const merchantExit=/\b(?:leave|left|walk away|head away|depart|goodbye|farewell|exit the (?:shop|store)|step outside)\b/i;
@@ -304,9 +313,7 @@ export function prepareMerchantPurchase(campaign:Campaign,itemId:string,quantity
  if(campaign.adventureSession?.site!=='frontier'||campaign.adventureSession.status!=='exploring')throw Error('You are not at the general store.');
  requirePurchasePack(itemId,quantity);
  if(quantity>remainingMerchantStock(campaign,itemId))throw Error('The merchant does not have enough stock.');
- const discount=campaign.merchantDiscount?.itemId===itemId?campaign.merchantDiscount.percent:0;
- if(!Number.isInteger(discount)||discount<0||discount>20)throw Error('Invalid merchant discount.');
- const unitCost=item.costCp-Math.floor(item.costCp*discount/100);
+ const unitCost=merchantUnitCost(campaign,item);
  if(walletCopper(campaign.inventoryLedger?.currency)<unitCost*quantity)throw Error('Insufficient gold.');
  requireCarryingCapacity(campaign,[{itemId,quantity}],unitCost*quantity);
  return {...campaign,pendingMerchantPurchase:{id,itemId,quantity,unitCostCp:unitCost}};

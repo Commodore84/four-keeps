@@ -1,12 +1,10 @@
+import {hasEarnedFeat} from './featEngine';
 import type {Campaign} from './campaign';
 import type {RollMode} from './checks';
-import {resolveBackground} from './creationOrigins';
 
 /** Earned background feat only: a planned level-up or prototype name grants nothing. */
 export function hasLuckyFeat(campaign:Campaign):boolean {
- const build=campaign.characterBuild;
- return !!campaign.characterIdentity&&!!build&&
-  resolveBackground(build.selections,build.rules.allowCompatibleLegacy)?.feat==='Lucky';
+ return hasEarnedFeat(campaign,'lucky');
 }
 
 export function luckPoints(campaign:Campaign):{maximum:number;used:number;remaining:number} {
@@ -36,7 +34,6 @@ export function spendLucky(campaign:Campaign,reason:string):Campaign {
 
 /** Explicitly earned and approved legacy feat, not merely a future-level plan. */
 export function elvenAccuracyEligible(campaign:Campaign,ability:string|undefined):boolean {
- return !!campaign.characterIdentity&&
-  campaign.importedEarnedFeats?.some(f=>f.name==='Elven Accuracy'&&f.legacyApproved&&f.level<=(campaign.character?.level??0))===true&&
+ return hasEarnedFeat(campaign,'elven-accuracy')&&
   ['Dexterity','Intelligence','Wisdom','Charisma'].includes(ability??'');
 }

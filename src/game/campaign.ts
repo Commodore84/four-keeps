@@ -40,6 +40,8 @@ export interface Campaign {
   encounterJournal?: EncounterRecord[];
   /** Original reviewed build; independent of later draft edits and advancement plans. */
   characterBuild?:CharacterDraft;
+  /** New imports account for Tough in their base HP. Legacy saves are corrected on next advancement. */
+  originToughApplied?:boolean;
   importedSubclassId?:string;
   /** Confirmed feats from actual imported-character level-ups; forecasts never grant combat effects. */
   importedEarnedFeats?:{level:number;name:string;ability?:string;legacyApproved:boolean}[];

@@ -31,7 +31,7 @@ const config={
  warlock:{skills:['Arcana','Deception'],choices:[],scores:{Str:8,Dex:14,Con:13,Int:12,Wis:10,Cha:15},hp:10,weapon:'Dagger'},
  wizard:{skills:['Arcana','History'],choices:[],scores:{Str:8,Dex:14,Con:13,Int:15,Wis:12,Cha:10},hp:8,weapon:'Quarterstaff'}
 };
-async function createAndImport(page:Page,id:ClassId,withLucky=false){
+async function createAndImport(page:Page,id:ClassId,withLucky=false,withSkilled=false){
  const cfg=config[id];await page.goto('/four-keeps/');await page.getByRole('button',{name:'Characters',exact:true}).click();await page.getByRole('button',{name:'Create character',exact:true}).click();
  const creator=page.getByLabel('Character creator',{exact:true});await creator.getByRole('button',{name:word(id[0].toUpperCase()+id.slice(1))}).click();
  for(const skill of cfg.skills)await creator.getByRole('group',{name:/^Class skills/}).getByRole('checkbox',{name:word(skill)}).check();
@@ -39,8 +39,12 @@ async function createAndImport(page:Page,id:ClassId,withLucky=false){
  await creator.getByRole('button',{name:'Continue to abilities'}).click();
  for(const [ability,score] of Object.entries(cfg.scores))await creator.getByLabel(ability+' base score',{exact:true}).selectOption(String(score));
  await creator.getByRole('button',{name:'Continue to origins'}).click();
- await creator.getByRole('button',{name:/^Elf/}).click();await creator.getByRole('radio',{name:/^Wood Elf/}).check();await creator.getByRole('button',{name:id==='cleric'?/^Acolyte/:withLucky&&id==='rogue'?/^Wayfarer/:/^Criminal/}).click();if(id==='rogue')await creator.getByLabel('Replacement for tool').selectOption('Herbalism Kit');
- await creator.getByLabel(id==='cleric'?'Wis background bonus':'Dex background bonus').selectOption('2');await creator.getByLabel(id==='cleric'?'Int background bonus':withLucky&&id==='rogue'?'Wis background bonus':'Con background bonus').selectOption('1');await creator.getByRole('button',{name:'Continue to equipment'}).click();
+ await creator.getByRole('button',{name:/^Elf/}).click();await creator.getByRole('radio',{name:/^Wood Elf/}).check();await creator.getByRole('button',{name:id==='cleric'?/^Acolyte/:withSkilled&&id==='rogue'?/^Noble/:withLucky&&id==='rogue'?/^Wayfarer/:/^Criminal/}).click();if(id==='rogue'&&!withSkilled)await creator.getByLabel('Replacement for tool').selectOption('Herbalism Kit');
+ if(withSkilled&&id==='rogue'){
+  const skills=creator.getByLabel('Skilled proficiency choices');
+  for(const label of ['Arcana','Athletics','Survival'])await skills.getByRole('checkbox',{name:label,exact:true}).check();
+ }
+ await creator.getByLabel(id==='cleric'?'Wis background bonus':withSkilled?'Int background bonus':'Dex background bonus').selectOption('2');await creator.getByLabel(id==='cleric'?'Int background bonus':withSkilled?'Cha background bonus':withLucky&&id==='rogue'?'Wis background bonus':'Con background bonus').selectOption('1');await creator.getByRole('button',{name:'Continue to equipment'}).click();
  await creator.getByRole('group',{name:'Class equipment',exact:true}).getByRole('radio').first().check();await creator.getByRole('group',{name:'Background equipment',exact:true}).getByRole('radio').first().check();
  const row=creator.locator('section').filter({has:page.getByRole('heading',{name:'Inventory and equipment',exact:true})}).locator('div').filter({has:page.getByText(new RegExp('^\\d+ × '+cfg.weapon+'$'))}).last();
  await row.getByRole('button',{name:'Equip',exact:true}).click();
@@ -4434,4 +4438,44 @@ test('iPhone Nighthawk Wayfarer earns Lucky and preserves its spendable pool on 
  await page.getByRole('button',{name:'Continue Adventure'}).click();
  await navigate(page,'Player');
  await expect(page.getByLabel('Player class resources')).toContainText('2 / 2 remaining');
+});
+
+test('iPhone Feat Lab grants temporary feats and leaves the campaign unchanged',async({page})=>{
+ test.setTimeout(90000);
+ await page.setViewportSize({width:390,height:844});
+ await createAndImport(page,'rogue');
+ await navigate(page,'Developer');
+ const lab=page.getByLabel('Developer Feat Lab');
+ await lab.locator('summary').click();
+ await lab.getByLabel('Feat Lab level').selectOption('9');
+ await lab.getByLabel('Feat Lab d20').fill('12');
+ await lab.getByRole('button',{name:'Grant to test character'}).click();
+ await lab.getByRole('button',{name:'Evaluate test'}).click();
+ await expect(lab.getByLabel('Feat Lab result')).toContainText('Initiative modifier from feat: +4');
+ await lab.getByLabel('Feat Lab feat').selectOption('lucky');
+ await lab.getByRole('button',{name:'Grant to test character'}).click();
+ await lab.getByLabel('Feat Lab d20').fill('2');
+ await lab.getByLabel('Feat Lab second d20').fill('19');
+ await lab.getByRole('button',{name:'Evaluate test'}).click();
+ await expect(lab.getByLabel('Feat Lab result')).toContainText('Highest: 19');
+ await expect(lab).toContainText('Test Luck Points remaining: 3');
+ await page.screenshot({path:'screenshots/iphone-developer-feat-lab.png',fullPage:false});
+ await lab.getByRole('button',{name:'Reset Lab'}).click();
+ await expect(lab.getByLabel('Feat Lab grants')).toContainText('None');
+ await navigate(page,'Player');
+ await expect(page.getByLabel('Earned feats')).not.toContainText('Lucky');
+ await expect(page.getByLabel('Earned feats')).toContainText('Alert');
+});
+
+test('iPhone Skilled origin choice grants three additional proficiencies',async({page})=>{
+ test.setTimeout(90000);
+ await page.setViewportSize({width:390,height:844});
+ await createAndImport(page,'rogue',false,true);
+ await navigate(page,'Player');
+ const sheet=page.getByLabel('Imported player character');
+ await expect(sheet.getByLabel('Earned feats')).toContainText('Skilled');
+ await expect(sheet).toContainText('Arcana');
+ await expect(sheet).toContainText('Athletics');
+ await expect(sheet).toContainText('Survival');
+ await page.screenshot({path:'screenshots/iphone-skilled-origin-feat.png',fullPage:false});
 });
