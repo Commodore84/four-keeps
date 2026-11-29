@@ -32,8 +32,8 @@ describe('2024 party-aware encounters and SRD low-level bestiary',()=>{
   }
   expect(getMonster('skeleton')).toMatchObject({cr:'1/4',ac:14,hp:13,vulnerabilities:['Bludgeoning']});
   expect(getMonster('wolf')?.traits[0]?.effect).toBe('pack-tactics');
-  expect(getMonster('zombie')?.manualFeatures?.join()).toContain('Undead Fortitude');
-  expect(getMonster('scout')?.manualFeatures?.join()).toContain('Multiattack');
+  expect(getMonster('zombie')?.manualFeatures).toEqual([]);
+  expect(getMonster('scout')?.manualFeatures).toEqual([]);
  });
  it('selects deterministic level-aware, variety-seeking, safe-XP encounters',()=>{
   for(const levels of [[1],[2],[3],[1,1],[1,2,3],[3,3,3,3]]){

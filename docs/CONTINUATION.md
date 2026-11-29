@@ -375,3 +375,11 @@ User priority: **finish the regular weapons and equipment integration before mov
 - First-stage optional three-member NPC companion roster: DM-confirmed names with Guard/Scout/Bandit NPC stat blocks, saved HP/active status, physical deployment, existing tactical initiative, and post-combat health persistence. This is NOT full player-class progression or companion spellcasting. NPCs do not yet increase party XP budgets.
 - Next: class-based party members, ongoing narrative recruitment, DM AI, 2024 monster special effects, companion progression and fair multi-PC encounter mechanics. Tier 2 complete exact-SHA verification and Vercel READY required before publication. Preserve approximate chat-capacity warnings every five user requests.
 
+
+### Four Keeps v32 monster effects and party practice follow-up (2026-11-29)
+- Source foundation SHA before work: 042e35e584737cd5bdb914d6e2197c3136658688. Isolated worktree: /vercel/four-keeps-monster-party; branch feat/monster-party-playtest-20261129. Preserve root checkout and all unrelated dirty work.
+- Implements 2024 SRD creature poison/resistance/vulnerability/condition immunities, Wolf/Bear knockdown, Bugbear Grab, Scout/Bear two-attack action economy, Blood Hawk Bloodied bite, Boar Bloodied Fury and Zombie Undead Fortitude with logged rolls. DM tactical schema now supports weaponName and full two-attack turns. Remaining manualFeatures are explicit. Read docs/LOW_LEVEL_ENCOUNTERS.md.
+- Adds partyPracticeEncounter.ts and low/moderate/high practice UI under Player → Companions, with three existing battlefield styles, recent enemy avoidance and NPC-supported encounter heuristic (NOT official DMG XP equivalence). The existing combat engine is preserved; classic combat bridging is disabled when active NPC allies would otherwise be dropped.
+- Existing campaigns remain disposable per user instruction. No save migration. Companion roles are still verified NPC stat blocks, NOT full levelled class characters. Continue with actual class-built Fighter/Cleric/etc companion sheets and levels 1–3, spell/resource/gear management, DM narrative recruitment and real playtest balancing.
+- Tier 2 source and release verification required before promotion; report exact CI SHA and Vercel READY. Preserve five-user-request conversation-capacity guidance.
+

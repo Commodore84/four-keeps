@@ -1,9 +1,9 @@
 import {createCharacterDraft} from '../app/CharacterCreator';
 import {luckPoints} from './rogueFeats';
-import {describe,expect,it} from 'vitest';
+import {describe,expect,it,vi} from 'vitest';
 import {newCampaign,type Campaign} from './campaign';
 import {beginAdventureSession,proposeAdventureEncounter} from './adventureSession';
-import {previewCompanionMovement,primaryAttackLimit} from './companionEncounter';
+import {previewCompanionMovement,primaryAttackLimit,damageCompanion,applyCompanionCondition} from './companionEncounter';
 import {executeDmTactics,finishTacticalEncounter,resolveTacticalReaction,resumeTacticalMovement,startTacticalEncounter,
  tacticalAction,tacticalEndTurn,tacticalMove,tacticalPlayerAttack,tacticalTavernBrawlerStrike,tacticalPlayerSpell,setLuckyDefense} from './tacticalCombat';
 
@@ -299,5 +299,91 @@ describe('Tavern Brawler verified unarmed combat action',()=>{
   const b=c.companionEncounter!;
   const blocked={...c,companionEncounter:{...b,obstacles:[...(b.obstacles??[]),{x:3,y:1}]}};
   expect(()=>tacticalTavernBrawlerStrike(blocked,'bandit',{push:true,confirmedLargeOrSmaller:true},()=>19)).toThrow('destination is blocked');
+ });
+});
+
+describe('2024 SRD low-level monster mechanics inside the shared tactical encounter',()=>{
+ const roller=(faces:number)=>faces===20?18:1;
+ const scene=(profile:'wolf'|'skeleton'|'zombie'|'scout'|'brown-bear'|'bugbear-warrior'|'giant-badger'|'bandit'|'blood-hawk')=>({
+  size:8,objective:'Playtest enemy special mechanics.',actors:[
+   {id:'monster',label:'Test opponent',profile,side:'enemies',square:{x:3,y:1}},
+   {id:'sentinel',label:'Friendly guard',profile:'guard' as const,side:'allies' as const,square:{x:4,y:1}}
+  ],starts:[{x:1,y:1}],obstacles:[],difficult:[],cover:[],exits:[{x:0,y:1}]
+ });
+ const start=(profile:Parameters<typeof scene>[0])=>{
+  const base=importCampaign('fighter',1);
+  const c=proposeAdventureEncounter(base,'Test monster','trial',undefined,scene(profile));
+  return startTacticalEncounter(c,{x:1,y:1},roller);
+ };
+ const monstersTurn=(profile:Parameters<typeof scene>[0])=>{
+  let c=start(profile);
+  const order=c.companionEncounter!.order;
+  for(let tries=0;tries<order.length&&c.companionEncounter!.order[c.companionEncounter!.turnIndex]!=='monster';tries++){
+   const current=c.companionEncounter!.order[c.companionEncounter!.turnIndex];
+   c=current==='nighthawk'?tacticalEndTurn(c,roller):executeDmTactics(c,[{kind:'end',actor:current}],roller);
+  }
+  expect(c.companionEncounter?.order[c.companionEncounter.turnIndex]).toBe('monster');
+  return c;
+ };
+ it('skeleton takes double bludgeoning and is immune to poison and Poisoned conditions',()=>{
+  const c=start('skeleton'),actor=c.companionEncounter!.participants.monster;
+  expect(actor.damageVulnerabilities).toContain('Bludgeoning');
+  expect(actor.damageImmunities).toContain('Poison');
+
+  const vulnerable=damageCompanion(c,'monster',4,'Bludgeoning');
+  expect(vulnerable.companionEncounter!.participants.monster.hp).toBe(actor.hp-8);
+  expect(vulnerable.companionEncounter!.log.at(-1)).toContain('(vulnerable)');
+  const immune=damageCompanion(c,'monster',4,'Poison');
+  expect(immune.companionEncounter!.participants.monster.hp).toBe(actor.hp);
+  const resistant=applyCompanionCondition(c,'monster','Poisoned');
+  expect(resistant.companionEncounter!.participants.monster.conditions).not.toContain('Poisoned');
+  const roundTrip=JSON.parse(JSON.stringify(vulnerable));
+  expect(roundTrip.companionEncounter.participants.monster.damageVulnerabilities).toEqual(['Bludgeoning']);
+ });
+ it('Zombie Undead Fortitude rolls visibly on a lethal hit but not Radiant or when already at zero',()=>{
+  const c=start('zombie'),hp=c.companionEncounter!.participants.monster.hp;
+  const die=vi.spyOn(Math,'random');
+  try {
+   die.mockReturnValue(0.99);
+   const survived=damageCompanion(c,'monster',hp,'Bludgeoning');
+   expect(survived.companionEncounter!.participants.monster.hp).toBe(1);
+   expect(survived.companionEncounter!.log.at(-1)).toContain('Undead Fortitude d20 20 +3 vs DC');
+   const radiant=damageCompanion(c,'monster',hp,'Radiant');
+   expect(radiant.companionEncounter!.participants.monster.hp).toBe(0);
+   expect(radiant.companionEncounter!.log.at(-1)).not.toContain('Undead Fortitude');
+   die.mockReturnValue(0.01);
+   const failed=damageCompanion(c,'monster',hp,'Bludgeoning');
+   expect(failed.companionEncounter!.participants.monster.hp).toBe(0);
+   expect(failed.companionEncounter!.log.at(-1)).toContain('failed');
+   const again=damageCompanion(failed,'monster',1,'Bludgeoning');
+   expect(again.companionEncounter!.log.at(-1)).not.toContain('Undead Fortitude');
+  }finally{die.mockRestore()}
+ });
+ it('wolf Bite automatically knocks a Medium ally Prone on a successful melee hit',()=>{
+  const c=monstersTurn('wolf');
+  const attacked=executeDmTactics(c,[{kind:'attack',actor:'monster',target:'sentinel',weaponName:'Bite'}],roller);
+  expect(attacked.companionEncounter?.phaseThree?.lastRoll?.hit).toBe(true);
+  expect(attacked.companionEncounter?.participants.sentinel.conditions).toContain('Prone');
+ });
+ it('Scout can make exactly two verified Shortsword attacks in one Action',()=>{
+  let c=monstersTurn('scout');
+  c=executeDmTactics(c,[{kind:'attack',actor:'monster',target:'sentinel',weaponName:'Shortsword'}],roller);
+  expect(c.companionEncounter?.phaseThree?.actors.monster.attacksThisTurn).toBe(1);
+  c=executeDmTactics(c,[{kind:'attack',actor:'monster',target:'sentinel',weaponName:'Shortsword'}],roller);
+  expect(c.companionEncounter?.phaseThree?.actors.monster.attacksThisTurn).toBe(2);
+  expect(()=>executeDmTactics(c,[{kind:'attack',actor:'monster',target:'sentinel',weaponName:'Shortsword'}],roller)).toThrow('no attacks remaining');
+ });
+ it('Brown Bear requires a Bite and Claw, and Claw knocks Large-or-smaller target Prone',()=>{
+  let c=monstersTurn('brown-bear');
+  c=executeDmTactics(c,[{kind:'attack',actor:'monster',target:'sentinel',weaponName:'Bite'}],roller);
+  expect(()=>executeDmTactics(c,[{kind:'attack',actor:'monster',target:'sentinel',weaponName:'Bite'}],roller)).toThrow('one Bite and one Claw');
+  const second=executeDmTactics(c,[{kind:'attack',actor:'monster',target:'sentinel',weaponName:'Claw'}],roller);
+  expect(second.companionEncounter?.participants.sentinel.conditions).toContain('Prone');
+ });
+ it('a Bandit retains exactly one attack, and an invalid named attack cannot consume the turn',()=>{
+  const c=monstersTurn('bandit');
+  expect(()=>executeDmTactics(c,[{kind:'attack',actor:'monster',target:'sentinel',weaponName:'Arcane Blast'}],roller)).toThrow('lacks');
+  const one=executeDmTactics(c,[{kind:'attack',actor:'monster',target:'sentinel'}],roller);
+  expect(()=>executeDmTactics(one,[{kind:'attack',actor:'monster',target:'sentinel'}],roller)).toThrow('no attacks remaining');
  });
 });

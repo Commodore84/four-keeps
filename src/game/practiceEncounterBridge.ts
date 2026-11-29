@@ -18,6 +18,10 @@ export function restorePracticeEncounter(campaign:Campaign):Campaign {
  const phase=recovered.companionEncounter?.phaseThree;
  const scenario=phase?.scenario??recovered.adventureSession?.pendingEncounter?.scenario;
  if(!scenario)return campaign;
+ // A real party fight must remain in the shared multi-actor tactical engine.
+ // Converting it to the older two-opponent classic interface would silently
+ // discard active allies even when the battlefield lists only two enemies.
+ if(campaign.partyAllies?.some(a=>a.active&&a.currentHp>0))return campaign;
  const playerClass=recovered.characterIdentity?.classId??recovered.character?.classId??'rogue';
  if(playerClass!=='rogue'&&!recovered.combatLab)return campaign;
  const foes=scenario.actors.filter(actor=>actor.side==='enemies');

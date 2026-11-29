@@ -1,6 +1,9 @@
 import {useState} from 'react';
 import type {Campaign} from '../game/campaign';
 import {recruitPartyAlly,setPartyAllyActive,dismissPartyAlly,updatePartyAllyHp,type PartyAllyProfile} from '../game/partyAllies';
+import {proposePartyPractice} from '../game/partyPracticeEncounter';
+import type {TargetDifficulty} from '../game/encounterPlanner2024';
+import type {BattlefieldEnvironment} from '../game/battlefieldGenerator';
 
 /** Explicit DM-confirmed early-party NPCs. These are not silently simulated as full player classes. */
 export function PartyAllyPanel({campaign,saving,onChange}:{
@@ -12,6 +15,8 @@ export function PartyAllyPanel({campaign,saving,onChange}:{
  const [feedback,setFeedback]=useState('');
  const [working,setWorking]=useState(false);
  const [healConfirm,setHealConfirm]=useState('');
+ const [practiceDifficulty,setPracticeDifficulty]=useState<TargetDifficulty>('Low');
+ const [practiceEnvironment,setPracticeEnvironment]=useState<BattlefieldEnvironment>('roadside-bandit');
  const party=campaign.partyAllies??[];
  const unavailable=!!campaign.companionEncounter&&campaign.companionEncounter.status==='active'||
   campaign.adventureSession?.status==='encounter';
@@ -45,6 +50,28 @@ export function PartyAllyPanel({campaign,saving,onChange}:{
      <button type="button" onClick={()=>setHealConfirm('')}>Cancel</button>
     </div>}
    </div>)}
+   {campaign.characterIdentity&&<details className="rounded border border-white/15 p-2" aria-label="Practice party combat">
+    <summary className="cursor-pointer text-xs font-semibold text-gold">Generate party practice encounter</summary>
+    <div className="mt-2 space-y-2 text-xs">
+     <p>Use a fresh, verified battlefield and the existing Adventure combat engine. Companions participate if active. NPC support budget allowances are provisional, not official character levels. Only fully supported monster mechanics are selected.</p>
+     <label className="block">Encounter difficulty
+      <select className="mt-1 w-full rounded bg-ink p-2 text-base" aria-label="Practice difficulty" value={practiceDifficulty} onChange={e=>setPracticeDifficulty(e.target.value as TargetDifficulty)}>
+       <option value="Low">Low</option><option value="Moderate">Moderate</option><option value="High">High</option>
+      </select>
+     </label>
+     <label className="block">Battlefield environment
+      <select className="mt-1 w-full rounded bg-ink p-2 text-base" aria-label="Practice environment" value={practiceEnvironment} onChange={e=>setPracticeEnvironment(e.target.value as BattlefieldEnvironment)}>
+       <option value="warehouse-vermin">Warehouse</option><option value="roadside-bandit">Roadside</option><option value="ruins-goblin-scouts">Ruins</option>
+      </select>
+     </label>
+     <button type="button" className="rounded border border-gold/50 px-3 py-2 text-gold disabled:opacity-40"
+      disabled={saving||working||unavailable||!!campaign.adventureSession?.pendingEncounter}
+      onClick={()=>void apply(()=>proposePartyPractice(campaign,practiceDifficulty,practiceEnvironment,
+       'playtest-'+crypto.randomUUID().replaceAll('-','').slice(0,12)),'Party encounter proposed').then(ok=>{
+        if(ok)setFeedback('Encounter ready. Open Adventure to choose your starting position.');
+       })}>Prepare party encounter</button>
+    </div>
+   </details>}
    {party.length<3&&<div className="space-y-2 border-t border-white/10 pt-2">
     <label className="block">Name of an established, willing NPC
      <input className="mt-1 w-full rounded border border-white/20 bg-ink p-2 text-base" aria-label="Companion name" value={name}

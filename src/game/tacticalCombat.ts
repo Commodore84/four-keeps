@@ -9,6 +9,7 @@ import {accessibleOrdinaryAttacks,ordinaryAttackProfile,planOrdinaryWeaponAttack
 import {unifiedHeldWeapons} from './companionEncounter';
 import {magicProtectionBonus} from './magicEquipment';
 import {getMonster} from './monsterCompendium';
+import type {DamageType} from './subclassCombatRules';
 import {withPartyAllies,savePartyBattleHealth} from './partyAllies';
 import {recordMonsterSighting,recordMonsterAbility} from './monsterKnowledge';
 import type {Campaign} from './campaign';
@@ -21,7 +22,7 @@ import {resumeAdventureExploration} from './adventureSession';
 import {settleEncounterRewards} from './encounterRewards';
 import {distanceFeet,fitsBattlefield,squareKey,TACTICAL_PROFILES,type ScenarioActor,type EncounterOutcome,type Square} from './combatScenario';
 import {
- addCompanionObject,approveImprovisedSceneObject,attackImprovisedWeapon,improvisedAttackInfo,
+ addCompanionObject,approveImprovisedSceneObject,applyCompanionCondition,attackImprovisedWeapon,improvisedAttackInfo,
  addCompanionEnemy,attackCompanion,moveCompanionForced,attackCompanionWithVerifiedStats,attackImportedRogue,attackWithOffhandWeapon,attackWithThrownEquippedWeapon,
  castItemMagicMissile,castItemWeb,spendPlayerOriginSpell,useCompanionBonusAction,companionAttackRollMode,companionCanSee,companionLineOfSight,damageCompanion,declineTacticalOpportunity,endCompanionTurn,finishCompanionEncounter,healCompanion,
  importedRogueCunningAction,importedRogueSteadyAim,moveCompanion,nighthawkEquippedAttack,nighthawkEquippedDefense,pendingWebSave,primaryAttackLimit,resolveCompanionConcentrationSave,resolveCompanionDeathSave,resolveCompanionOpportunityAttack,
@@ -81,11 +82,20 @@ export function startTacticalEncounter(campaign:Campaign,start:Square,random=rol
  const species=campaign.characterIdentity?.speciesId;
  const darkvision=['elf','tiefling','dwarf','orc','gnome'].includes(species??'')?species==='dwarf'?120:60:undefined;
  participants.nighthawk={...participants.nighthawk,faction:'allies',initiative:entry.total,darkvision};
- for(const actor of scenario.actors)participants[actor.id]={...participants[actor.id],
+ for(const actor of scenario.actors){
+ const monster=getMonster(actor.profile);
+ participants[actor.id]={...participants[actor.id],
+  ...(monster?{
+   damageResistances:monster.resistances as DamageType[],
+   damageImmunities:monster.immunities as DamageType[],
+   damageVulnerabilities:monster.vulnerabilities as DamageType[],
+   conditionImmunities:monster.conditionImmunities
+  }:{}),
   faction:actor.side,actorKind:actor.side==='allies'?'party':'enemy',initiative:rolls.find(r=>r.actor===actor.id)!.total,
   ...(campaign.partyAllies?.find(a=>a.id===actor.id)?{
    hp:campaign.partyAllies!.find(a=>a.id===actor.id)!.currentHp,
    maxHp:campaign.partyAllies!.find(a=>a.id===actor.id)!.maxHp}: {})};
+}
  // The DM's declaration order breaks NPC ties. The player acts first in a
  // player/NPC tie under the app's default DM ruling.
  const order=rolls.map((roll,index)=>({...roll,index})).sort((a,b)=>b.total-a.total||a.index-b.index).map(roll=>roll.actor);
@@ -579,6 +589,12 @@ export function tacticalEndTurn(campaign:Campaign,random=rollDie):Campaign{
  const {battle,state,active}=combat(campaign);
  if(state.pendingHit||state.pendingReady||state.concentrationCheck||battle.pendingOpportunity?.attackerIds.length||battle.pendingOpportunity?.destination)throw Error('Resolve and continue the interrupted action first.');
  let next=campaign;
+ const phase=next.companionEncounter!.phaseThree!,actorResource=phase.actors[active];
+ if(actorResource?.attacksThisTurn){
+  next={...next,companionEncounter:{...next.companionEncounter!,phaseThree:{...phase,
+   actors:{...phase.actors,[active]:{...actorResource,attacksThisTurn:0,attackNames:[],
+    npcExtraAttackAvailable:false}}}}};
+ }
  if(pendingWebSave(battle))next=resolveWebTurnSave(next,die(random,20)+npcAbility(next,active,'dex'));
  const actor=next.companionEncounter!.participants[active];
  if(actor.roguePoisonDC!==undefined&&!actor.roguePoisonSaveResolved)next=resolveRoguePoisonSave(next,active,die(random,20)+npcAbility(next,active,'con'));
@@ -684,21 +700,55 @@ export function executeDmTactics(campaign:Campaign,value:unknown,random=rollDie)
   else if(step.kind==='cast')next=castTacticalNpcSpell(next,active,step.spell,{x:step.x as number,y:step.y as number},random);
   else if(step.kind==='attack'){
    if(typeof step.target!=='string'||sameSide(battle,active,step.target)||!battle.participants[step.target]||battle.participants[step.target].hp<=0)throw Error('Select an active opponent.');
-   const weapon=TACTICAL_PROFILES[npc.profile].weapons[step.ranged===true?1:0];
-   if(!weapon||weapon.ammunition!==undefined&&state.actors[active].ammunition<1)throw Error('The NPC lacks the requested weapon or ammunition.');
+   const profile=TACTICAL_PROFILES[npc.profile],monster=getMonster(npc.profile);
+   const maxAttacks=(npc.profile==='scout'||npc.profile==='brown-bear')?2:1;
+   const resource=state.actors[active],attacks=resource.attacksThisTurn??0;
+   if(attacks>=maxAttacks||(battle.participants[active].actionUsed&&attacks===0))
+    throw Error('This NPC has no attacks remaining in its current Action.');
+   if(step.weaponName!==undefined&&typeof step.weaponName!=='string')
+    throw Error('Select a verified NPC attack name.');
+   const weapon=step.weaponName===undefined?profile.weapons[step.ranged===true?1:0]:
+    profile.weapons.find(w=>w.name===step.weaponName);
+   if(!weapon||weapon.ammunition!==undefined&&resource.ammunition<1)
+    throw Error('The NPC lacks the requested weapon or ammunition.');
+   if(npc.profile==='brown-bear'&&resource.attackNames?.includes(weapon.name))
+    throw Error('Brown Bear Multiattack requires one Bite and one Claw.');
    const mode=companionAttackRollMode(next,active,step.target,undefined,false,weapon.normal);
    const target=battle.participants[step.target];
    const packTactics=Boolean(getMonster(npc.profile)?.traits.some(trait=>trait.effect==='pack-tactics'))&&
      Object.entries(battle.participants).some(([allyId,ally])=>allyId!==active&&ally.hp>0&&
-       sameSide(battle,active,allyId)&&distanceFeet(ally,target)<=5);
-   const attackAdvantage=!!mode.attackAdvantage||packTactics;
+       sameSide(battle,active,allyId)&&!ally.conditions.some(c=>['Incapacitated','Stunned','Unconscious','Paralyzed'].includes(c))&&distanceFeet(ally,target)<=5);
+   const hammerGrabbage=npc.profile==='bugbear-warrior'&&weapon.name==='Light Hammer'&&
+    state.grapples?.[step.target]?.by===active;
+   const bloodiedFury=npc.profile==='boar'&&battle.participants[active].hp*2<=battle.participants[active].maxHp;
+   const attackAdvantage=!!mode.attackAdvantage||packTactics||hammerGrabbage||bloodiedFury;
    const attackDisadvantage=!!mode.attackDisadvantage;
    const {a,b,kept}=d20Pair(random,attackAdvantage,attackDisadvantage);
    const ac=step.target==='nighthawk'?nighthawkEquippedDefense(next)?.armorClass:battle.participants[step.target].armorClass;
    if(ac===null||ac===undefined)throw Error('Target armor class unavailable.');
    const advantageBonus=npc.profile==='goblin-warrior'&&attackAdvantage&&!attackDisadvantage?die(random,4):0;
-   next=attackCompanion(next,active,step.target,a,weapon.bonus,ac,rollDamage(weapon.dice,kept===20,random)+advantageBonus,weapon.modifier,weapon.type,weapon.reach,b,undefined,undefined,undefined,undefined,undefined,weapon.normal);
-   const monster=getMonster(npc.profile);
+   next=attackCompanion(next,active,step.target,a,weapon.bonus,ac,rollDamage(npc.profile==='blood-hawk'&&weapon.name==='Beak'&&target.hp*2<=target.maxHp?'1d8':weapon.dice,kept===20,random)+advantageBonus,weapon.modifier,weapon.type,weapon.reach,b,undefined,undefined,undefined,undefined,undefined,weapon.normal);
+   const last=next.companionEncounter?.phaseThree?.lastRoll;
+   const playerSize=next.characterIdentity?.speciesId==='gnome'||next.characterIdentity?.speciesId==='halfling'?'Small':'Medium';
+   const targetProfile=profileActor(next,step.target);
+   const targetSize=targetProfile?getMonster(targetProfile.profile)?.size??'Medium':playerSize;
+   const sizeOrder=['Tiny','Small','Medium','Large','Huge','Gargantuan'];
+   const withinSize=(limit:'Medium'|'Large')=>sizeOrder.indexOf(targetSize)<=sizeOrder.indexOf(limit);
+   if(last?.hit&&last.target===step.target&&
+    (npc.profile==='wolf'&&weapon.name==='Bite'&&withinSize('Medium')||
+     npc.profile==='brown-bear'&&weapon.name==='Claw'&&withinSize('Large')))
+    next=applyCompanionCondition(next,step.target,'Prone');
+   if(last?.hit&&last.target===step.target&&npc.profile==='bugbear-warrior'&&weapon.name==='Grab'&&withinSize('Medium')){
+    next=applyCompanionCondition(next,step.target,'Grappled');
+    const after=next.companionEncounter!;
+    next={...next,companionEncounter:{...after,phaseThree:{...after.phaseThree!,
+     grapples:{...after.phaseThree?.grapples,[step.target]:{by:active,dc:12}}}}};
+   }
+   const after=next.companionEncounter!,phase=after.phaseThree!;
+   next={...next,companionEncounter:{...after,phaseThree:{...phase,actors:{...phase.actors,
+    [active]:{...phase.actors[active],attacksThisTurn:attacks+1,
+     attackNames:[...(resource.attackNames??[]),weapon.name],
+     npcExtraAttackAvailable:attacks+1<maxAttacks}}}}};
    const observed=monster?.actions.find(action=>action.name===weapon.name);
    if(observed)next=recordMonsterAbility(next,npc.profile,observed.id);
    if(packTactics)next=recordMonsterAbility(next,npc.profile,'pack-tactics');

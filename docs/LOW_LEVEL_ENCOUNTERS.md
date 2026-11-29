@@ -31,3 +31,26 @@ Sources: https://www.dndbeyond.com/sources/dnd/br-2024/dms-toolbox
 https://www.dndbeyond.com/srd
 https://www.warfrontgames.com/dnd-5e-monsters/2024
 
+
+## v32 follow-up: automated creature tactics and NPC party playtest (November 29, 2026)
+
+### D&D 2024 monster effects implemented
+- Existing unified tactical encounters now initialize all verified monster and NPC ally resistances, vulnerabilities, immunities, and condition immunities from the 2024 SRD registry. Immunity prevents damage, resistance halves (round down), vulnerability doubles, and simultaneous resistance/vulnerability cancel. The shared damage log distinguishes resistance, immunity, and vulnerability.
+- Wolf Bite knocks eligible Medium-or-smaller targets Prone on a verified hit; Brown Bear Claw does the same to Large-or-smaller targets. Bugbear Warrior Grab applies Grappled with escape DC 12, using existing contested escape mechanics. Pack Tactics does not count incapacitated allies.
+- Scout Multiattack grants two Shortsword/Longbow strikes of the NPC's choice; Brown Bear Multiattack grants exactly one Bite and one Claw. Both use the existing action economy, saved turn state, target checks and attack resolution. Third or illegal follow-up attacks are rejected, and remaining attacks reset on the NPC's next turn. The tactical DM prompt supports explicit verified weaponName choices.
+- The Boar's Bloodied Fury Advantage and Blood Hawk's higher Beak damage against Bloodied targets now resolve from authoritative current HP.
+- Zombie Undead Fortitude now rolls a logged Constitution saving throw on otherwise lethal non-Radiant, non-critical damage, with DC 5 plus damage and +3 Con. On success the zombie remains at 1 HP. This is triggered only if the zombie had positive HP before the damage, avoiding duplicate saves after already reaching 0.
+- Unsupported special traits remain on manualFeatures and are excluded by default from the safe encounter generator: climbing, flying, burrowing, certain charges, special moves, remaining spell/poison components, etc. Do not mark those as fully implemented.
+
+### Direct party playtest loop
+- Player → Companions → Generate party practice encounter offers Low/Moderate/High difficulties and three existing environments (Warehouse/Roadside/Ruins). It uses seeded encounter variety, previously seen enemy history, and only monster profiles with no unresolved manualFeatures. A save of the proposed encounter prepares an existing Adventure tactical battlefield with pre-initiative placement.
+- Up to three active healthy Guard, Bandit and Scout NPC companions join the existing deterministic tactical engine, not the old solo practice screen. practiceEncounterBridge explicitly refuses to convert active-party scenes to the two-opponent classic screen.
+- The official per-character 2024 XP budget table remains unchanged. For NPC combat support only, a **provisional house-rule testing allowance** adds Guard/Bandit 25/38/50 XP to Low/Moderate/High and Scout 50/75/100 XP respectively. Only active healthy recruited NPCs count. This is not a DMG-equivalent level, not full PC companion advancement, and must be recalibrated with real playtests.
+- Companions retain independent HP, turns, status and combat profiles. They are not yet class-built level 1–3 companions, do not advance automatically, and do not have independently automated full spellbooks, equipment, rests or recruitment dialogue. These remain the next milestone.
+
+### Verification and rules references
+- Focused Vitest: tacticalCombat.test.ts, partyPracticeEncounter.test.ts, encounterPlanner2024.test.ts, partyAllies.test.ts, practiceEncounterBridge.test.ts and related combat tests.
+- iPhone Playwright: imported Rogue recruits Scout, prepares a moderate warehouse battle, opens Adventure, rolls initiative, confirms Scout is allied and retains the unified tactical engine; original recruitment test retained.
+- Tier 2 requires exact-candidate full GitHub Actions CI (unit, TS/build, four iPhone Chromium shards and artifacts), exact-SHA Vercel READY and non-forced expected-SHA foundation fast-forward.
+- SRD sources: https://www.dndbeyond.com/sources/dnd/br-2024/creature-stat-blocks and https://www.dndbeyond.com/srd
+

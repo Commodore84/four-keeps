@@ -4609,7 +4609,7 @@ test('iPhone DM can recruit named NPC companion, save party membership, and keep
  await navigate(page,'Player');
  const party=page.getByLabel('Party companions');
  await expect(party).toBeVisible();
- await party.locator('summary').click();
+ await party.locator('summary').first().click();
  await party.getByLabel('Companion name').fill('Mara');
  await party.getByLabel('Companion profile').selectOption('scout');
  await expect(party.getByRole('button',{name:'Add companion'})).toBeDisabled();
@@ -4624,11 +4624,43 @@ test('iPhone DM can recruit named NPC companion, save party membership, and keep
  await page.getByRole('button',{name:'Continue Adventure'}).click();
  await navigate(page,'Player');
  const stored=page.getByLabel('Party companions');
- await expect(stored.locator('summary')).toContainText('1/3');
- await stored.locator('summary').click();
+ await expect(stored.locator('summary').first()).toContainText('1/3');
+ await stored.locator('summary').first().click();
  await expect(stored.getByLabel('Companion Mara')).toContainText('HP 16/16');
  await stored.getByRole('checkbox',{name:'Active in combat'}).click();
  await expect.poll(async()=> (await saved(page))?.partyAllies?.[0]?.active).toBe(false);
  await expect(page.getByLabel('Imported player character')).toBeVisible();
+});
+
+
+test('iPhone can prepare and enter a low-level battle with a recruited NPC without reverting to solo combat',async({page})=>{
+ test.setTimeout(120000);
+ await page.setViewportSize({width:390,height:844});
+ await createAndImport(page,'rogue');
+ await navigate(page,'Player');
+ const party=page.getByLabel('Party companions');
+ await party.locator('summary').first().click();
+ await party.getByLabel('Companion name').fill('Mara');
+ await party.getByLabel('Companion profile').selectOption('scout');
+ await party.getByRole('checkbox',{name:/DM confirms this NPC agreed/}).check();
+ await party.getByRole('button',{name:'Add companion'}).click();
+ await expect.poll(async()=> (await saved(page))?.partyAllies?.length).toBe(1);
+ const practice=party.getByLabel('Practice party combat');
+ await practice.locator('summary').click();
+ await practice.getByLabel('Practice difficulty').selectOption('Moderate');
+ await practice.getByLabel('Practice environment').selectOption('warehouse-vermin');
+ await practice.getByRole('button',{name:'Prepare party encounter'}).click();
+ await expect.poll(async()=> (await saved(page))?.adventureSession?.pendingEncounter?.scenario?.actors?.length).toBeGreaterThan(0);
+ const pending=await saved(page);
+ expect(pending.combat).toBeUndefined();
+ expect(pending.partyAllies[0]).toMatchObject({name:'Mara',active:true});
+ await navigate(page,'Adventure');
+ await expect(page.getByRole('button',{name:'Roll initiative and begin combat'})).toBeVisible();
+ await page.screenshot({path:'test-results/iphone-party-encounter-entry.png',fullPage:false});
+ await page.getByRole('button',{name:'Roll initiative and begin combat'}).click();
+ await expect.poll(async()=> (await saved(page))?.companionEncounter?.phaseThree?.scenario?.actors?.filter((a:any)=>a.side==='allies').length).toBe(1);
+ const c=await saved(page);
+ expect(c.companionEncounter.participants[pending.partyAllies[0].id]).toMatchObject({hp:16,faction:'allies'});
+ expect(c.combat).toBeUndefined();
 });
 

@@ -52,7 +52,7 @@ export interface CompanionEncounter {
  round:number;
  turnIndex:number;
  order:string[];
- participants:Record<string,{primaryAttacks?:number;darkvision?:number;ropeBound?:boolean;ropeAddedRestraint?:boolean;caltropsStopped?:boolean;oilExpires?:{round:number;turnIndex:number};x:number;y:number;hp:number;maxHp:number;initiative:number;conditions:('Charmed'|'Poisoned'|'Blinded'|'Deafened'|'Frightened'|'Grappled'|'Incapacitated'|'Invisible'|'Paralyzed'|'Petrified'|'Prone'|'Restrained'|'Stunned'|'Unconscious'|'Exhaustion')[];speedFeet:number;movementSpentFeet:number;actionUsed:boolean;bonusActionUsed:boolean;dashFeet:number;disengaged:boolean;dodging:boolean;reactionUsed?:boolean;rogueSneakUsed?:boolean;roguePoisonDC?:number;roguePoisonRounds?:number;roguePoisonSaveResolved?:boolean;rogueObscureUntilTurn?:number;rogueDazeTurns?:number;rogueDazeChoice?:'movement'|'action';rogueKnockoutDC?:number;rogueKnockoutRounds?:number;rogueKnockoutSaveResolved?:boolean;conditionImmunities?:string[];damageResistances?:DamageType[];damageImmunities?:DamageType[];rogueSteadyAim?:boolean;rogueHidden?:boolean;rogueHideDC?:number;rogueHideConcealment?:boolean;rogueDetectedBy?:string[];rogueMovedThisTurn?:boolean;concentratingOn?:string;consumables?:Record<string,number>;faction?:string;reachFeet?:number;actorKind?:'party'|'enemy';armorClass?:number;attackModifier?:number;constitutionSaveModifier?:number;damageModifier?:number;damageDice?:string;enemyTactic?:'hold'|'nearest'|'lowest-hp';rangedAttackFeet?:number;deathSaves?:{successes:number;failures:number;stable:boolean;dead:boolean}}>;
+ participants:Record<string,{primaryAttacks?:number;darkvision?:number;ropeBound?:boolean;ropeAddedRestraint?:boolean;caltropsStopped?:boolean;oilExpires?:{round:number;turnIndex:number};x:number;y:number;hp:number;maxHp:number;initiative:number;conditions:('Charmed'|'Poisoned'|'Blinded'|'Deafened'|'Frightened'|'Grappled'|'Incapacitated'|'Invisible'|'Paralyzed'|'Petrified'|'Prone'|'Restrained'|'Stunned'|'Unconscious'|'Exhaustion')[];speedFeet:number;movementSpentFeet:number;actionUsed:boolean;bonusActionUsed:boolean;dashFeet:number;disengaged:boolean;dodging:boolean;reactionUsed?:boolean;rogueSneakUsed?:boolean;roguePoisonDC?:number;roguePoisonRounds?:number;roguePoisonSaveResolved?:boolean;rogueObscureUntilTurn?:number;rogueDazeTurns?:number;rogueDazeChoice?:'movement'|'action';rogueKnockoutDC?:number;rogueKnockoutRounds?:number;rogueKnockoutSaveResolved?:boolean;conditionImmunities?:string[];damageResistances?:DamageType[];damageImmunities?:DamageType[];damageVulnerabilities?:DamageType[];rogueSteadyAim?:boolean;rogueHidden?:boolean;rogueHideDC?:number;rogueHideConcealment?:boolean;rogueDetectedBy?:string[];rogueMovedThisTurn?:boolean;concentratingOn?:string;consumables?:Record<string,number>;faction?:string;reachFeet?:number;actorKind?:'party'|'enemy';armorClass?:number;attackModifier?:number;constitutionSaveModifier?:number;damageModifier?:number;damageDice?:string;enemyTactic?:'hold'|'nearest'|'lowest-hp';rangedAttackFeet?:number;deathSaves?:{successes:number;failures:number;stable:boolean;dead:boolean}}>;
  objects?:Record<string,{x:number;y:number;hp:number;oilExpires?:{round:number;turnIndex:number}}>;
  basicPoison?:{weaponId:string;expiresRound:number};
  poisonedAmmunition?:{name:string;remaining:number;expiresRound:number};
@@ -877,20 +877,41 @@ function resolveTypedCompanionDamage(campaign:Campaign,targetId:string,actor:Com
  const adjust=(value:number)=>(targetId==='nighthawk'&&battle.mode==='unified')||actor.actorKind==='enemy'||!!battle.phaseThree&&!campaign.subclassActors?.[targetId]
   ?value:adjudicateSubclassActorDamage(campaign,targetId,value,type);
  const resistant=actor.damageResistances?.includes(type)||resistsTemporaryDamage(campaign,targetId,type);
- const resolveAmount=(value:number)=>actor.damageImmunities?.includes(type)?0:resistant?Math.min(adjust(value),Math.floor(value/2)):adjust(value);
+ const vulnerable=actor.damageVulnerabilities?.includes(type);
+ const resolveAmount=(value:number)=>{
+  const adjusted=adjust(value);
+  if(actor.damageImmunities?.includes(type))return 0;
+  if(resistant&&vulnerable)return adjusted;
+  if(resistant)return Math.floor(adjusted/2);
+  if(vulnerable)return adjusted*2;
+  return adjusted;
+ };
  const base=resolveAmount(amount);
  const ignited=type==='Fire'&&base>0&&!!actor.oilExpires;
  const taken=ignited?resolveAmount(amount+5):base;
- return {taken,ignited,updated:damagedActor(ignited?{...actor,oilExpires:undefined}:actor,taken,critical)};
+ const zeroed=damagedActor(ignited?{...actor,oilExpires:undefined}:actor,taken,critical);
+ const zombie=battle.phaseThree?.scenario.actors.some(a=>a.id===targetId&&a.profile==='zombie');
+ // 2024 SRD Undead Fortitude: triggered by DAMAGE taking a living zombie to zero.
+ // The die is recorded in the encounter log; never invent a result in DM prose.
+ // Additional damage to a zero-HP zombie cannot trigger it again.
+ if(zombie&&actor.hp>0&&zeroed.hp===0&&taken>0&&type!=='Radiant'&&!critical){
+  const dc=5+taken,die=Math.floor(Math.random()*20)+1;
+  const total=die+3;
+  const success=total>=dc;
+  return {taken,ignited,updated:success?{...zeroed,hp:1,deathSaves:undefined,
+   conditions:zeroed.conditions.filter(c=>c!=='Unconscious')}:zeroed,
+   undeadFortitude:{die,dc,total,success}};
+ }
+ return {taken,ignited,updated:zeroed};
 }
 
 export function damageCompanion(campaign:Campaign,targetId:string,amount:number,type:DamageType):Campaign{
  const battle=encounter(campaign),actor=battle.participants[targetId];
  if(!actor||!Number.isInteger(amount)||amount<0||amount>1000)throw Error('Invalid damage target or amount');
- const {taken,ignited,updated}=resolveTypedCompanionDamage(campaign,targetId,actor,amount,type);
+ const {taken,ignited,updated,undeadFortitude}=resolveTypedCompanionDamage(campaign,targetId,actor,amount,type);
  const hp=updated.hp;
  const concentrationNote=actor.concentratingOn&&taken>0?' Concentration save required (DC '+companionConcentrationSaveDC(taken)+')'+(hp===0?'; concentration ends at 0 HP':''):'';
- return save(campaign,{...battle,participants:{...battle.participants,[targetId]:updated},log:[...battle.log,targetId+' took '+taken+' '+type+' damage'+(ignited?' (oil ignited)':taken!==amount?' (resisted)':'')+concentrationNote]});
+ return save(campaign,{...battle,participants:{...battle.participants,[targetId]:updated},log:[...battle.log,targetId+' took '+taken+' '+type+' damage'+(ignited?' (oil ignited)':taken===0&&amount>0?' (immune)':taken>amount?' (vulnerable)':taken<amount?' (resisted)':'')+concentrationNote+(undeadFortitude?' Undead Fortitude d20 '+undeadFortitude.die+' +3 vs DC '+undeadFortitude.dc+(undeadFortitude.success?' succeeded; 1 HP remains':' failed'): '')]});
 }
 export function conditionCompanion(campaign:Campaign,targetId:string,condition:'Charmed'|'Poisoned',auraSourceId?:string):Campaign{
  const battle=encounter(campaign),actor=battle.participants[targetId];
@@ -900,7 +921,7 @@ export function conditionCompanion(campaign:Campaign,targetId:string,condition:'
  const auraActive=!!source&&source.subclassId==='paladin-devotion'&&source.level>=7&&!!aura&&aura.hp>0;
  const withinDevotionAura=auraActive&&Math.max(Math.abs(aura!.x-actor.x),Math.abs(aura!.y-actor.y))<=2;
  const ownAura=campaign.subclassActors?.[targetId]?.subclassId==='paladin-devotion'&&campaign.subclassActors[targetId].level>=7&&actor.hp>0;
- const permitted=!(condition==='Charmed'&&(withinDevotionAura||ownAura))&&((targetId==='nighthawk'&&battle.mode==='unified')||actor.actorKind==='enemy'||!!battle.phaseThree&&!campaign.subclassActors?.[targetId]||(actor.actorKind==='party'&&!campaign.subclassActors?.[targetId])?true:adjudicateSubclassActorCondition(campaign,targetId,condition,{auraActive:ownAura,withinDevotionAura:ownAura}));
+ const permitted=!actor.conditionImmunities?.includes(condition)&&!(condition==='Charmed'&&(withinDevotionAura||ownAura))&&((targetId==='nighthawk'&&battle.mode==='unified')||actor.actorKind==='enemy'||!!battle.phaseThree&&!campaign.subclassActors?.[targetId]||(actor.actorKind==='party'&&!campaign.subclassActors?.[targetId])?true:adjudicateSubclassActorCondition(campaign,targetId,condition,{auraActive:ownAura,withinDevotionAura:ownAura}));
  if(!permitted)return save(campaign,{...battle,log:[...battle.log,targetId+' is immune to '+condition]});
  return save(campaign,{...battle,participants:{...battle.participants,[targetId]:{...actor,conditions:[...new Set([...actor.conditions,condition])]}},log:[...battle.log,targetId+' gained '+condition]});
 }
@@ -940,6 +961,8 @@ export function applyCompanionCondition(campaign:Campaign,targetId:string,condit
  if(condition==='Charmed'||condition==='Poisoned')return conditionCompanion(campaign,targetId,condition);
  const battle=encounter(campaign),actor=battle.participants[targetId];
  if(!actor)throw Error('Unknown condition target');
+ if(actor.conditionImmunities?.includes(condition))
+  return save(campaign,{...battle,log:[...battle.log,targetId+' is immune to '+condition]});
  const conditions=[...new Set([...actor.conditions,condition])];
  return save(campaign,{...battle,participants:{...battle.participants,[targetId]:{...actor,conditions,...(condition==='Restrained'&&actor.ropeBound?{ropeAddedRestraint:false}:{}),concentratingOn:condition==='Incapacitated'||condition==='Unconscious'||condition==='Stunned'||condition==='Paralyzed'?undefined:actor.concentratingOn}},log:[...battle.log,targetId+' gained '+condition+' (DM adjudicated)']});
 }
@@ -1326,7 +1349,7 @@ export function attackCompanion(campaign:Campaign,attackerId:string,targetId:str
  const lightExtra=attackMode==='light-bonus'||attackMode==='light-nick'||attackMode==='dual-wielder';
  if(lightExtra)verifyLightAttack(campaign,battle,verifiedWeaponId,attackMode as 'light-bonus'|'light-nick'|'dual-wielder',extraThrown);
  else if(attackMode==='cleave')verifyCleave(campaign,battle,targetId,verifiedWeaponId);
- else if(attacker.actionUsed&&!(battle.phaseThree&&attackerId==='nighthawk'&&verifiedWeaponId&&attacker.primaryAttacks&&attacker.primaryAttacks<primaryAttackLimit(campaign)&&
+ else if(attacker.actionUsed&&!((attacker.actorKind==='enemy'||attacker.actorKind==='party')&&battle.phaseThree?.actors[attackerId]?.npcExtraAttackAvailable)&&!(battle.phaseThree&&attackerId==='nighthawk'&&verifiedWeaponId&&attacker.primaryAttacks&&attacker.primaryAttacks<primaryAttackLimit(campaign)&&
   !ITEMS.find(item=>item.id===verifiedWeaponId)?.properties?.includes('Loading')))throw Error('Action already used this turn');
  if(attacker.rogueDazeTurns!==undefined&&(attacker.rogueDazeChoice==='movement'||attacker.movementSpentFeet>0||attacker.bonusActionUsed))throw Error('Dazed: choose movement or one action or bonus action');
  if(cannotAct(attacker))throw Error('Condition prevents action');
@@ -1381,6 +1404,7 @@ export function attackCompanion(campaign:Campaign,attackerId:string,targetId:str
  const participants={...battle.participants,[attackerId]:used};
  let dealt=0;
  let poisonDamage=0;
+ let fortitudeNote='';
  let coating=battle.basicPoison;
  let poisonedAmmunition=battle.poisonedAmmunition;
  if(ammunitionPoisonName&&poisonedAmmunition?.name===ammunitionPoisonName){
@@ -1391,6 +1415,8 @@ export function attackCompanion(campaign:Campaign,attackerId:string,targetId:str
   const raw=Math.max(0,damageRoll+damageModifier);
   const result=resolveTypedCompanionDamage(campaign,targetId,target,raw,damageType,criticalHit);
   dealt=result.taken;
+  if(result.undeadFortitude)fortitudeNote=' Undead Fortitude d20 '+result.undeadFortitude.die+
+   ' +3 vs DC '+result.undeadFortitude.dc+(result.undeadFortitude.success?' succeeded; 1 HP remains':' failed');
   participants[targetId]=result.updated;
   if(attackerId==='nighthawk'&&ammunitionPoisonName&&battle.poisonedAmmunition?.name===ammunitionPoisonName&&(damageType==='Piercing'||damageType==='Slashing')){
    const firstDie=rollPoison(),secondDie=criticalHit?rollPoison():0;
@@ -1436,7 +1462,7 @@ export function attackCompanion(campaign:Campaign,attackerId:string,targetId:str
   participants[attackerId]={...participants[attackerId],bonusActionUsed:true};
  const phaseThree=battle.phaseThree?{...battle.phaseThree,...(helped?{help:undefined}:{}),lastRoll:{actor:attackerId,target:targetId,
   dice:attackAdvantage!==attackDisadvantage?[roll,secondD20!]:[roll],...(attackAdvantage!==attackDisadvantage?{mode:attackAdvantage?'advantage' as const:'disadvantage' as const}:{}),modifier:attackModifier,hit,critical:criticalHit,damage:dealt+poisonDamage}}:undefined;
- return save(campaign,{...battle,...(phaseThree?{phaseThree}:{}),participants,weaponVex:nextVex,weaponSap:nextSap,weaponSlow,weaponFollowup,cleaveUsed:attackMode==='cleave'?true:battle.cleaveUsed,lightAttack:nextLight,basicPoison:coating,poisonedAmmunition,log:[...battle.log,attackerId+' attack d20 '+effectiveRoll+(elvenAccuracyReroll!==undefined?' (Elven Accuracy reroll '+elvenAccuracyReroll+')':'')+(target.dodging?' (Dodge disadvantage)':'')+(criticalHit?' critical hit':hit?' hit':' miss')+' vs '+targetId+' AC '+targetAC+(hit?'; '+dealt+' '+damageType+' damage'+(poisonDamage?' + '+poisonDamage+' Poison':''):'')]});
+ return save(campaign,{...battle,...(phaseThree?{phaseThree}:{}),participants,weaponVex:nextVex,weaponSap:nextSap,weaponSlow,weaponFollowup,cleaveUsed:attackMode==='cleave'?true:battle.cleaveUsed,lightAttack:nextLight,basicPoison:coating,poisonedAmmunition,log:[...battle.log,attackerId+' attack d20 '+effectiveRoll+(elvenAccuracyReroll!==undefined?' (Elven Accuracy reroll '+elvenAccuracyReroll+')':'')+(target.dodging?' (Dodge disadvantage)':'')+(criticalHit?' critical hit':hit?' hit':' miss')+' vs '+targetId+' AC '+targetAC+(hit?'; '+dealt+' '+damageType+' damage'+(poisonDamage?' + '+poisonDamage+' Poison':'')+fortitudeNote:'')]});
 }
 function verifyCleave(campaign:Campaign,battle:CompanionEncounter,targetId:string,weaponId?:string):void {
  const followup=battle.weaponFollowup,target=battle.participants[targetId],original=followup?battle.participants[followup.targetId]:undefined;

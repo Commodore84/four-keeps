@@ -2,6 +2,7 @@ import {battlefieldApproachCount,generateBattlefield,validateBattlefieldAccess,t
 import {battlefieldBlocked,battlefieldContains} from './battlefield';
 import {validateCombatScenario,type CombatScenario,type Square} from './combatScenario';
 import {MONSTER_COMPENDIUM,getMonster,monsterIds,type MonsterId} from './monsterCompendium';
+import type {PartyAllyProfile} from './partyAllies';
 
 /** 2024 DMG table: budgets per character, not 2014's adjusted-XP multipliers. */
 export const XP_BUDGETS_2024=[
@@ -46,6 +47,38 @@ export function assessEncounter2024(partyLevels:readonly number[],monsters:reado
  if(manual.length)warnings.push('Some creature features need DM adjudication: '+[...new Set(manual)].map(id=>getMonster(id)!.name).join(', ')+'.');
  return {xp,difficulty,budget,partyLevels:[...partyLevels],enemyCount:monsters.length,warnings};
 }
+/** Conservative playtest-only NPC combat support allowances.
+ * These are NOT 2024 DMG character budgets or levels.
+ * A Guard/Bandit is roughly half a level-1 character's contribution; a
+ * Scout is about one level-1 character with two attacks. Their stats never
+ * scale merely because Nighthawk levels.
+ */
+export const NPC_SUPPORT_2024={
+ guard:{low:25,moderate:38,high:50},
+ bandit:{low:25,moderate:38,high:50},
+ scout:{low:50,moderate:75,high:100}
+} as const;
+export function provisionalNpcEncounterAssessment(partyLevels:readonly number[],monsters:readonly MonsterId[],
+ allyProfiles:readonly PartyAllyProfile[]):PartyEncounterAssessment{
+ if(allyProfiles.length>3||allyProfiles.some(p=>!Object.hasOwn(NPC_SUPPORT_2024,p)))
+  throw Error('Only up to three verified NPC combat profiles can contribute.');
+ const base=assessEncounter2024(partyLevels,monsters);
+ const budget=allyProfiles.reduce((sum,id)=>({
+  low:sum.low+NPC_SUPPORT_2024[id].low,
+  moderate:sum.moderate+NPC_SUPPORT_2024[id].moderate,
+  high:sum.high+NPC_SUPPORT_2024[id].high
+ }),{...base.budget});
+ const difficulty=base.xp<=budget.low?'Low':base.xp<=budget.moderate?'Moderate':
+  base.xp<=budget.high?'High':'Over budget';
+ return {...base,budget,difficulty,warnings:[
+  ...base.warnings.filter(w=>!w.includes('solo action economy')&&!w.includes('exceeds the party')&&!w.includes('more than two enemies')),
+  ...(partyLevels.some(level=>level<=2)&&monsters.length>2*(partyLevels.length+allyProfiles.length)?
+   ['More than two enemies per active party combatant at levels 1–2 can be dangerous.']:[]),
+  ...(base.xp>budget.high?['Encounter exceeds the provisional supported party High XP budget.']:[]),
+  'NPC support allowance is a conservative playtest heuristic, not an official 2024 DMG budget.',
+  ...(allyProfiles.length?['NPC companions do not gain character levels or stronger statistics automatically.']:[])
+ ]};
+}
 function seeded(seed:string){
  let n=2166136261;
  for(const c of seed)n=Math.imul(n^c.charCodeAt(0),16777619)>>>0;
@@ -67,14 +100,18 @@ export function planEncounter2024(opts:{
  partyLevels:readonly number[];difficulty:TargetDifficulty;seed:string;recentMonsters?:readonly MonsterId[];
  allowManualFeatures?:boolean;
  maxMonsters?:number;
+ /** Optional active NPC allies; uses explicitly provisional, non-RAW budget credit. */
+ supportProfiles?:readonly PartyAllyProfile[];
 }):PlannedEncounter{
  if(!['Low','Moderate','High'].includes(opts.difficulty)||!opts.seed||opts.seed.length>128)
   throw Error('Difficulty and repeatable seed required.');
  // Verify party levels even when no candidates can fit the chosen budget.
- const budget=assessEncounter2024(opts.partyLevels,['giant-rat']).budget;
+ const supportProfiles=opts.supportProfiles??[];
+ const budget=(supportProfiles.length?provisionalNpcEncounterAssessment(opts.partyLevels,['giant-rat'],supportProfiles):
+  assessEncounter2024(opts.partyLevels,['giant-rat'])).budget;
  const cap=budget[opts.difficulty.toLowerCase() as 'low'|'moderate'|'high'];
  const lowLevel=opts.partyLevels.some(x=>x<=2);
- const max=Math.min(8,opts.maxMonsters??8,lowLevel?2*opts.partyLevels.length:8);
+ const max=Math.min(8,opts.maxMonsters??8,lowLevel?2*(opts.partyLevels.length+supportProfiles.length):8);
  if(!Number.isInteger(max)||max<1)throw Error('Invalid maximum monster count.');
  const pool=monsterIds.filter(id=>MONSTER_COMPENDIUM[id].xp<=cap&&
   (opts.allowManualFeatures||!getMonster(id)?.manualFeatures?.length));
@@ -91,7 +128,7 @@ export function planEncounter2024(opts:{
    if(ids.length>=2&&new Set([...ids,id]).size>3)continue;
    ids.push(id);
   }
-  const rating=assessEncounter2024(opts.partyLevels,ids);
+  const rating=supportProfiles.length?provisionalNpcEncounterAssessment(opts.partyLevels,ids,supportProfiles):assessEncounter2024(opts.partyLevels,ids);
   if(rating.xp>cap)continue;
   const distinct=new Set(ids);
   const recently=ids.filter(x=>recent.has(x)).length;
@@ -101,11 +138,11 @@ export function planEncounter2024(opts:{
   const target=cap*(opts.difficulty==='Low'?0.8:0.9);
   const value=-Math.abs(rating.xp-target)/Math.max(1,cap)*120+
    Math.min(3,distinct.size)*7-recently*28-manual*5-
-   Math.max(0,ids.length-opts.partyLevels.length)*3;
+   Math.max(0,ids.length-opts.partyLevels.length-supportProfiles.length)*3;
   if(value>score){score=value;best=ids;}
  }
  if(!best)throw Error('No safe encounter composition fits this party.');
- const assessment=assessEncounter2024(opts.partyLevels,best);
+ const assessment=supportProfiles.length?provisionalNpcEncounterAssessment(opts.partyLevels,best,supportProfiles):assessEncounter2024(opts.partyLevels,best);
  return {monsterIds:best,assessment,manualFeatureIds:[...new Set(best.filter(id=>!!getMonster(id)?.manualFeatures?.length))]};
 }
 /** Place any number of enemies in an existing saved battlefield, never spawn
