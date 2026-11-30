@@ -616,6 +616,13 @@ export function App() {
   const [restWaitMinutes,setRestWaitMinutes] = useState(0);
   const [pendingTestDamage,setPendingTestDamage] = useState<number|null>(null);
   const [notice, setNotice] = useState('');
+  // Deletion confirmation is transient; retain other notices until their owning
+  // workflow clears them so errors and gameplay feedback are not hidden.
+  useEffect(()=>{
+    if(notice!=='Campaign deleted from this device.')return;
+    const timer=setTimeout(()=>setNotice(current=>current==='Campaign deleted from this device.'?'':current),3500);
+    return ()=>clearTimeout(timer);
+  },[notice]);
   const [hideToast, setHideToast] = useState<{hidden:boolean;detail:string}|null>(null);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [campaign, setCampaign] = useState<Campaign | null>(null);

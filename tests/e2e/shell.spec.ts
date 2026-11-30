@@ -1447,6 +1447,10 @@ test('saved adventures can be deleted directly from My Campaigns',async({page})=
  await page.getByRole('button',{name:'Delete adventure Delete from list test'}).click();
  await page.getByRole('button',{name:'Confirm delete adventure'}).click();
  await expect(page.getByText('Delete from list test')).toHaveCount(0);
+ await expect(page.getByText('Campaign deleted from this device.')).toBeVisible();
+ await page.getByRole('button',{name:/Home/}).click();
+ await expect(page.getByLabel('Four Keeps landing page')).toBeVisible();
+ await expect(page.getByText('Campaign deleted from this device.')).toBeHidden({timeout:6000});
  await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();
  await expect(page.getByText('Delete from list test')).toHaveCount(0);
 });
