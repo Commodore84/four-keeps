@@ -2172,19 +2172,43 @@ export function App() {
   const sceneActionPanelVisible=sceneMoreOpen||!!pendingCombatAction;
   const sceneInterrupt=!!(selectedFixtureId||sceneCombat?.playerOpportunity||sceneCombat?.pendingEnemyShove||sceneCombat?.pendingEnemyGrapple||sceneCombat?.pendingPlayerEscape||sceneCombat?.reactionAttack);
   const sceneDetailsVisible=!!sceneMode&&(sceneDetailsOpen||sceneInterrupt);
+  const featuredCampaign=campaigns.length?[...campaigns].sort((a,b)=>(Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0))[0]:null;
   if(portalScreen!=='adventure')return <div className="min-h-dvh bg-ink text-parchment">
     <div className="mx-auto min-h-dvh w-full max-w-3xl space-y-5 px-5 pb-12 pt-[max(2rem,env(safe-area-inset-top))]">
-      <header className="flex flex-col items-center gap-2 border-b border-gold/20 pb-6">
-        <h1 className="flex items-center justify-center gap-3 text-center text-3xl font-semibold text-white"><img src="/four-keeps-emblem.svg" alt="" aria-hidden="true" className="h-16 w-16 object-contain" />Four Keeps</h1>
-        <p className="text-sm text-parchment/65">Moments Fade. Legends Remain.</p>
+      <header className={portalScreen==='home'?'flex flex-col items-center gap-2 border-b border-gold/20 pb-5 pt-3':'flex flex-col items-center gap-2 border-b border-gold/20 pb-5'}>
+        <h1 className={portalScreen==='home'?'flex flex-col items-center gap-2 text-center text-3xl font-semibold text-white':'flex items-center justify-center gap-3 text-center text-2xl font-semibold text-white'}>
+          <img src="/four-keeps-emblem.svg" alt="" aria-hidden="true" className={portalScreen==='home'?'h-20 w-20 object-contain':'h-12 w-12 object-contain'}/>
+          <span className="four-keeps-title">Four Keeps</span>
+        </h1>
+        <p className="four-keeps-tagline text-center text-lg text-gold/90">Moments Fade. Legends Remain.</p>
       </header>
       {portalScreen!=='home'&&<button type="button" className="rounded-lg border border-white/25 px-3 py-2 text-sm" onClick={()=>setPortalScreen('home')}>← Home</button>}
-      {portalScreen==='home'&&<div className="grid grid-cols-2 gap-3" aria-label="Four Keeps landing page">
-        <button type="button" onClick={()=>setPortalScreen('characters')} className="rounded-xl border border-white/20 bg-panel p-5 text-center font-serif text-xl"><UserRound className="mx-auto mb-3 text-gold" size={28}/>Characters</button>
-        <button type="button" onClick={()=>setPortalScreen('campaigns')} className="rounded-xl border border-white/20 bg-panel p-5 text-center font-serif text-xl"><BookOpen className="mx-auto mb-3 text-gold" size={28}/>Campaigns</button>
-        <button type="button" onClick={()=>{setActiveView('settings');setPortalScreen('adventure');}} className="col-span-2 mx-auto mt-5 flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-parchment/70"><Settings size={16}/>Settings</button>
-        <button type="button" onClick={()=>setPortalScreen('help')} className="col-span-2 mx-auto rounded-lg px-3 py-2 text-sm text-parchment/70">Help</button>
-      </div>}
+      {portalScreen==='home'&&<section className="mx-auto w-full max-w-lg space-y-3" aria-label="Four Keeps landing page">
+        {featuredCampaign&&<article className="space-y-3 rounded-xl border border-gold/50 bg-panel p-4" aria-label="Continue your adventure">
+          <p className="text-[11px] font-semibold uppercase tracking-[.16em] text-gold">Continue your adventure</p>
+          <div className="space-y-1">
+            <h2 className="truncate font-semibold text-xl text-parchment">{featuredCampaign.characterIdentity?.name||featuredCampaign.characterBuild?.identity.name||featuredCampaign.title}</h2>
+            <p className="text-sm text-parchment/70">Level {featuredCampaign.character?.level??1} {(featuredCampaign.characterIdentity?.classId||featuredCampaign.character?.classId||'Adventurer').replace(/^./,c=>c.toUpperCase())} · {featuredCampaign.location||featuredCampaign.title}</p>
+          </div>
+          <button type="button" disabled={loading||saving} onClick={()=>{setCampaign(featuredCampaign);setDeleteCampaignId(null);setActiveView('adventure');setPortalScreen('adventure');}} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-gold px-4 py-3 font-semibold text-ink disabled:opacity-40">Continue Adventure <span aria-hidden="true">→</span></button>
+        </article>}
+        <div className="space-y-2" aria-label="Main navigation">
+          <button type="button" aria-label="Campaigns" onClick={()=>setPortalScreen('campaigns')} className="flex min-h-16 w-full items-center gap-3 rounded-xl border border-white/20 bg-panel px-4 py-3 text-left">
+            <BookOpen size={24} className="shrink-0 text-gold"/>
+            <span className="min-w-0 flex-1"><span className="block font-semibold">Campaigns</span><span className="block text-xs text-parchment/65">Manage your adventures</span></span>
+            <span aria-hidden="true" className="text-gold">›</span>
+          </button>
+          <button type="button" aria-label="Characters" onClick={()=>setPortalScreen('characters')} className="flex min-h-16 w-full items-center gap-3 rounded-xl border border-white/20 bg-panel px-4 py-3 text-left">
+            <UserRound size={24} className="shrink-0 text-gold"/>
+            <span className="min-w-0 flex-1"><span className="block font-semibold">Characters</span><span className="block text-xs text-parchment/65">Create and manage heroes</span></span>
+            <span aria-hidden="true" className="text-gold">›</span>
+          </button>
+        </div>
+        <nav aria-label="Home utilities" className="flex items-center justify-center gap-7 pt-5 text-sm text-parchment/70">
+          <button type="button" onClick={()=>{setActiveView('settings');setPortalScreen('adventure');}} className="flex min-h-11 items-center gap-2 px-2"><Settings size={16}/>Settings</button>
+          <button type="button" onClick={()=>setPortalScreen('help')} className="min-h-11 px-2">Help</button>
+        </nav>
+      </section>}
       {portalScreen==='characters'&&<div className="space-y-3"><h2 className="font-serif text-2xl">My Characters</h2><CharacterCreator onBeginAdventure={(draftId)=>{const selected=readCharacterDrafts().find(item=>item.id===draftId);if(!selected)return;setSelectedCharacterDraft(draftId);setNewTitle(`${selected.identity.name || "New Hero"}’s Adventure`);setPortalScreen('new');}}/></div>}
       {portalScreen==='new'&&<section className="space-y-4 rounded-xl border border-white/20 bg-panel p-4">
         <h2 className="font-serif text-2xl">New Adventure</h2>

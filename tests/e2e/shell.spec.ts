@@ -144,6 +144,33 @@ test('illustrated forest map displays terrain-aligned grid without a legend', as
   await expect(page.getByRole('gridcell', { name: /Square 10, 11; stream terrain/ })).toHaveCount(1);
 });
 
+test('compact home launcher retains branding and routes while showing a saved adventure',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ await page.goto('/four-keeps/');
+ await expect(page.getByRole('heading',{name:'Four Keeps',exact:true})).toBeVisible();
+ await expect(page.getByText('Moments Fade. Legends Remain.')).toBeVisible();
+ await expect(page.getByLabel('Four Keeps landing page').getByRole('button',{name:/Campaigns/})).toBeVisible();
+ await expect(page.getByLabel('Four Keeps landing page').getByRole('button',{name:/Characters/})).toBeVisible();
+ await expect(page.getByLabel('Continue your adventure')).toHaveCount(0);
+ await expect(page.getByRole('heading',{name:'Four Keeps'}).locator('img')).toHaveAttribute('src','/four-keeps-emblem.svg');
+ await expect(page.getByRole('heading',{name:'Four Keeps'}).locator('.four-keeps-title')).toHaveCSS('font-family',/Cinzel/);
+ await expect(page.locator('.four-keeps-tagline')).toHaveCSS('font-family',/Cormorant Garamond/);
+ await page.screenshot({path:'test-results/four-keeps-option-a-empty-iphone.png',fullPage:false});
+ await page.getByRole('button',{name:/Campaigns/}).click();
+ await expect(page.getByRole('button',{name:'New Adventure'})).toBeVisible();
+});
+test('compact launcher resumes the latest saved adventure',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ await page.goto('/four-keeps/');
+ await createLegacyCampaign(page,'Saved Quest');
+ await page.reload();
+ await expect(page.getByLabel('Four Keeps landing page')).toBeVisible();
+ const feature=page.getByLabel('Continue your adventure');
+ await expect(feature).toBeVisible();
+ await expect(feature).toContainText('Saved Quest');
+ await feature.getByRole('button',{name:'Continue Adventure'}).click();
+ await expect(page.getByLabel('Message the Dungeon Master')).toBeVisible();
+});
 test('landing page routes and character draft survive reload', async ({page})=>{
  await page.goto('/four-keeps/');
  await expect(page.getByLabel('Four Keeps landing page')).toBeVisible();

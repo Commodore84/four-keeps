@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Cormorant+Garamond:ital,wght@1,500;1,600&display=swap");
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -30,3 +30,7 @@ button, textarea { font: inherit; }
 
 /* One consistent system font throughout the app, including legacy serif utility headings. */
 .font-serif { font-family: inherit; }
+
+/* Branding only: preserve legible system typography for gameplay and controls. */
+.four-keeps-title { font-family: "Cinzel", Georgia, serif; font-weight: 600; letter-spacing: .025em; }
+.four-keeps-tagline { font-family: "Cormorant Garamond", Georgia, serif; font-style: italic; font-weight: 600; letter-spacing: .01em; }
