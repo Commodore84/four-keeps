@@ -5,6 +5,7 @@ import {validateBattlefieldAccess} from './battlefieldGenerator';
 import {NPC_CLASS_IDS,npcCombatProfile,type NpcClassId} from './npcClassKits';
 import {npcLevelHp,validNpcResourceUsage,type NpcClassResource} from './npcClassResources';
 import {validNpcSubclass,type NpcSubclassId} from './npcSubclasses';
+import {MAX_NPC_COMPANIONS,combatReadyCompanions} from './partyAdventure';
 
 /** Trial NPC allies are not full 2024 PC class sheets and do not inflate XP budgets. */
 export type PartyAllyProfile='guard'|'scout'|'bandit'|(`npc-${NpcClassId}`);
@@ -27,7 +28,7 @@ const valid=(a:unknown):a is PartyAlly=>{
   typeof v.joinedAt==='string'&&!Number.isNaN(Date.parse(v.joinedAt));
 };
 export function validPartyAllies(value:unknown):value is PartyAlly[]{
- return Array.isArray(value)&&value.length<=3&&value.every(valid)&&
+ return Array.isArray(value)&&value.length<=MAX_NPC_COMPANIONS&&value.every(valid)&&
   new Set(value.map(v=>v.id)).size===value.length&&
   new Set(value.map(v=>v.name.toLowerCase())).size===value.length;
 }
@@ -76,7 +77,7 @@ export function updatePartyAllyHp(campaign:Campaign,id:string,hp:number,dmConfir
 }
 /** Reuse the original physical battlefield, never spawn an ally on a monster or another entry. */
 export function withPartyAllies(campaign:Campaign,scenario:CombatScenario,selectedStart:Square):CombatScenario{
- const active=(campaign.partyAllies??[]).filter(a=>a.active&&a.currentHp>0);
+ const active=combatReadyCompanions(campaign);
  if(!active.length)return scenario;
  if(scenario.actors.length+active.length>12)throw Error('Battlefield exceeds twelve total NPC combatants.');
  const occupied=new Set([...scenario.starts,...scenario.exits,...scenario.actors.map(a=>a.square)].map(p=>p.x+','+p.y));
@@ -148,4 +149,20 @@ export function restorePartyAllyShortRest(campaign:Campaign,id:string,confirmed:
  if(ally.classId==='cleric'||ally.classId==='paladin'&&ally.level>=3)recoverOne('Channel Divinity');
  if(ally.classId==='druid')recoverOne('Wild Shape');
  return {...campaign,partyAllies:campaign.partyAllies!.map(a=>a.id===id?{...a,resourceUsed:used}:a)};
+}
+
+/** Apply a DM-confirmed rest to traveling NPC companions, never silently spending PC resources.
+ * Rest features use the existing class-specific recovery rules and ignore reserves.
+ */
+export function restoreTravelingCompanions(campaign:Campaign,kind:'short'|'long',confirmed:boolean):Campaign{
+ if(!confirmed)throw Error('The DM must confirm a completed party rest.');
+ if(campaign.companionEncounter?.status==='active'||campaign.adventureSession?.status==='encounter')
+  throw Error('Cannot rest during an active encounter.');
+ let next=campaign;
+ for(const ally of next.partyAllies??[]){
+  if(!ally.active||!ally.classId)continue;
+  next=kind==='short'?restorePartyAllyShortRest(next,ally.id,true):
+   restorePartyAllyResources(next,ally.id,true);
+ }
+ return next;
 }

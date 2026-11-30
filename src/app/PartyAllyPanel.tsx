@@ -1,12 +1,13 @@
 import {useState} from 'react';
 import type {Campaign} from '../game/campaign';
-import {recruitPartyAlly,setPartyAllyActive,dismissPartyAlly,updatePartyAllyHp,advancePartyAlly,restorePartyAllyResources,restorePartyAllyShortRest} from '../game/partyAllies';
+import {recruitPartyAlly,setPartyAllyActive,dismissPartyAlly,updatePartyAllyHp,advancePartyAlly,restorePartyAllyResources,restorePartyAllyShortRest,restoreTravelingCompanions} from '../game/partyAllies';
 import {npcClassResourceCaps} from '../game/npcClassResources';
 import {npcSubclassForClass,type NpcSubclassId} from '../game/npcSubclasses';
 import {proposePartyPractice} from '../game/partyPracticeEncounter';
 import type {TargetDifficulty} from '../game/encounterPlanner2024';
 import type {BattlefieldEnvironment} from '../game/battlefieldGenerator';
 import {NPC_CLASS_IDS,NPC_CLASS_KITS,type NpcClassId} from '../game/npcClassKits';
+import {partyAdventureContext} from '../game/partyAdventure';
 
 /** Explicit DM-confirmed early-party NPCs. These are not silently simulated as full player classes. */
 export function PartyAllyPanel({campaign,saving,onChange}:{
@@ -21,10 +22,12 @@ export function PartyAllyPanel({campaign,saving,onChange}:{
  const [advanceConfirm,setAdvanceConfirm]=useState('');
  const [subclassChoice,setSubclassChoice]=useState<NpcSubclassId|''>('');
  const [restConfirm,setRestConfirm]=useState('');
+ const [groupRest,setGroupRest]=useState<'short'|'long'|null>(null);
  const [shortRestConfirm,setShortRestConfirm]=useState('');
  const [practiceDifficulty,setPracticeDifficulty]=useState<TargetDifficulty>('Low');
  const [practiceEnvironment,setPracticeEnvironment]=useState<BattlefieldEnvironment>('roadside-bandit');
  const party=campaign.partyAllies??[];
+ const partyState=partyAdventureContext(campaign);
  const unavailable=!!campaign.companionEncounter&&campaign.companionEncounter.status==='active'||
   campaign.adventureSession?.status==='encounter';
  async function apply(next:()=>Campaign,message:string){
@@ -38,8 +41,23 @@ export function PartyAllyPanel({campaign,saving,onChange}:{
   finally{setWorking(false)}
  }
  return <details className="rounded-xl border border-gold/30 bg-panel/80 p-3" aria-label="Party companions">
-  <summary className="cursor-pointer font-semibold text-gold">Companions · {party.length}/3</summary>
+  <summary className="cursor-pointer font-semibold text-gold">Party · {partyState.travelingCount}/4 traveling · {party.length}/3 NPC slots</summary>
   <div className="mt-3 space-y-3 text-sm">
+   <div className="rounded-lg border border-gold/25 bg-black/15 px-2 py-2 text-xs" aria-label="Active adventuring party">
+    <strong>Adventuring party · {partyState.travelingCount}/4</strong>
+    <p className="mt-1">{partyState.player.name} · Player character</p>
+    {partyState.members.map(a=><p key={a.id} className="mt-1">{a.name} · {a.classId} · {a.active?a.conscious?'Traveling':'Traveling (unconscious)':'Reserve'} · HP {a.currentHp}/{a.maxHp}</p>)}
+    <p className="mt-1 text-parchment/70">The DM controls NPC actions. Only traveling, conscious companions enter combat; reserves remain outside the scene.</p>
+   </div>
+   {party.some(a=>a.active&&a.classId)&&<div className="flex flex-wrap gap-3 text-xs">
+    <button type="button" className="text-gold underline" disabled={saving||working||unavailable} onClick={()=>setGroupRest('short')}>Recover traveling NPCs after short rest</button>
+    <button type="button" className="text-gold underline" disabled={saving||working||unavailable} onClick={()=>setGroupRest('long')}>Restore traveling NPCs after long rest</button>
+   </div>}
+   {groupRest&&<div className="space-y-1 text-xs">
+    <p>DM confirms a completed {groupRest==='short'?'Short':'Long'} Rest for all traveling NPC companions? This updates their class resources only. Player character rest and HP remain separate.</p>
+    <button type="button" disabled={saving||working} onClick={()=>{const kind=groupRest;setGroupRest(null);void apply(()=>restoreTravelingCompanions(campaign,kind,true),'Recovered traveling NPC resources')}}>Confirm party NPC rest</button>
+    <button type="button" className="ml-3" onClick={()=>setGroupRest(null)}>Cancel</button>
+   </div>}
    <p className="text-xs text-parchment/70">You choose which individual characters to invite. The DM establishes whether they are willing; nobody joins automatically. All twelve 2024 classes have level 1–3 NPC progression with selected class abilities, resources and spell actions. Full spell lists and subclasses are still incomplete.</p>
    {party.map(ally=><div key={ally.id} className="rounded-lg border border-white/15 p-2 space-y-2" aria-label={'Companion '+ally.name}>
     <div className="flex justify-between gap-2"><strong>{ally.name}</strong><span>{ally.classId?NPC_CLASS_KITS[ally.classId].label+' · Lv '+(ally.level??1):ally.profile} · HP {ally.currentHp}/{ally.maxHp}</span></div>
@@ -49,7 +67,7 @@ export function PartyAllyPanel({campaign,saving,onChange}:{
     </p>}
     <div className="flex flex-wrap items-center gap-3">
      <label className="flex items-center gap-1"><input type="checkbox" checked={ally.active} disabled={saving||working||unavailable||!ally.currentHp}
-      onChange={value=>void apply(()=>setPartyAllyActive(campaign,ally.id,value.target.checked),'Updated '+ally.name+' in party')}/>Active in combat</label>
+      onChange={value=>void apply(()=>setPartyAllyActive(campaign,ally.id,value.target.checked),'Updated '+ally.name+' in party')}/>Travels with party</label>
      <button type="button" className="text-xs text-gold underline" disabled={saving||working||unavailable}
       onClick={()=>void apply(()=>dismissPartyAlly(campaign,ally.id,true),'Dismissed '+ally.name)}>Dismiss</button>
      {ally.subclassId&&<span className="text-xs">Subclass: {npcSubclassForClass(ally.classId!)[0]?.label} — {npcSubclassForClass(ally.classId!)[0]?.automated.length??0} verified feature(s); remaining effects require DM adjudication</span>}

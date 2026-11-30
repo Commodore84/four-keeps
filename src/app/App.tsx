@@ -58,6 +58,8 @@ import {openingIntentForCampaign,prepareAdventureOpening,commitAdventureOpening,
 import {campaignPlayerContext} from '../game/campaignContext';
 import {ImportedCharacterSheet} from './ImportedCharacterSheet';
 import {PartyAllyPanel} from './PartyAllyPanel';
+import {partyAdventureContext} from '../game/partyAdventure';
+import {restoreTravelingCompanions} from '../game/partyAllies';
 import {offerNpcInvitation,acceptNpcInvitation,declineNpcInvitation} from '../game/npcRecruitment';
 import {CompanionEncounterPanel} from './CompanionEncounterPanel';
 import {AdventureSessionPanel} from './AdventureSessionPanel';
@@ -897,7 +899,7 @@ export function App() {
       const history = locked.journal.filter(entry => entry.kind === 'player' || entry.kind === 'dm').slice(-12)
         .map(entry => ({ role: entry.kind === 'player' ? 'user' : 'assistant', content: entry.text }));
       const response = await fetch('/api/dm', { method:'POST', headers:{ 'Content-Type':'application/json','x-four-keeps-access':accessCode },
-        body:JSON.stringify({ checkToken:pending.token, dice, luckyUsed:usingLucky, character:locked.character ?? prototypeNighthawk, gameState:{ questPayouts:locked.questPayouts??[],magicWishlist:magicWishlistNames(locked.id),scene:adventureMemory(locked).scene,...campaignPlayerContext(locked), familiar:locked.familiar ?? null, elapsedMinutes:locked.elapsedMinutes ?? 0, concentration:locked.concentration??null, spellEffects:(locked.spellEffects??[]).slice(-12), recentEvents:locked.journal.filter(e=>e.kind==='system').slice(-8).map(e=>e.text) }, history, worldFacts:locked.worldFacts ?? [], world:locked.world ?? emptyWorld() }) });
+        body:JSON.stringify({ checkToken:pending.token, dice, luckyUsed:usingLucky, character:locked.character ?? prototypeNighthawk, gameState:{ questPayouts:locked.questPayouts??[],magicWishlist:magicWishlistNames(locked.id),scene:adventureMemory(locked).scene,...campaignPlayerContext(locked),partyAllies:partyAdventureContext(locked).members, familiar:locked.familiar ?? null, elapsedMinutes:locked.elapsedMinutes ?? 0, concentration:locked.concentration??null, spellEffects:(locked.spellEffects??[]).slice(-12), recentEvents:locked.journal.filter(e=>e.kind==='system').slice(-8).map(e=>e.text) }, history, worldFacts:locked.worldFacts ?? [], world:locked.world ?? emptyWorld() }) });
       const result: { narration?:string; newFacts?:string[]; worldUpdates?:unknown; combatStart?:{enemyName:string;templateId?:string;battlefield?:unknown}|null;checkResult?:{skill:string;tool?:string;npcId?:string;mode:'normal'|'advantage'|'disadvantage';luckyUsed?:boolean;dice:number[];kept:number;modifier:number;total:number;success:boolean}; error?:string; sceneAction?:unknown } = await response.json();
       if (!response.ok || !result.narration || !result.checkResult) throw new Error(result.error || 'Check resolution failed');
       const r = result.checkResult;
@@ -1017,7 +1019,7 @@ export function App() {
       const response=await fetch('/api/dm',{method:'POST',headers:{'Content-Type':'application/json','x-four-keeps-access':accessCode},
         body:JSON.stringify({message:message?.trim()||'Choose the active NPC’s actions and end their turn when finished.',tacticalTurn:true,
          character:statsWithTemporaryEffects(current)??prototypeNighthawk,
-         gameState:{...campaignPlayerContext(current),partyAllies:(current.partyAllies??[]).map(a=>({name:a.name,classId:a.classId,level:a.level,active:a.active})),tactical:{scenario:state.scenario,actors:state.actors,round:battle.round,
+         gameState:{...campaignPlayerContext(current),partyAllies:partyAdventureContext(current).members,tactical:{scenario:state.scenario,actors:state.actors,round:battle.round,
           active:battle.order[battle.turnIndex],participants:battle.participants,pendingOpportunity:battle.pendingOpportunity,web:battle.web}}})});
       const result=await response.json() as {narration?:string;tacticalActions?:unknown[];error?:string};
       if(!response.ok||!result.narration||!Array.isArray(result.tacticalActions))throw Error(result.error||'The DM did not return a tactical response.');
@@ -1182,7 +1184,7 @@ export function App() {
     setSaving(true);setNotice('The Dungeon Master is evaluating your rest request…');
     try {
       const history=campaign.journal.filter(e=>e.kind==='player'||e.kind==='dm').slice(-12).map(e=>({role:e.kind==='player'?'user':'assistant',content:e.text}));
-      const response=await fetch('/api/dm',{method:'POST',headers:{'Content-Type':'application/json','x-four-keeps-access':accessCode},body:JSON.stringify({message:draft,restRequest:kind,restWaitMinutes:waitMinutes,character:campaign.character??prototypeNighthawk,gameState:{characterIdentity:campaign.characterIdentity??null,adventureSession:campaign.adventureSession??null,familiar:campaign.familiar??null,elapsedMinutes:campaign.elapsedMinutes??0,recentEvents:campaign.journal.filter(e=>e.kind==='system').slice(-8).map(e=>e.text)},history,worldFacts:campaign.worldFacts??[],world:campaign.world??emptyWorld()})});
+      const response=await fetch('/api/dm',{method:'POST',headers:{'Content-Type':'application/json','x-four-keeps-access':accessCode},body:JSON.stringify({message:draft,restRequest:kind,restWaitMinutes:waitMinutes,character:campaign.character??prototypeNighthawk,gameState:{partyAllies:partyAdventureContext(campaign).members,characterIdentity:campaign.characterIdentity??null,adventureSession:campaign.adventureSession??null,familiar:campaign.familiar??null,elapsedMinutes:campaign.elapsedMinutes??0,recentEvents:campaign.journal.filter(e=>e.kind==='system').slice(-8).map(e=>e.text)},history,worldFacts:campaign.worldFacts??[],world:campaign.world??emptyWorld()})});
       const result:{narration?:string;restDecision?:'approved'|'denied';error?:string}=await response.json();
       if(!response.ok||!result.narration||!['approved','denied'].includes(result.restDecision??''))throw new Error(result.error??'Rest adjudication failed');
       if(result.restDecision==='approved'){setRestWaitMinutes(waitMinutes);setRestNarration(result.narration);setRestApproved(true);setNotice('Rest approved. Choose your recovery options below.');return;}
@@ -1205,7 +1207,8 @@ export function App() {
     try {
       const eligible=!campaign.characterIdentity&&pendingRest==='long'?advanceToLongRestEligibility(campaign,restWaitMinutes):campaign;
       const base=campaign.characterIdentity?completePlayerRest(eligible,pendingRest,{confirmedSafe:true,hitDieRolls:pendingRest==='short'?restRolls:[],musicianRecipients:restMusicianRecipients,waitMinutes:restWaitMinutes,useTrance:pendingRest==='long'&&restTrance,portentRolls:pendingRest==='long'&&campaign.importedSubclassId==='wizard-diviner'?restPortent.map(Number):undefined}):takeNighthawkRest(eligible,pendingRest,pendingRest==='short'?restRolls.length:0,restRolls);
-      const next=refineEncounterAtDowntime(addExchange(base,draft,restNarration,new Date().toISOString()),new Date().toISOString());
+      const restedParty=restoreTravelingCompanions(base,pendingRest,true);
+      const next=refineEncounterAtDowntime(addExchange(restedParty,draft,restNarration,new Date().toISOString()),new Date().toISOString());
       await localCampaignStorage.save(next);setCampaign(next);setCampaigns(items=>items.map(item=>item.id===next.id?next:item));
       setPendingRest(null);setRestApproved(false);setRestRolls([]);setRestNarration('');setRestWaitMinutes(0);setRestTrance(false);setDraft('');
       setNotice('Rest completed and saved.');
@@ -1261,7 +1264,7 @@ export function App() {
       const history=memory.recentConversation;
       const response=await fetch('/api/dm',{method:'POST',headers:{'Content-Type':'application/json','x-four-keeps-access':accessCode},body:JSON.stringify({
         message:openingIntentForCampaign(started),opening:true,character:started.character??prototypeNighthawk,
-        gameState:{...campaignPlayerContext(started),adventureSession:started.adventureSession,characterIdentity:started.characterIdentity,location:started.location,scene:memory.scene},
+        gameState:{...campaignPlayerContext(started),partyAllies:partyAdventureContext(started).members,adventureSession:started.adventureSession,characterIdentity:started.characterIdentity,location:started.location,scene:memory.scene},
         history,worldFacts:memory.establishedFacts,world:started.world??emptyWorld(),adventureMemory:memory
       })});
       const result:{narration?:string;newFacts?:string[];worldUpdates?:unknown;mapActions?:unknown;sceneAction?:unknown;error?:string;code?:string;requestId?:string}=await response.json();
@@ -1312,7 +1315,7 @@ export function App() {
       const memory=adventureMemory(prepared);
       const history=memory.recentConversation;
       const response = await fetch('/api/dm', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-four-keeps-access': accessCode },
-        body: JSON.stringify({ message:aiSession?prepared.pendingAdventureAction!.message:message, clarification:prepared.pendingClarification??null, actionId, character:statsWithTemporaryEffects(current) ?? prototypeNighthawk, gameState:{ questPayouts:current.questPayouts??[],magicWishlist:magicWishlistNames(current.id),magicSaleInventory:(current.inventoryLedger?.gear??[]).filter(item=>item.quantity>0).slice(0,40).map(item=>({name:item.name,quantity:item.quantity})), ...campaignPlayerContext(current), lucky:luckPoints(current), adventureSession:current.adventureSession??null, scene:memory.scene, merchant:frontierMerchantContext(current), partyAllies:(current.partyAllies??[]).map(a=>({name:a.name,classId:a.classId,level:a.level,active:a.active})), characterIdentity:current.characterIdentity??null, location:current.location, combat:current.combat??null,
+        body: JSON.stringify({ message:aiSession?prepared.pendingAdventureAction!.message:message, clarification:prepared.pendingClarification??null, actionId, character:statsWithTemporaryEffects(current) ?? prototypeNighthawk, gameState:{ questPayouts:current.questPayouts??[],magicWishlist:magicWishlistNames(current.id),magicSaleInventory:(current.inventoryLedger?.gear??[]).filter(item=>item.quantity>0).slice(0,40).map(item=>({name:item.name,quantity:item.quantity})), ...campaignPlayerContext(current), lucky:luckPoints(current), adventureSession:current.adventureSession??null, scene:memory.scene, merchant:frontierMerchantContext(current), partyAllies:partyAdventureContext(current).members, characterIdentity:current.characterIdentity??null, location:current.location, combat:current.combat??null,
  bastion:current.bastion?{name:current.bastion.name,region:current.bastion.region,biome:current.bastion.biome,
  status:current.bastion.status,description:current.bastion.description,visited:current.bastion.visited,
  defenders:current.bastion.defenders,facilities:current.bastion.facilities.map(f=>({name:f.name,kind:f.kind,size:f.size,zone:f.zone})).slice(0,30),

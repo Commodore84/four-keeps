@@ -4630,7 +4630,7 @@ test('iPhone DM can recruit named NPC companion, save party membership, and keep
  await expect(stored.locator('summary').first()).toContainText('1/3');
  await stored.locator('summary').first().click();
  await expect(stored.getByLabel('Companion Mara')).toContainText('HP 12/12');
- await stored.getByRole('checkbox',{name:'Active in combat'}).click();
+ await stored.getByRole('checkbox',{name:'Travels with party'}).click();
  await expect.poll(async()=> (await saved(page))?.partyAllies?.[0]?.active).toBe(false);
  await expect(page.getByLabel('Imported player character')).toBeVisible();
 });
@@ -4733,3 +4733,40 @@ test('iPhone player approves NPC level 2 and 3 and confirms resource recovery',a
  await page.screenshot({path:'test-results/iphone-npc-level3-resources.png',fullPage:false});
 });
 
+
+test('iPhone supports Nighthawk with three named traveling NPCs and group rest controls',async({page})=>{
+ test.setTimeout(120000);
+ await page.setViewportSize({width:390,height:844});
+ await createAndImport(page,'rogue');
+ await navigate(page,'Player');
+ const panel=page.getByLabel('Party companions');
+ await panel.locator('summary').first().click();
+ for(const [name,classId] of [['Kell','fighter'],['Mara','cleric'],['Tess','ranger']] as const){
+  await panel.getByLabel('Companion name').fill(name);
+  await panel.getByLabel('Companion class').selectOption(classId);
+  await panel.getByRole('checkbox',{name:/NPC has agreed to join/}).check();
+  await panel.getByRole('button',{name:'Invite selected character'}).click();
+  await expect.poll(async()=> (await saved(page))?.partyAllies?.length).toBe(
+   name==='Kell'?1:name==='Mara'?2:3);
+ }
+ await expect(panel.getByLabel('Active adventuring party')).toContainText('Adventuring party · 4/4');
+ for(const name of ['Player character','Kell','Mara','Tess'])await expect(panel.getByLabel('Active adventuring party')).toContainText(name);
+ await expect(panel.locator('summary').first()).toContainText('4/4 traveling');
+ await expect(panel.getByRole('button',{name:'Invite selected character'})).toHaveCount(0);
+ await panel.getByRole('button',{name:'Recover traveling NPCs after short rest'}).click();
+ await panel.getByRole('button',{name:'Confirm party NPC rest'}).click();
+ await expect.poll(async()=> (await saved(page))?.partyAllies?.length).toBe(3);
+ await page.screenshot({path:'test-results/iphone-four-member-party.png',fullPage:false});
+ await page.reload();
+ await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+ await page.getByRole('button',{name:'Continue Adventure'}).click();
+ await navigate(page,'Player');
+ const stored=page.getByLabel('Party companions');
+ await stored.locator('summary').first().click();
+ await expect(stored.getByLabel('Active adventuring party')).toContainText('Adventuring party · 4/4');
+ const mara=stored.getByLabel('Companion Mara');
+ await mara.getByRole('checkbox',{name:'Travels with party'}).click();
+ await expect.poll(async()=> (await saved(page))?.partyAllies?.find((a:any)=>a.name==='Mara')?.active).toBe(false);
+ await expect(stored.getByLabel('Active adventuring party')).toContainText('Adventuring party · 3/4');
+ await expect(stored.getByLabel('Active adventuring party')).toContainText('Reserve');
+});

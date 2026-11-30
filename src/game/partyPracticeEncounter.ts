@@ -4,6 +4,7 @@ import {buildAdaptiveEncounter,planEncounter2024,type TargetDifficulty} from './
 import type {BattlefieldEnvironment} from './battlefieldGenerator';
 import type {MonsterId} from './monsterCompendium';
 import {npcSupportProfile} from './npcClassKits';
+import {combatReadyCompanions} from './partyAdventure';
 
 export interface PartyPracticePreview{
  monsterIds:MonsterId[];enemyCount:number;xp:number;budget:number;difficulty:string;
@@ -15,7 +16,7 @@ export function previewPartyPractice(campaign:Campaign,difficulty:TargetDifficul
  const level=campaign.character?.level;
  if(!Number.isInteger(level)||level===undefined||level<1||level>20)throw Error('A valid saved character is required for party practice.');
  if(!['warehouse-vermin','roadside-bandit','ruins-goblin-scouts'].includes(environment))throw Error('Choose an existing verified battlefield environment.');
- const active=(campaign.partyAllies??[]).filter(a=>a.active&&a.currentHp>0);
+ const active=combatReadyCompanions(campaign);
  const recent=Object.values(campaign.monsterKnowledge??{})
   .sort((a,b)=>b.firstSeenAt.localeCompare(a.firstSeenAt)).slice(0,4).map(entry=>entry.monsterId);
  const planned=planEncounter2024({
