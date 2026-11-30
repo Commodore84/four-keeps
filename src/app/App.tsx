@@ -2176,7 +2176,7 @@ export function App() {
     <div className="mx-auto min-h-dvh w-full max-w-3xl space-y-5 px-5 pb-12 pt-[max(2rem,env(safe-area-inset-top))]">
       <header className="flex flex-col items-center gap-2 border-b border-gold/20 pb-6">
         <h1 className="flex items-center justify-center gap-3 text-center text-3xl font-semibold text-white"><img src="/four-keeps-emblem.svg" alt="" aria-hidden="true" className="h-16 w-16 object-contain" />Four Keeps</h1>
-        <p className="text-sm text-parchment/65">Roll for glory. Write your own story.</p>
+        <p className="text-sm text-parchment/65">Moments Fade. Legends Remain.</p>
       </header>
       {portalScreen!=='home'&&<button type="button" className="rounded-lg border border-white/25 px-3 py-2 text-sm" onClick={()=>setPortalScreen('home')}>← Home</button>}
       {portalScreen==='home'&&<div className="grid grid-cols-2 gap-3" aria-label="Four Keeps landing page">
