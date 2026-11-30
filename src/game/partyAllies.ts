@@ -10,10 +10,25 @@ import {mergeWorld} from './world';
 
 /** Trial NPC allies are not full 2024 PC class sheets and do not inflate XP budgets. */
 export type PartyAllyProfile='guard'|'scout'|'bandit'|(`npc-${NpcClassId}`);
-export const PARTY_STANDING_ORDERS=['balanced','protect','support','scout'] as const;
-export type PartyStandingOrder=typeof PARTY_STANDING_ORDERS[number];
+export const PARTY_ROLES=['defender','support','damage','controller','specialist'] as const;
+export type PartyRole=typeof PARTY_ROLES[number];
+export type PartyTemperament={proactive:number;risk:number;independent:number};
+export type PartyTemperamentMode='dm'|'custom';
+export const validPartyTemperament=(v:unknown):v is PartyTemperament=>{
+ if(!v||typeof v!=='object'||Array.isArray(v))return false;
+ const p=v as PartyTemperament;
+ return ['proactive','risk','independent'].every(k=>Number.isInteger(p[k as keyof PartyTemperament])&&p[k as keyof PartyTemperament]>=0&&p[k as keyof PartyTemperament]<=100);
+};
+/** Only the three directions of decision-making are tunable, never hit/damage/slots. */
+export function setPartyAllyTemperament(campaign:Campaign,id:string,mode:PartyTemperamentMode,temperament?:PartyTemperament):Campaign{
+ if(mode!=='dm'&&mode!=='custom')throw Error('Unknown NPC temperament mode.');
+ if(mode==='custom'&&!validPartyTemperament(temperament))throw Error('Invalid NPC temperament values.');
+ if(!campaign.partyAllies?.some(a=>a.id===id))throw Error('Unknown party member.');
+ return {...campaign,partyAllies:campaign.partyAllies.map(a=>a.id===id?
+  {...a,temperamentMode:mode,...(mode==='custom'?{temperament}:{temperament:undefined})}:a)};
+}
 export interface PartyAlly{
- id:string;name:string;profile:PartyAllyProfile;classId?:NpcClassId;level?:number;subclassId?:NpcSubclassId;resourceUsed?:Partial<Record<NpcClassResource,number>>;standingOrder?:PartyStandingOrder;active:boolean;
+ id:string;name:string;profile:PartyAllyProfile;classId?:NpcClassId;level?:number;subclassId?:NpcSubclassId;resourceUsed?:Partial<Record<NpcClassResource,number>>;preferredRole?:PartyRole;temperamentMode?:PartyTemperamentMode;temperament?:PartyTemperament;active:boolean;
  currentHp:number;maxHp:number;joinedAt:string;
 }
 const profiles=['guard','scout','bandit'];
@@ -25,7 +40,10 @@ const valid=(a:unknown):a is PartyAlly=>{
   (profiles.includes(v.profile)?v.classId===undefined&&v.level===undefined&&v.subclassId===undefined&&v.resourceUsed===undefined:
    v.classId!==undefined&&NPC_CLASS_IDS.includes(v.classId)&&v.profile===npcCombatProfile(v.classId)&&Number.isInteger(v.level)&&v.level!>=1&&v.level!<=3&&(v.level===3?validNpcSubclass(v.classId,v.level!,v.subclassId):v.subclassId===undefined)&&
     (v.resourceUsed===undefined||validNpcResourceUsage(v.classId,v.level!,v.resourceUsed)))&&
-  (v.standingOrder===undefined||PARTY_STANDING_ORDERS.includes(v.standingOrder))&&
+  (v.preferredRole===undefined||PARTY_ROLES.includes(v.preferredRole))&&
+  (v.temperamentMode===undefined||v.temperamentMode==='dm'||v.temperamentMode==='custom')&&
+  (v.temperament===undefined||validPartyTemperament(v.temperament))&&
+  (v.temperamentMode!=='custom'||validPartyTemperament(v.temperament))&&
   typeof v.active==='boolean'&&
   Number.isInteger(v.maxHp)&&v.maxHp===(v.classId?npcLevelHp(v.classId,v.level!)+(v.subclassId==='draconic'?3:0):(TACTICAL_PROFILES as Record<string,{hp:number}>)[v.profile]?.hp)&&
   Number.isInteger(v.currentHp)&&v.currentHp>=0&&v.currentHp<=v.maxHp&&
@@ -69,14 +87,6 @@ export function setPartyAllyActive(campaign:Campaign,id:string,active:boolean):C
  if(active&&campaign.partyAllies.find(a=>a.id===id)!.currentHp===0)
   throw Error('A defeated ally needs recovery before returning to combat.');
  return {...campaign,partyAllies:campaign.partyAllies.map(a=>a.id===id?{...a,active}:a)};
-}
-/** A player's standing instruction persists between sessions. It is advisory, not an extra turn. */
-export function setPartyAllyStandingOrder(campaign:Campaign,id:string,order:PartyStandingOrder):Campaign{
- if(!PARTY_STANDING_ORDERS.includes(order))throw Error('Unknown companion standing order.');
- if(campaign.companionEncounter?.status==='active'||campaign.adventureSession?.status==='encounter')
-  throw Error('Change standing orders between encounters; direct combat instructions remain conversational.');
- if(!campaign.partyAllies?.some(a=>a.id===id))throw Error('Unknown party member.');
- return {...campaign,partyAllies:campaign.partyAllies.map(a=>a.id===id?{...a,standingOrder:order}:a)};
 }
 export function dismissPartyAlly(campaign:Campaign,id:string,confirmed:boolean):Campaign{
  if(!confirmed)throw Error('Confirm dismissal.');

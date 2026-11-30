@@ -56,8 +56,8 @@ describe('four-member DM party context',()=>{
  it('sends the full party and prevents a fourth NPC offer, even with a reserve',async()=>{
   const fetch=setup({name:'Fourth NPC',classId:'wizard',willing:true}),res=response();
   const roster=[
-   {name:'Kell',classId:'fighter',level:3,subclassId:'champion',standingOrder:'protect',active:true,currentHp:24,maxHp:28},
-   {name:'Mara',classId:'cleric',level:3,subclassId:'life',standingOrder:'support',active:true,currentHp:5,maxHp:22},
+   {name:'Kell',classId:'fighter',level:3,subclassId:'champion',preferredRole:'defender',temperamentMode:'custom',temperament:{proactive:80,risk:30,independent:60},active:true,currentHp:24,maxHp:28},
+   {name:'Mara',classId:'cleric',level:3,subclassId:'life',preferredRole:'support',temperamentMode:'dm',active:true,currentHp:5,maxHp:22},
    {name:'Tess',classId:'ranger',level:2,active:false,currentHp:17,maxHp:17}
   ];
   const request=req(state(roster));
@@ -71,13 +71,14 @@ describe('four-member DM party context',()=>{
   const context=sent.input[0].content;
   for(const name of ['Kell','Mara','Tess','champion','travelingPartySize','combatReadyPartySize','availablePartySlots'])
    expect(context).toContain(name);
-  expect(context).toContain('protect');
+  expect(context).toContain('defender');
   expect(context).toContain('support');
+  expect(context).toContain('proactive');
   expect(context).toContain('Respects the player');
   expect(context).toContain('Protects the rear guard');
   expect(context.slice(context.indexOf('AUTHORITATIVE CHARACTER AND SPELLCASTING STATE'))).not.toContain('Unknown Stranger');
   expect(sent.instructions).toContain('establishedIdentity');
-  expect(sent.instructions).toContain('standingOrder');
+  expect(sent.instructions).toContain('Temperament values');
   expect(sent.instructions).toContain('up to three traveling NPCs');
  });
 });

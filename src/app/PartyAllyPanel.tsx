@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import type {Campaign} from '../game/campaign';
-import {recruitPartyAlly,setPartyAllyActive,dismissPartyAlly,updatePartyAllyHp,advancePartyAlly,restorePartyAllyResources,restorePartyAllyShortRest,restoreTravelingCompanions,setPartyAllyStandingOrder,type PartyStandingOrder} from '../game/partyAllies';
+import {recruitPartyAlly,setPartyAllyActive,dismissPartyAlly,updatePartyAllyHp,advancePartyAlly,restorePartyAllyResources,restorePartyAllyShortRest,restoreTravelingCompanions} from '../game/partyAllies';
 import {npcClassResourceCaps} from '../game/npcClassResources';
 import {npcSubclassForClass,type NpcSubclassId} from '../game/npcSubclasses';
 import {proposePartyPractice} from '../game/partyPracticeEncounter';
@@ -70,16 +70,6 @@ export function PartyAllyPanel({campaign,saving,onChange}:{
       onChange={value=>void apply(()=>setPartyAllyActive(campaign,ally.id,value.target.checked),'Updated '+ally.name+' in party')}/>Travels with party</label>
      <button type="button" className="text-xs text-gold underline" disabled={saving||working||unavailable}
       onClick={()=>void apply(()=>dismissPartyAlly(campaign,ally.id,true),'Dismissed '+ally.name)}>Dismiss</button>
-     <label className="flex items-center gap-1 text-xs">Standing instruction
-      <select aria-label={'Standing instruction for '+ally.name} className="max-w-[140px] rounded border border-white/20 bg-panel px-1 py-1"
-       value={ally.standingOrder??'balanced'} disabled={saving||working||unavailable}
-       onChange={event=>void apply(()=>setPartyAllyStandingOrder(campaign,ally.id,event.target.value as PartyStandingOrder),'Updated '+ally.name+' standing instruction')}>
-       <option value="balanced">Act independently</option>
-       <option value="protect">Protect allies</option>
-       <option value="support">Support and heal</option>
-       <option value="scout">Scout and observe</option>
-      </select>
-     </label>
      {ally.subclassId&&<span className="text-xs">Subclass: {npcSubclassForClass(ally.classId!)[0]?.label} — {npcSubclassForClass(ally.classId!)[0]?.automated.length??0} verified feature(s); remaining effects require DM adjudication</span>}
      {ally.classId&&ally.level&&ally.level<3&&<button type="button" className="text-xs text-gold underline"
       disabled={saving||working||unavailable} onClick={()=>{setSubclassChoice('');setAdvanceConfirm(ally.id)}}>Advance to level {ally.level+1}</button>}

@@ -58,6 +58,9 @@ import {openingIntentForCampaign,prepareAdventureOpening,commitAdventureOpening,
 import {campaignPlayerContext} from '../game/campaignContext';
 import {ImportedCharacterSheet} from './ImportedCharacterSheet';
 import {PartyAllyPanel} from './PartyAllyPanel';
+import {PartySetupPanel} from './PartySetupPanel';
+import {PartyTemperamentSettings} from './PartyTemperamentSettings';
+import {establishStartingParty,DEFAULT_PARTY_PROFILES,type PartyCreationMode,type PartySetupProfile} from '../game/startingParty';
 import {partyAdventureContext} from '../game/partyAdventure';
 import {restoreTravelingCompanions} from '../game/partyAllies';
 import {offerNpcInvitation,acceptNpcInvitation,declineNpcInvitation} from '../game/npcRecruitment';
@@ -572,6 +575,8 @@ export function App() {
     return ()=>cancelAnimationFrame(frame);
   },[activeView]);
   const [selectedCharacterDraft,setSelectedCharacterDraft]=useState('');
+  const [partyCreationMode,setPartyCreationMode]=useState<PartyCreationMode>('recruit-later');
+  const [partySetupProfiles,setPartySetupProfiles]=useState<PartySetupProfile[]>(()=>DEFAULT_PARTY_PROFILES.map(p=>({...p})));
   const [portalScreen,setPortalScreen] = useState<'home'|'characters'|'campaigns'|'new'|'help'|'adventure'>('home');
   const [dmEquipmentRecommendations,setDmEquipmentRecommendations]=useState(()=>localStorage.getItem('four-keeps-dm-equipment-recommendations')!=='off');
   const changeDmEquipmentRecommendations=(enabled:boolean)=>{setDmEquipmentRecommendations(enabled);localStorage.setItem('four-keeps-dm-equipment-recommendations',enabled?'on':'off');};
@@ -688,7 +693,7 @@ export function App() {
     try {
       const selected=selectedCharacterDraft?readCharacterDrafts().find(d=>d.id===selectedCharacterDraft):undefined;
       if(!selected)throw Error('Select a fully validated level-one character before creating a campaign');
-      const next = campaignFromCharacterDraft(selected,(selected.identity.name || 'Adventurer') + ' · ' + new Date().toLocaleString());
+      const next = establishStartingParty(campaignFromCharacterDraft(selected,(selected.identity.name || 'Adventurer') + ' · ' + new Date().toLocaleString()),partyCreationMode,partySetupProfiles);
       await localCampaignStorage.save(next);
       setCampaign(next);
       setCampaigns((items) => [next, ...items]);
@@ -2114,7 +2119,7 @@ export function App() {
     catch(error){setNotice('Consumable rejected: '+String(error));return false}
     finally{setSaving(false)}
   }
-  const content = { 'magic-items': <MagicItemCompendium campaignId={campaign?.id??null} campaign={campaign} showDmRecommendations={dmEquipmentRecommendations}/>, bastion:<BastionPlace campaign={campaign} saving={saving} onChange={saveSubclassActor} onAdventure={message=>{if(message)setDraft(message);setActiveView('adventure');setNotice('');}}/>, adventure: campaign?.combat && campaign.combat.status!=='completed' ? null : <Adventure campaign={campaign} fullHistory={fullHistory} onToggleHistory={() => setFullHistory(value => !value)} onAdventureChange={saveSubclassActor} onTacticalDm={runTacticalDm} onInspectScene={text=>{setDraft(text);setNotice('');}} showDmRecommendations={dmEquipmentRecommendations} onStartOpening={startAiAdventure} onRetryAction={()=>sendToDM()} onShopClose={closeMerchantShop} onShopPrepare={prepareShopPurchase} onShopRevise={reviseShopPurchase} onShopSettle={settleShopPurchase} onShopDiscuss={discussShopCart} onUsePotion={usePotion} saving={saving} openingError={openingError} narrationSpeed={narrationSpeed}/>, party: <Party campaign={campaign} saving={saving} onRoll={(skill,mode) => void saveSkillRoll(skill,mode)} onSaveRoll={(ability,mode) => void saveSavingThrow(ability,mode)} onAwardXP={(amount,reason) => void updateProgress('award',amount,reason)} onLevelUp={hp => void updateProgress('level',hp)} onLevelThree={(hp,cantrips,spells) => void updateProgress('level3',hp,'',cantrips,spells)} onReconcile={() => void updateProgress('reconcile')} onUndoReconcile={() => void updateProgress('undoReconcile')} onRestore={() => void updateProgress('restore')} onCastSpell={(spell,ritual,components,target)=>void castSpell(spell,ritual,components,target)} onEndConcentration={()=>void endConcentration()} onAdjustEquipment={(item,delta)=>void changeEquipment(item,delta)} onUpdateInventory={ledger=>void updateInventoryLedger(ledger)} onSubclassChange={saveSubclassActor} onUseConsumable={useConsumable}/> , journal: <Journal campaign={campaign}/>, map: campaign?.characterBuild ? <AnchamidaRegionMap campaign={campaign}/> : <WorldMap campaign={campaign}/>, settings: <section className="space-y-4"><h2 className="font-serif text-2xl">Settings</h2><p className="text-sm text-parchment/60">Manage campaigns, backups, and Dungeon Master access below.</p></section>, development: campaign?.characterIdentity?<ImportedCharacterSheet campaign={campaign} saving={saving} onChange={saveSubclassActor} development/>:null };
+  const content = { 'magic-items': <MagicItemCompendium campaignId={campaign?.id??null} campaign={campaign} showDmRecommendations={dmEquipmentRecommendations}/>, bastion:<BastionPlace campaign={campaign} saving={saving} onChange={saveSubclassActor} onAdventure={message=>{if(message)setDraft(message);setActiveView('adventure');setNotice('');}}/>, adventure: campaign?.combat && campaign.combat.status!=='completed' ? null : <Adventure campaign={campaign} fullHistory={fullHistory} onToggleHistory={() => setFullHistory(value => !value)} onAdventureChange={saveSubclassActor} onTacticalDm={runTacticalDm} onInspectScene={text=>{setDraft(text);setNotice('');}} showDmRecommendations={dmEquipmentRecommendations} onStartOpening={startAiAdventure} onRetryAction={()=>sendToDM()} onShopClose={closeMerchantShop} onShopPrepare={prepareShopPurchase} onShopRevise={reviseShopPurchase} onShopSettle={settleShopPurchase} onShopDiscuss={discussShopCart} onUsePotion={usePotion} saving={saving} openingError={openingError} narrationSpeed={narrationSpeed}/>, party: <Party campaign={campaign} saving={saving} onRoll={(skill,mode) => void saveSkillRoll(skill,mode)} onSaveRoll={(ability,mode) => void saveSavingThrow(ability,mode)} onAwardXP={(amount,reason) => void updateProgress('award',amount,reason)} onLevelUp={hp => void updateProgress('level',hp)} onLevelThree={(hp,cantrips,spells) => void updateProgress('level3',hp,'',cantrips,spells)} onReconcile={() => void updateProgress('reconcile')} onUndoReconcile={() => void updateProgress('undoReconcile')} onRestore={() => void updateProgress('restore')} onCastSpell={(spell,ritual,components,target)=>void castSpell(spell,ritual,components,target)} onEndConcentration={()=>void endConcentration()} onAdjustEquipment={(item,delta)=>void changeEquipment(item,delta)} onUpdateInventory={ledger=>void updateInventoryLedger(ledger)} onSubclassChange={saveSubclassActor} onUseConsumable={useConsumable}/> , journal: <Journal campaign={campaign}/>, map: campaign?.characterBuild ? <AnchamidaRegionMap campaign={campaign}/> : <WorldMap campaign={campaign}/>, settings: <section className="space-y-4"><h2 className="font-serif text-2xl">Settings</h2><PartyTemperamentSettings campaign={campaign} saving={saving} onChange={saveSubclassActor}/><p className="text-sm text-parchment/60">Manage campaigns, backups, and Dungeon Master access below.</p></section>, development: campaign?.characterIdentity?<ImportedCharacterSheet campaign={campaign} saving={saving} onChange={saveSubclassActor} development/>:null };
   const sceneMode=activeView==='adventure'&&campaign?.combat?.status==='initiative-set';
   const sceneCombat=campaign?.combat;
   const sceneRound=sceneCombat?.round??0;
@@ -2183,6 +2188,7 @@ export function App() {
         <option value="">Choose a completed character</option>
         {characterDraftImportOptions(readCharacterDrafts()).map(item=><option key={item.id} value={item.id} disabled={!item.valid}>{item.name} · {item.classId}{item.valid?'':' (incomplete)'}</option>)}
         </select></label>
+        <PartySetupPanel mode={partyCreationMode} onMode={setPartyCreationMode} profiles={partySetupProfiles} onProfiles={setPartySetupProfiles}/>
         <button type="button" disabled={saving||loading||!selectedCharacterDraft||!characterDraftImportOptions(readCharacterDrafts()).some(item=>item.id===selectedCharacterDraft&&item.valid)} onClick={()=>void createCampaign()} className="rounded-lg bg-gold px-4 py-3 font-semibold text-ink disabled:opacity-40">Begin Adventure</button>
       </section>}
       {portalScreen==='campaigns'&&<section className="space-y-4"><h2 className="font-serif text-2xl">Campaigns</h2>

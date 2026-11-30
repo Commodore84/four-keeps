@@ -1,6 +1,6 @@
 import {describe,expect,it} from 'vitest';
 import {newCampaign,isCampaign} from './campaign';
-import {recruitPartyAlly,setPartyAllyActive,setPartyAllyStandingOrder,restoreTravelingCompanions,withPartyAllies,savePartyBattleHealth} from './partyAllies';
+import {recruitPartyAlly,setPartyAllyActive,setPartyAllyTemperament,restoreTravelingCompanions,withPartyAllies,savePartyBattleHealth} from './partyAllies';
 import {partyAdventureContext,combatReadyCompanions,travelingCompanions} from './partyAdventure';
 import {buildSoloEncounter} from './encounterDirector';
 import {startTacticalEncounter,finishTacticalEncounter} from './tacticalCombat';
@@ -60,20 +60,18 @@ describe('One player plus three DM-controlled NPC companions',()=>{
   expect(isCampaign(JSON.parse(JSON.stringify(done)))).toBe(true);
   expect(savePartyBattleHealth(done).partyAllies).toEqual(done.partyAllies);
  },20000);
- it('persists bounded independent standing orders without changing active membership or combat resources',()=>{
+ it('persists bounded temperament adjustments without overriding actions or combat statistics',()=>{
   const c=four();
-  const protectedKell=setPartyAllyStandingOrder(c,'ally-12345','protect');
-  const scoutingTess=setPartyAllyStandingOrder(protectedKell,'ally-34567','scout');
-  const context=partyAdventureContext(scoutingTess);
-  expect(context.members.map(a=>a.standingOrder)).toEqual(['protect','balanced','scout']);
-  expect(context.travelingCount).toBe(4);
-  expect(isCampaign(JSON.parse(JSON.stringify(scoutingTess)))).toBe(true);
-  expect(c.partyAllies?.[0].standingOrder).toBeUndefined();
-  expect(()=>setPartyAllyStandingOrder(c,'ally-12345','attack-everyone' as never)).toThrow('standing order');
-  expect(()=>setPartyAllyStandingOrder(c,'ally-unknown','support')).toThrow('Unknown party member');
-  expect(isCampaign({...scoutingTess,partyAllies:scoutingTess.partyAllies!.map(a=>a.id==='ally-12345'?{...a,standingOrder:'invalid' as never}:a)})).toBe(false);
-  const inBattle={...scoutingTess,adventureSession:{status:'encounter' as const,site:'frontier' as const,characterSource:'campaign-character' as const,visited:['frontier' as const],interactions:[]}};
-  expect(()=>setPartyAllyStandingOrder(inBattle,'ally-12345','support')).toThrow('between encounters');
+  const values={proactive:80,risk:15,independent:65};
+  const changed=setPartyAllyTemperament(c,'ally-12345','custom',values);
+  expect(partyAdventureContext(changed).members[0]).toMatchObject({temperamentMode:'custom',temperament:values});
+  expect(changed.partyAllies?.[0].maxHp).toBe(c.partyAllies?.[0].maxHp);
+  expect(isCampaign(JSON.parse(JSON.stringify(changed)))).toBe(true);
+  expect(()=>setPartyAllyTemperament(c,'ally-12345','custom',{...values,risk:101})).toThrow();
+  expect(()=>setPartyAllyTemperament(c,'invalid','dm')).toThrow();
+  const reset=setPartyAllyTemperament(changed,'ally-12345','dm');
+  expect(reset.partyAllies?.[0].temperament).toBeUndefined();
+  expect(isCampaign(JSON.parse(JSON.stringify(reset)))).toBe(true);
  });
  it('recovers class resources for traveling NPCs together, excluding reserves and requiring a confirmed rest',()=>{
   const c=four(),party=c.partyAllies!.map((a,i)=>({...a,

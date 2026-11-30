@@ -31,7 +31,7 @@ const config={
  warlock:{skills:['Arcana','Deception'],choices:[],scores:{Str:8,Dex:14,Con:13,Int:12,Wis:10,Cha:15},hp:10,weapon:'Dagger'},
  wizard:{skills:['Arcana','History'],choices:[],scores:{Str:8,Dex:14,Con:13,Int:15,Wis:12,Cha:10},hp:8,weapon:'Quarterstaff'}
 };
-async function createAndImport(page:Page,id:ClassId,withLucky=false,withSkilled=false){
+async function createAndImport(page:Page,id:ClassId,withLucky=false,withSkilled=false,partyMode:'recruit-later'|'dm-generated'|'custom'='recruit-later'){
  const cfg=config[id];await page.goto('/four-keeps/');await page.getByRole('button',{name:'Characters',exact:true}).click();await page.getByRole('button',{name:'Create character',exact:true}).click();
  const creator=page.getByLabel('Character creator',{exact:true});await creator.getByRole('button',{name:word(id[0].toUpperCase()+id.slice(1))}).click();
  for(const skill of cfg.skills)await creator.getByRole('group',{name:/^Class skills/}).getByRole('checkbox',{name:word(skill)}).check();
@@ -62,7 +62,7 @@ async function createAndImport(page:Page,id:ClassId,withLucky=false,withSkilled=
   for(const name of ['Alarm','Burning Hands','Charm Person','Magic Missile'])await creator.getByRole('checkbox',{name:word(name)}).last().check();
  }
  await creator.getByRole('button',{name:'Continue to identity'}).click();await creator.getByLabel('name *',{exact:true}).fill(id+' Hero');await creator.getByRole('button',{name:'Continue to future levels'}).click();await creator.getByRole('button',{name:'Continue to review'}).click();await expect(creator.getByLabel('Character review')).toBeVisible();
- await page.getByRole('button',{name:/Home/}).click();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'New Adventure'}).click();const value=await page.getByLabel('Starting character').getByRole('option',{name:new RegExp(id+' Hero')}).getAttribute('value');await page.getByLabel('Starting character').selectOption(value!);await page.getByRole('button',{name:'Begin Adventure',exact:true}).click();
+ await page.getByRole('button',{name:/Home/}).click();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'New Adventure'}).click();const value=await page.getByLabel('Starting character').getByRole('option',{name:new RegExp(id+' Hero')}).getAttribute('value');await page.getByLabel('Starting character').selectOption(value!);await page.getByLabel('Starting party style').selectOption(partyMode);if(partyMode==='custom')await page.getByLabel('Companion 2 initial style').selectOption('reactive');await page.getByRole('button',{name:'Begin Adventure',exact:true}).click();
  await expect.poll(async()=> (await saved(page))?.characterIdentity?.classId).toBe(id);
 }
 async function saved(page:Page){return page.evaluate(async()=>{const db=await new Promise<IDBDatabase>((resolve,reject)=>{const r=indexedDB.open('four-keeps-local',1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});return new Promise<any>(resolve=>{const r=db.transaction('campaigns','readonly').objectStore('campaigns').getAll();r.onsuccess=()=>{db.close();resolve(r.result[0]);};});});}
@@ -4749,10 +4749,6 @@ test('iPhone supports Nighthawk with three named traveling NPCs and group rest c
   await expect.poll(async()=> (await saved(page))?.partyAllies?.length).toBe(
    name==='Kell'?1:name==='Mara'?2:3);
  }
- await panel.getByLabel('Standing instruction for Kell').selectOption('protect');
- await expect.poll(async()=> (await saved(page))?.partyAllies?.find((a:any)=>a.name==='Kell')?.standingOrder).toBe('protect');
- await panel.getByLabel('Standing instruction for Tess').selectOption('scout');
- await expect.poll(async()=> (await saved(page))?.partyAllies?.find((a:any)=>a.name==='Tess')?.standingOrder).toBe('scout');
  await expect(panel.getByLabel('Active adventuring party')).toContainText('Adventuring party · 4/4');
  for(const name of ['Player character','Kell','Mara','Tess'])await expect(panel.getByLabel('Active adventuring party')).toContainText(name);
  await expect(panel.locator('summary').first()).toContainText('4/4 traveling');
@@ -4768,11 +4764,52 @@ test('iPhone supports Nighthawk with three named traveling NPCs and group rest c
  const stored=page.getByLabel('Party companions');
  await stored.locator('summary').first().click();
  await expect(stored.getByLabel('Active adventuring party')).toContainText('Adventuring party · 4/4');
- await expect(stored.getByLabel('Standing instruction for Kell')).toHaveValue('protect');
- await expect(stored.getByLabel('Standing instruction for Tess')).toHaveValue('scout');
  const mara=stored.getByLabel('Companion Mara');
  await mara.getByRole('checkbox',{name:'Travels with party'}).click();
  await expect.poll(async()=> (await saved(page))?.partyAllies?.find((a:any)=>a.name==='Mara')?.active).toBe(false);
  await expect(stored.getByLabel('Active adventuring party')).toContainText('Adventuring party · 3/4');
  await expect(stored.getByLabel('Active adventuring party')).toContainText('Reserve');
+});
+
+test('iPhone DM-generated companions join campaign start and temperament remains editable only in Settings',async({page})=>{
+ test.setTimeout(120000);
+ await page.setViewportSize({width:390,height:844});
+ await createAndImport(page,'rogue',false,false,'dm-generated');
+ await expect.poll(async()=> (await saved(page))?.partyAllies?.length).toBe(3);
+ const before=await saved(page);
+ expect(new Set(before.partyAllies.map((a:any)=>a.classId)).size).toBe(3);
+ await navigate(page,'Player');
+ const party=page.getByLabel('Party companions');
+ await party.locator('summary').first().click();
+ await expect(party.getByLabel('Active adventuring party')).toContainText('4/4');
+ await expect(party.locator('[aria-label^="Standing instruction"]')).toHaveCount(0);
+ await navigate(page,'Settings');
+ const name=before.partyAllies[0].name;
+ const select=page.getByLabel('Temperament mode for '+name);
+ await select.selectOption('custom');
+ await expect.poll(async()=> (await saved(page))?.partyAllies?.[0]?.temperamentMode).toBe('custom');
+ const slider=page.getByLabel('proactive temperament for '+name);
+ await expect(slider).toHaveValue('50');
+ await slider.fill('80');
+ await expect.poll(async()=> (await saved(page))?.partyAllies?.[0]?.temperament?.proactive).toBe(80);
+ await page.screenshot({path:'test-results/iphone-party-temperament-settings.png',fullPage:false});
+ await select.selectOption('dm');
+ await expect.poll(async()=> (await saved(page))?.partyAllies?.[0]?.temperamentMode).toBe('dm');
+ await expect(page.getByLabel('proactive temperament for '+name)).toHaveCount(0);
+ await page.reload();
+ await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+ await page.getByRole('button',{name:'Continue Adventure'}).click();
+ await navigate(page,'Settings');
+ await expect(page.getByLabel('Temperament mode for '+name)).toHaveValue('dm');
+});
+test('iPhone custom party roles create exactly three companions with a preferred opening style',async({page})=>{
+ test.setTimeout(120000);
+ await page.setViewportSize({width:390,height:844});
+ await createAndImport(page,'rogue',false,false,'custom');
+ // The helper retains default role profiles: defender, support and controller.
+ const record=await saved(page);
+ expect(record.partyAllies).toHaveLength(3);
+ expect(record.partyAllies.map((a:any)=>a.preferredRole)).toEqual(['defender','support','controller']);
+ expect(record.partyAllies.map((a:any)=>a.temperamentMode)).toEqual(['dm','custom','dm']);
+ expect(record.partyAllies[1].temperament.proactive).toBe(20);
 });

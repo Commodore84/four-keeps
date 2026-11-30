@@ -16,7 +16,7 @@ export function partyAdventureContext(campaign:Campaign){
   id:a.id,name:a.name,classId:a.classId??a.profile,level:a.level??1,
   subclassId:a.subclassId??null,active:a.active,conscious:a.currentHp>0,
   currentHp:a.currentHp,maxHp:a.maxHp,
-  standingOrder:a.standingOrder??'balanced',resourceUsed:a.resourceUsed??{}
+  preferredRole:a.preferredRole??null,temperamentMode:a.temperamentMode??'dm',temperament:a.temperamentMode==='custom'?a.temperament??null:null,resourceUsed:a.resourceUsed??{}
  }));
  const traveling=members.filter(a=>a.active);
  return {
