@@ -263,7 +263,6 @@ function Adventure({ campaign, fullHistory, onToggleHistory, onAdventureChange, 
       <div className="flex gap-2"><button type="button" disabled={saving||!!campaign.pendingCheck} onClick={()=>void onShopSettle(true)} className="rounded-lg bg-gold text-ink px-3 py-2">Confirm Purchase</button><button type="button" disabled={saving||!!campaign.pendingCheck} onClick={()=>void onShopSettle(false)} className="rounded-lg border px-3 py-2">Cancel Order</button></div>
     </section>}
     {campaign?.merchantShopOpen && campaign.adventureSession?.site==='frontier' && campaign.adventureSession.status==='exploring' && <div ref={shopRef}><MerchantShop showDmRecommendations={showDmRecommendations} campaign={campaign} saving={saving} onClose={onShopClose} onPrepare={onShopPrepare} onRevise={onShopRevise} onSettle={onShopSettle} onDiscuss={onShopDiscuss} onSupplyChange={onAdventureChange}/></div>}
-    {campaign && <p className="text-xs text-gold/80">Campaign saved on this device · {turns.length ? 'AI Dungeon Master connected' : campaign.characterIdentity ? 'Opening scene pending' : 'Ready for your first action'}</p>}
     <div ref={endRef}/>
   </section>;
 }
@@ -615,6 +614,7 @@ export function App() {
   const [restWaitMinutes,setRestWaitMinutes] = useState(0);
   const [pendingTestDamage,setPendingTestDamage] = useState<number|null>(null);
   const [notice, setNotice] = useState('');
+  useEffect(()=>{if(!notice)return;const timeout=setTimeout(()=>setNotice(current=>current===notice?'':current),5000);return ()=>clearTimeout(timeout);},[notice]);
   // Deletion confirmation is transient; retain other notices until their owning
   // workflow clears them so errors and gameplay feedback are not hidden.
   useEffect(()=>{
