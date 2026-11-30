@@ -22,6 +22,15 @@ describe('initial NPC party construction',()=>{
   expect(isCampaign(JSON.parse(JSON.stringify(first)))).toBe(true);
   expect(()=>establishStartingParty(first,'dm-generated')).toThrow('before recruitment');
  });
+ it('permits one or two disposable NPC profiles without changing the three-companion campaign limit',()=>{
+  for(const n of [0,1,2,3]){
+   const c=establishStartingParty(campaign(),'dm-generated',DEFAULT_PARTY_PROFILES,n);
+   expect(c.partyAllies??[]).toHaveLength(n);
+   expect(isCampaign(JSON.parse(JSON.stringify(c)))).toBe(true);
+  }
+  expect(()=>establishStartingParty(campaign(),'dm-generated',DEFAULT_PARTY_PROFILES,-1)).toThrow();
+  expect(()=>establishStartingParty(campaign(),'dm-generated',DEFAULT_PARTY_PROFILES,4)).toThrow();
+ });
  it('supports three independent role/style preferences without class stat bonuses',()=>{
   const profiles=[
    {role:'defender' as const,approach:'cautious' as const},

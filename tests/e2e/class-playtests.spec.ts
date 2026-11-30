@@ -31,7 +31,7 @@ const config={
  warlock:{skills:['Arcana','Deception'],choices:[],scores:{Str:8,Dex:14,Con:13,Int:12,Wis:10,Cha:15},hp:10,weapon:'Dagger'},
  wizard:{skills:['Arcana','History'],choices:[],scores:{Str:8,Dex:14,Con:13,Int:15,Wis:12,Cha:10},hp:8,weapon:'Quarterstaff'}
 };
-async function createAndImport(page:Page,id:ClassId,withLucky=false,withSkilled=false,partyMode:'recruit-later'|'dm-generated'|'custom'='recruit-later'){
+async function createAndImport(page:Page,id:ClassId,withLucky=false,withSkilled=false){
  const cfg=config[id];await page.goto('/four-keeps/');await page.getByRole('button',{name:'Characters',exact:true}).click();await page.getByRole('button',{name:'Create character',exact:true}).click();
  const creator=page.getByLabel('Character creator',{exact:true});await creator.getByRole('button',{name:word(id[0].toUpperCase()+id.slice(1))}).click();
  for(const skill of cfg.skills)await creator.getByRole('group',{name:/^Class skills/}).getByRole('checkbox',{name:word(skill)}).check();
@@ -62,7 +62,7 @@ async function createAndImport(page:Page,id:ClassId,withLucky=false,withSkilled=
   for(const name of ['Alarm','Burning Hands','Charm Person','Magic Missile'])await creator.getByRole('checkbox',{name:word(name)}).last().check();
  }
  await creator.getByRole('button',{name:'Continue to identity'}).click();await creator.getByLabel('name *',{exact:true}).fill(id+' Hero');await creator.getByRole('button',{name:'Continue to future levels'}).click();await creator.getByRole('button',{name:'Continue to review'}).click();await expect(creator.getByLabel('Character review')).toBeVisible();
- await page.getByRole('button',{name:/Home/}).click();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'New Adventure'}).click();const value=await page.getByLabel('Starting character').getByRole('option',{name:new RegExp(id+' Hero')}).getAttribute('value');await page.getByLabel('Starting character').selectOption(value!);await page.getByLabel('Starting party style').selectOption(partyMode);if(partyMode==='custom')await page.getByLabel('Companion 2 initial style').selectOption('reactive');await page.getByRole('button',{name:'Begin Adventure',exact:true}).click();
+ await page.getByRole('button',{name:/Home/}).click();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'New Adventure'}).click();const value=await page.getByLabel('Starting character').getByRole('option',{name:new RegExp(id+' Hero')}).getAttribute('value');await page.getByLabel('Starting character').selectOption(value!);await page.getByRole('button',{name:'Begin Adventure',exact:true}).click();
  await expect.poll(async()=> (await saved(page))?.characterIdentity?.classId).toBe(id);
 }
 async function saved(page:Page){return page.evaluate(async()=>{const db=await new Promise<IDBDatabase>((resolve,reject)=>{const r=indexedDB.open('four-keeps-local',1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});return new Promise<any>(resolve=>{const r=db.transaction('campaigns','readonly').objectStore('campaigns').getAll();r.onsuccess=()=>{db.close();resolve(r.result[0]);};});});}
@@ -4771,45 +4771,49 @@ test('iPhone supports Nighthawk with three named traveling NPCs and group rest c
  await expect(stored.getByLabel('Active adventuring party')).toContainText('Reserve');
 });
 
-test('iPhone DM-generated companions join campaign start and temperament remains editable only in Settings',async({page})=>{
+
+test('iPhone campaign creation starts solo and Combat Lab isolates four-character party',async({page})=>{
  test.setTimeout(120000);
  await page.setViewportSize({width:390,height:844});
- await createAndImport(page,'rogue',false,false,'dm-generated');
- await expect.poll(async()=> (await saved(page))?.partyAllies?.length).toBe(3);
- const before=await saved(page);
- expect(new Set(before.partyAllies.map((a:any)=>a.classId)).size).toBe(3);
- await navigate(page,'Player');
- const party=page.getByLabel('Party companions');
- await party.locator('summary').first().click();
- await expect(party.getByLabel('Active adventuring party')).toContainText('4/4');
- await expect(party.locator('[aria-label^="Standing instruction"]')).toHaveCount(0);
- await navigate(page,'Settings');
- const name=before.partyAllies[0].name;
- const select=page.getByLabel('Temperament mode for '+name);
- await select.selectOption('custom');
- await expect.poll(async()=> (await saved(page))?.partyAllies?.[0]?.temperamentMode).toBe('custom');
- const slider=page.getByLabel('proactive temperament for '+name);
- await expect(slider).toHaveValue('50');
- await slider.fill('80');
- await expect.poll(async()=> (await saved(page))?.partyAllies?.[0]?.temperament?.proactive).toBe(80);
- await page.screenshot({path:'test-results/iphone-party-temperament-settings.png',fullPage:false});
- await select.selectOption('dm');
- await expect.poll(async()=> (await saved(page))?.partyAllies?.[0]?.temperamentMode).toBe('dm');
- await expect(page.getByLabel('proactive temperament for '+name)).toHaveCount(0);
- await page.reload();
- await page.getByRole('button',{name:'Campaigns',exact:true}).click();
- await page.getByRole('button',{name:'Continue Adventure'}).click();
- await navigate(page,'Settings');
- await expect(page.getByLabel('Temperament mode for '+name)).toHaveValue('dm');
+ await createAndImport(page,'rogue');
+ await expect.poll(async()=> (await saved(page))?.partyAllies?.length??0).toBe(0);
+ await navigate(page,'Developer');
+ const lab=page.getByLabel('Combat Lab');
+ await expect(lab.getByLabel('Combat Lab party size')).toHaveValue('1');
+ await lab.getByLabel('Combat Lab party size').selectOption('4');
+ await expect(lab.getByLabel('Starting party style')).toHaveValue('dm-generated');
+ await lab.getByRole('button',{name:'Generate Random Encounter'}).click();
+ await expect(page.getByLabel('Tactical battlefield')).toBeVisible();
+ const draft=await page.evaluate(()=>Object.entries(localStorage).filter(([k])=>k.startsWith('four-keeps-combat-lab-session:')).map(([,v])=>JSON.parse(v))[0]);
+ expect(draft.partyAllies).toHaveLength(3);
+ expect(draft.combat).toBeUndefined();
+ expect(draft.adventureSession.pendingEncounter.scenario).toBeDefined();
+ expect((await saved(page)).partyAllies??[]).toHaveLength(0);
+ await page.getByRole('button',{name:'Roll initiative and begin combat'}).click();
+ await expect(page.getByLabel('Tactical battlefield')).toBeVisible();
+ const launched=await page.evaluate(()=>Object.entries(localStorage).filter(([k])=>k.startsWith('four-keeps-combat-lab-session:')).map(([,v])=>JSON.parse(v))[0]);
+ expect(launched.companionEncounter.phaseThree.scenario.actors.filter((a:any)=>a.side==='allies')).toHaveLength(3);
+ await page.getByRole('button',{name:'Open navigation menu'}).click();
+ await page.getByRole('button',{name:'Return to adventure'}).click();
+ await expect.poll(async()=> (await saved(page))?.partyAllies?.length??0).toBe(0);
 });
-test('iPhone custom party roles create exactly three companions with a preferred opening style',async({page})=>{
+
+test('iPhone custom Combat Lab supports two companions and saves initial styles without changing adventure',async({page})=>{
  test.setTimeout(120000);
  await page.setViewportSize({width:390,height:844});
- await createAndImport(page,'rogue',false,false,'custom');
- // The helper retains default role profiles: defender, support and controller.
- const record=await saved(page);
- expect(record.partyAllies).toHaveLength(3);
- expect(record.partyAllies.map((a:any)=>a.preferredRole)).toEqual(['defender','support','controller']);
- expect(record.partyAllies.map((a:any)=>a.temperamentMode)).toEqual(['dm','custom','dm']);
+ await createAndImport(page,'rogue');
+ await navigate(page,'Developer');
+ const lab=page.getByLabel('Combat Lab');
+ await lab.getByLabel('Combat Lab party size').selectOption('3');
+ await lab.getByLabel('Starting party style').selectOption('custom');
+ await lab.getByLabel('Companion 1 role').selectOption('defender');
+ await lab.getByLabel('Companion 2 role').selectOption('support');
+ await lab.getByLabel('Companion 2 initial style').selectOption('reactive');
+ await lab.getByRole('button',{name:'Generate Random Encounter'}).click();
+ await expect(page.getByLabel('Tactical battlefield')).toBeVisible();
+ const record=await page.evaluate(()=>Object.entries(localStorage).filter(([k])=>k.startsWith('four-keeps-combat-lab-session:')).map(([,v])=>JSON.parse(v))[0]);
+ expect(record.partyAllies.map((a:any)=>a.preferredRole)).toEqual(['defender','support']);
+ expect(record.partyAllies.map((a:any)=>a.temperamentMode)).toEqual(['dm','custom']);
  expect(record.partyAllies[1].temperament.proactive).toBe(20);
+ expect((await saved(page)).partyAllies??[]).toHaveLength(0);
 });

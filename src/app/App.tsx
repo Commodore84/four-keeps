@@ -51,7 +51,7 @@ import {frontierMerchantContext} from '../game/frontierShop';
 import {mergeWorld} from '../game/world';
 import {travelAdventure,proposeAdventureEncounter,recoverWarehouseRatEncounter,type AdventureSite} from '../game/adventureSession';
 import {restorePracticeEncounter} from '../game/practiceEncounterBridge';
-import {makeCombatLabEncounter,sampleRandomCombatLab,isCombatLab,withCombatLabTrainingWeapon} from '../game/combatLab';
+import {makeCombatLabEncounter,makePartyCombatLabEncounter,sampleRandomCombatLab,isCombatLab,withCombatLabTrainingWeapon} from '../game/combatLab';
 import {queuePostCombatFollowUp,recoverPostCombatFollowUp,commitPostCombatFollowUp} from '../game/postCombatFollowUp';
 import {settleClassicVictory,recoverClassicVictoryRewards,claimQuestPayment} from '../game/encounterRewardResolution';
 import {openingIntentForCampaign,prepareAdventureOpening,commitAdventureOpening,needsAdventureOpening,adventureMemory,prepareAdventureAction, pauseAdventureForClarification, answerAdventureClarification,commitAdventureAction} from '../game/adventureOrchestrator';
@@ -60,7 +60,7 @@ import {ImportedCharacterSheet} from './ImportedCharacterSheet';
 import {PartyAllyPanel} from './PartyAllyPanel';
 import {PartySetupPanel} from './PartySetupPanel';
 import {PartyTemperamentSettings} from './PartyTemperamentSettings';
-import {establishStartingParty,DEFAULT_PARTY_PROFILES,type PartyCreationMode,type PartySetupProfile} from '../game/startingParty';
+import {DEFAULT_PARTY_PROFILES,type PartyCreationMode,type PartySetupProfile} from '../game/startingParty';
 import {partyAdventureContext} from '../game/partyAdventure';
 import {npcDecisionBrief,partyInteractionBrief} from '../game/partyAutonomy';
 import {restoreTravelingCompanions} from '../game/partyAllies';
@@ -576,7 +576,8 @@ export function App() {
     return ()=>cancelAnimationFrame(frame);
   },[activeView]);
   const [selectedCharacterDraft,setSelectedCharacterDraft]=useState('');
-  const [partyCreationMode,setPartyCreationMode]=useState<PartyCreationMode>('recruit-later');
+  const [partyCreationMode,setPartyCreationMode]=useState<PartyCreationMode>('dm-generated');
+  const [labPartySize,setLabPartySize]=useState(1);
   const [partySetupProfiles,setPartySetupProfiles]=useState<PartySetupProfile[]>(()=>DEFAULT_PARTY_PROFILES.map(p=>({...p})));
   const [portalScreen,setPortalScreen] = useState<'home'|'characters'|'campaigns'|'new'|'help'|'adventure'>('home');
   const [dmEquipmentRecommendations,setDmEquipmentRecommendations]=useState(()=>localStorage.getItem('four-keeps-dm-equipment-recommendations')!=='off');
@@ -694,7 +695,7 @@ export function App() {
     try {
       const selected=selectedCharacterDraft?readCharacterDrafts().find(d=>d.id===selectedCharacterDraft):undefined;
       if(!selected)throw Error('Select a fully validated level-one character before creating a campaign');
-      const next = establishStartingParty(campaignFromCharacterDraft(selected,(selected.identity.name || 'Adventurer') + ' · ' + new Date().toLocaleString()),partyCreationMode,partySetupProfiles);
+      const next = campaignFromCharacterDraft(selected,(selected.identity.name || 'Adventurer') + ' · ' + new Date().toLocaleString());
       await localCampaignStorage.save(next);
       setCampaign(next);
       setCampaigns((items) => [next, ...items]);
@@ -1428,7 +1429,10 @@ export function App() {
         :campaign;
       if(!source||isCombatLab(source))throw Error('Select your adventure first.');
       const {environment,seed}=sampleRandomCombatLab(()=>crypto.getRandomValues(new Uint32Array(1))[0]);
-      const generated=makeCombatLabEncounter(environment,seed,source,undefined,!testWeaponId);
+      if(labPartySize>1&&testWeaponId)throw Error('Weapon overrides are available in solo training only.');
+      const generated=labPartySize>1?
+        makePartyCombatLabEncounter(environment,seed,source,labPartySize,partyCreationMode==='custom'?'custom':'dm-generated',partySetupProfiles):
+        makeCombatLabEncounter(environment,seed,source,undefined,!testWeaponId);
       const next=testWeaponId&&source.characterIdentity?withCombatLabTrainingWeapon(generated,testWeaponId):generated;
       // Save under this adventure, without changing its story, HP, inventory or Journal.
       await localCampaignStorage.save(next);
@@ -2189,7 +2193,6 @@ export function App() {
         <option value="">Choose a completed character</option>
         {characterDraftImportOptions(readCharacterDrafts()).map(item=><option key={item.id} value={item.id} disabled={!item.valid}>{item.name} · {item.classId}{item.valid?'':' (incomplete)'}</option>)}
         </select></label>
-        <PartySetupPanel mode={partyCreationMode} onMode={setPartyCreationMode} profiles={partySetupProfiles} onProfiles={setPartySetupProfiles}/>
         <button type="button" disabled={saving||loading||!selectedCharacterDraft||!characterDraftImportOptions(readCharacterDrafts()).some(item=>item.id===selectedCharacterDraft&&item.valid)} onClick={()=>void createCampaign()} className="rounded-lg bg-gold px-4 py-3 font-semibold text-ink disabled:opacity-40">Begin Adventure</button>
       </section>}
       {portalScreen==='campaigns'&&<section className="space-y-4"><h2 className="font-serif text-2xl">Campaigns</h2>
@@ -2373,8 +2376,17 @@ export function App() {
         {activeView === 'development' && <DeveloperFeatLab campaign={campaign??undefined} />}
         {activeView === 'development' && <section aria-label="Combat Lab" className="mb-3 rounded-xl border border-gold/35 bg-panel p-3 space-y-2">
           <h2 className="font-serif text-lg">Combat Lab</h2>
-          <p className="text-xs text-parchment/70">A random warehouse, roadside or ruins with varied enemy positions and physical objects. Runs on the original encounter engine, using your current character and saved equipment. Test saves never alter your adventure.</p>
-          {campaign?.characterIdentity&&<label className="block space-y-1 text-sm" htmlFor="weapon-lab-choice">
+          <p className="text-xs text-parchment/70">A disposable warehouse, roadside or ruins encounter. Solo tests use classic combat; parties of 2–4 use the shared tactical battlefield with temporary companions. Your adventure, inventory, and recruited allies remain unchanged.</p>
+          <label className="block space-y-1 text-sm">Party size (including player)
+            <select aria-label="Combat Lab party size" value={labPartySize} onChange={event=>{setLabPartySize(Number(event.target.value));setTestWeaponId('')}} className="w-full rounded-lg border border-white/25 bg-ink p-2.5">
+              {[1,2,3,4].map(n=><option key={n} value={n}>{n} {n===1?'character':'characters'}</option>)}
+            </select>
+          </label>
+          {labPartySize>1&&<PartySetupPanel mode={partyCreationMode==='custom'?'custom':'dm-generated'}
+            onMode={mode=>setPartyCreationMode(mode==='custom'?'custom':'dm-generated')}
+            profiles={partySetupProfiles} onProfiles={setPartySetupProfiles} labMode companionCount={labPartySize-1}/>}
+          {labPartySize>1&&<p className="text-xs text-parchment/65">Temporary companions only; the real adventure party stays unchanged.</p>}
+          {campaign?.characterIdentity&&labPartySize===1&&<label className="block space-y-1 text-sm" htmlFor="weapon-lab-choice">
             <span>Test weapon (optional)</span>
             <select id="weapon-lab-choice" value={testWeaponId} onChange={event=>setTestWeaponId(event.target.value)} className="w-full rounded-lg border border-white/25 bg-ink p-2.5">
               <option value="">Current equipped loadout</option>

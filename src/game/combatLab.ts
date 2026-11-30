@@ -1,4 +1,5 @@
 import {newCampaign,type Campaign} from './campaign';
+import {establishStartingParty,type PartyCreationMode,type PartySetupProfile,DEFAULT_PARTY_PROFILES} from './startingParty';
 import {reviewCharacter} from './creationReview';
 import {ITEMS} from './creationEquipment';
 import {ammunitionNamesForWeapon} from './weaponAttackProfile';
@@ -154,6 +155,25 @@ export function makeCombatLabEncounter(environment:SoloEncounterId,seed:string,o
  if(!supplied.combat?.battlefield||supplied.combat.classicAdventure?.origin!=='dm'||supplied.combat.status!=='awaiting-initiative')
    throw Error('The shared encounter engine could not start this generated scenario.');
  return supplied;
+}
+
+/** Temporary multi-character training uses the original multi-actor tactical engine.
+ * The existing classic solo Combat Lab remains intact.
+ */
+export function makePartyCombatLabEncounter(environment:SoloEncounterId,seed:string,
+ origin:Campaign,count:number,mode:Exclude<PartyCreationMode,'recruit-later'>='dm-generated',
+ profiles:readonly PartySetupProfile[]=DEFAULT_PARTY_PROFILES,
+ now=new Date().toISOString()):Campaign{
+ if(!Number.isInteger(count)||count<2||count>4)throw Error('Combat Lab party size must be 2–4 characters.');
+ if(!origin||origin.combatLab||!origin.characterIdentity||!origin.character)
+  throw Error('A saved player character is required for party practice.');
+ const solo=makeCombatLabEncounter(environment,seed,origin,now,false);
+ const prepared:Campaign={...solo,combat:undefined,adventureSession:undefined,companionEncounter:undefined};
+ const created=establishStartingParty(prepared,mode,
+  mode==='custom'?profiles.slice(0,count-1):DEFAULT_PARTY_PROFILES,count-1);
+ return {...created,adventureSession:{status:'exploring',site:'frontier',characterSource:'campaign-character',
+  visited:['frontier'],interactions:[],pendingEncounter:{enemyName:SOLO_ROGUE_ENCOUNTERS[environment].name,
+  actionId:solo.id,scenario:buildSoloEncounter(environment,'combat-lab',seed).scenario}}};
 }
 
 export function sampleRandomCombatLab(nextUint32:()=>number):{environment:SoloEncounterId;seed:string}{
