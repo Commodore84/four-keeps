@@ -79,6 +79,8 @@ describe('four-member DM party context',()=>{
   expect(context.slice(context.indexOf('AUTHORITATIVE CHARACTER AND SPELLCASTING STATE'))).not.toContain('Unknown Stranger');
   expect(sent.instructions).toContain('establishedIdentity');
   expect(sent.instructions).toContain('Temperament values');
+  expect(sent.instructions).toContain('potential recruit');
+  expect(sent.instructions).toContain('never force a fight');
   expect(sent.instructions).toContain('up to three traveling NPCs');
  });
 });

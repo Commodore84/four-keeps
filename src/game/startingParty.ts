@@ -41,22 +41,23 @@ const approachTemperament=(style:PartyApproach,random:()=>number):PartyTemperame
  * Their 2024 class kits remain partial, and these profiles grant no combat modifiers.
  */
 export function establishStartingParty(campaign:Campaign,mode:PartyCreationMode,
- profiles:readonly PartySetupProfile[]=DEFAULT_PARTY_PROFILES):Campaign{
+ profiles:readonly PartySetupProfile[]=DEFAULT_PARTY_PROFILES,companionCount=3):Campaign{
  if(!PARTY_CREATION_MODES.includes(mode))throw Error('Invalid party creation mode.');
  if((campaign.partyAllies??[]).length>0)throw Error('Party creation only applies before recruitment.');
+ if(!Number.isInteger(companionCount)||companionCount<0||companionCount>3)throw Error('Party setup supports zero to three companions.');
  if(mode==='recruit-later')return campaign;
- if(mode==='custom'&&(profiles.length!==3||profiles.some(p=>
+ if(mode==='custom'&&(profiles.length!==companionCount||profiles.some(p=>
   (p.role!=='any'&&!PARTY_ROLES.includes(p.role))||!PARTY_APPROACHES.includes(p.approach))))
   throw Error('Choose three valid companion profiles.');
  const random=seeded(campaign.id+':party-setup');
  const generated=mode==='custom'?profiles:([
   {role:'defender',approach:'dm'},{role:'support',approach:'dm'},
   {role:pick(PARTY_ROLES,random),approach:'dm'}
- ] as PartySetupProfile[]).sort(()=>random()-.5);
+ ] as PartySetupProfile[]).sort(()=>random()-.5).slice(0,companionCount);
  const usedClasses=new Set<NpcClassId>();
  const usedNames=new Set<string>();
  let result=campaign;
- for(let i=0;i<3;i++){
+ for(let i=0;i<companionCount;i++){
   const target=generated[i];
   const role=target.role==='any'?pick(PARTY_ROLES,random):target.role;
   const matching=ROLE_CLASSES[role];
