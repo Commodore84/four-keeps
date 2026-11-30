@@ -192,6 +192,9 @@ describe('multi-item merchant cart',()=>{
   expect(acceptsMerchantBrowseInvitation('Sure, I could use a couple of things','The guard points down the road.')).toBe(false);
   expect(acceptsMerchantBrowseInvitation('No thanks',docksideOffer)).toBe(false);
   expect(classifyMerchantIntent("I'd like to browse")).toBe('browse');
+  expect(classifyMerchantIntent('I need to buy some gear')).toBe('browse');
+  expect(classifyMerchantIntent('I want to buy some supplies')).toBe('browse');
+  expect(classifyMerchantIntent('I need to buy a dagger')).toBe('purchase');
   expect(classifyMerchantIntent('Can I take a look at your goods?')).toBe('browse');
   expect(classifyMerchantIntent('Let me have a look at the merchandise.')).toBe('browse');
   expect(classifyMerchantIntent('Can I see the merchandise?')).toBe('browse');
