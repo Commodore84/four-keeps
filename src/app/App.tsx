@@ -236,7 +236,6 @@ function Adventure({ campaign, fullHistory, onToggleHistory, onAdventureChange, 
       </div>
      </section>}
     {campaign&&<HealingPotionPanel campaign={campaign} saving={saving} onUse={onUsePotion}/>}
-    {campaign?.characterIdentity&&!campaign.merchantShopOpen&&!campaign.combat&&<WildernessTravelPanel campaign={campaign} saving={saving} onChange={onAdventureChange}/>}
     {campaign?.adventureSession && campaign.adventureSession.status==='encounter' && <AdventureSessionPanel campaign={campaign} saving={saving} onChange={onAdventureChange}/>}
     {campaign?.adventureSession?.pendingEncounter && <AdventureEncounterSetupPanel key={campaign.id+'-'+campaign.adventureSession.pendingEncounter.actionId} campaign={campaign} saving={saving} onChange={onAdventureChange}/>}
     {campaign?.characterIdentity && allTurns.length===0 && <section aria-label="Adventure opening" className="mx-auto max-w-xl rounded-2xl border border-gold/20 bg-panel/70 px-6 py-12 text-center shadow-lg">
@@ -2404,6 +2403,10 @@ export function App() {
           <button type="button" onClick={() => { setAccessCode(''); setDmConnection(''); setNotice('Saved access code cleared from this browser.'); }} className="rounded-lg border border-white/20 px-3 py-2 text-xs text-parchment/70">Forget access code</button><p className="text-xs text-parchment/55">Your access code stays in this browser until you clear it. Do not use this on a shared device. The rules engine resolves skill checks; combat and inventory are not yet connected.</p></>}
         </section>}
         </>}
+        {activeView === 'development' && campaign?.characterIdentity && !campaign.merchantShopOpen && !campaign.combat && <section aria-label="Travel development tools" className="mb-3 space-y-2">
+          <p className="text-xs text-parchment/65">Wilderness travel is in playtest. Routes near Dasahi are testing fixtures; normal travel remains directed through the Dungeon Master.</p>
+          <WildernessTravelPanel campaign={campaign} saving={saving} onChange={saveSubclassActor}/>
+        </section>}
         {activeView === 'development' && <DeveloperFeatLab campaign={campaign??undefined} />}
         {activeView === 'development' && <section aria-label="Combat Lab" className="mb-3 rounded-xl border border-gold/35 bg-panel p-3 space-y-2">
           <h2 className="font-serif text-lg">Combat Lab</h2>

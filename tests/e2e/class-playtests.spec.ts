@@ -4530,6 +4530,8 @@ test('iPhone Rogue can travel from Dasahi with saved pace, navigation, weather a
  await page.setViewportSize({width:390,height:844});
  await createAndImport(page,'rogue');
  await navigate(page,'Adventure');
+ await expect(page.getByLabel('Wilderness travel')).toHaveCount(0);
+ await navigate(page,'Developer');
  const panel=page.getByLabel('Wilderness travel');
  await expect(panel).toBeVisible();
  await panel.locator('summary').click();
@@ -4548,6 +4550,8 @@ test('iPhone Rogue can travel from Dasahi with saved pace, navigation, weather a
  expect(state.elapsedMinutes).toBe(40);
  expect(state.wilderness.legs[0]).toMatchObject({arrived:true,goodRoad:true,weather:'rain',minutes:40});
  await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();await navigate(page,'Adventure');
+ await expect(page.getByLabel('Wilderness travel')).toHaveCount(0);
+ await navigate(page,'Developer');
  const next=page.getByLabel('Wilderness travel');
  await next.locator('summary').click();
  await expect(next.getByLabel('Wilderness destination')).toHaveValue('frontier');
@@ -4572,7 +4576,7 @@ test('iPhone Rogue records severe weather hourly saves and preserves exhaustion 
  test.setTimeout(120000);
  await page.setViewportSize({width:390,height:844});
  await createAndImport(page,'rogue');
- await navigate(page,'Adventure');
+ await navigate(page,'Developer');
  const panel=page.getByLabel('Wilderness travel');
  await panel.locator('summary').click();
  await panel.getByRole('button',{name:'Start local travel'}).click();
