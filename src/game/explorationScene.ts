@@ -4,6 +4,7 @@ import type {NPCRecord} from './world';
 import {carryingCapacity} from './carryingCapacity';
 import {battlefieldBlocked,battlefieldContains,battlefieldOpeningWithinReach,battlefieldDifficult,battlefieldOpaqueSightBlocked,toggleBattlefieldOpening,validateBattlefield,type Battlefield,type BattlefieldPoint} from './battlefield';
 import {buildSoloEncounter,SOLO_ROGUE_ENCOUNTERS,type SoloEncounterId} from './encounterDirector';
+import {NPC_CLASS_KITS} from './npcClassKits';
 
 /** A scene is a saved physical view of a narrative location, not a second combat engine.
  * The DM alone decides when this view appears. Combat retains action economy and rolls. */
@@ -151,6 +152,31 @@ function normalizeSceneNpcs(value:unknown,map:Battlefield,player:BattlefieldPoin
   return {npcId,position:{x:p.x,y:p.y},strength:n.strength as number,
     ...(n.following===true?{following:true}:{})};
  });
+}
+/** Enter a newly created scene with the consenting traveling party, using the
+ * existing world NPC identities and only legal reachable adjacent squares.
+ * No scene is invented, no reserve is teleported, and existing map actors win. */
+function sceneTravelingCompanions(campaign:Campaign,map:Battlefield,player:BattlefieldPoint,
+ existing:SceneNpc[],features:ExplorationFeature[]=[]):SceneNpc[]{
+ const placed=[...existing];
+ const occupied=new Set([player,...placed.map(n=>n.position)].map(positionKey));
+ const hazards=new Set(features.filter(f=>f.kind==='trap'&&!f.targetObjectId&&
+  !f.disarmed&&!f.triggered&&f.trapEffect).map(f=>positionKey(f.position)));
+ for(const ally of (campaign.partyAllies??[]).filter(a=>a.active&&a.currentHp>0)){
+  const record=campaign.world?.npcs.find(n=>n.name.toLowerCase()===ally.name.toLowerCase());
+  if(!record)continue;
+  const mapped=placed.find(n=>n.npcId===record.id);
+  if(mapped){mapped.following=true;continue;}
+  if(placed.length>=12)break;
+  const points=around.map(([dx,dy])=>({x:player.x+dx,y:player.y+dy}))
+   .filter(p=>battlefieldContains(map,p)&&!battlefieldBlocked(map,p)&&
+    !occupied.has(positionKey(p))&&!hazards.has(positionKey(p))&&!!explorationRoute(map,player,p));
+  const p=points[0];
+  if(!p)continue;
+  placed.push({npcId:record.id,position:p,strength:10+2*(ally.classId?NPC_CLASS_KITS[ally.classId].str:0),following:true});
+  occupied.add(positionKey(p));
+ }
+ return placed;
 }
 const npcKnown=(campaign:Campaign,npcId:string):NPCRecord|undefined=>
  campaign.world?.npcs.find(n=>n.id===npcId);
@@ -755,6 +781,7 @@ export function applyDmSceneAction(campaign:Campaign,action:unknown,now=new Date
  const features=a.features===undefined?undefined:normalizeFeatures(a.features,battlefield).map(f=>({...f,discovered:f.kind==='mechanism'||f.kind==='obstacle',disarmed:undefined,triggered:undefined,activated:undefined,collected:undefined,completed:undefined}));
  const npcs=a.npcs===undefined?undefined:normalizeSceneNpcs(a.npcs,battlefield,playerPosition);
  if(npcs?.some(n=>n.following))throw Error('An initial scene cannot assume NPC agreement to follow.');
+ const travelingNpcs=sceneTravelingCompanions(campaign,battlefield,playerPosition,npcs??[],features??[]);
  for(const npc of npcs??[]){
   if(!npcKnown(campaign,npc.npcId))throw Error('A mapped NPC must reference an established world person.');
   if(features?.some(f=>f.kind==='trap'&&!f.targetObjectId&&f.trapEffect&&
@@ -765,7 +792,7 @@ export function applyDmSceneAction(campaign:Campaign,action:unknown,now=new Date
   throw Error('A dynamic helper must reference an established mapped NPC.');
  return {...campaign,explorationScene:{id:a.id,title:a.title.trim(),location:campaign.location,
   visible:true,battlefield,playerPosition,updatedAt:now,
-  ...(features?{features}:{}),...(npcs?{npcs}:{}),...(typeof a.templateId==='string'?{templateId:a.templateId as SoloEncounterId,seed}:{})}};
+  ...(features?{features}:{}),...(travelingNpcs.length?{npcs:travelingNpcs}:{}),...(typeof a.templateId==='string'?{templateId:a.templateId as SoloEncounterId,seed}:{})}};
 }
 
 /** Keep identical map geometry across exploration and the matching encounter. */

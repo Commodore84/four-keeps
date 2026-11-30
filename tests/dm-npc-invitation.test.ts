@@ -56,17 +56,28 @@ describe('four-member DM party context',()=>{
  it('sends the full party and prevents a fourth NPC offer, even with a reserve',async()=>{
   const fetch=setup({name:'Fourth NPC',classId:'wizard',willing:true}),res=response();
   const roster=[
-   {name:'Kell',classId:'fighter',level:3,subclassId:'champion',active:true,currentHp:24,maxHp:28},
-   {name:'Mara',classId:'cleric',level:3,subclassId:'life',active:true,currentHp:5,maxHp:22},
+   {name:'Kell',classId:'fighter',level:3,subclassId:'champion',standingOrder:'protect',active:true,currentHp:24,maxHp:28},
+   {name:'Mara',classId:'cleric',level:3,subclassId:'life',standingOrder:'support',active:true,currentHp:5,maxHp:22},
    {name:'Tess',classId:'ranger',level:2,active:false,currentHp:17,maxHp:17}
   ];
-  await handler(req(state(roster)),res);
+  const request=req(state(roster));
+  request.body.world={npcs:[{name:'Kell',role:'Veteran',relationship:'Respects the player',
+    notes:['Protects the rear guard']},{name:'Unknown Stranger',role:'Informant',
+    relationship:'Unknown',notes:[]}]};
+  await handler(request,res);
   expect(res.statusCode).toBe(200);
   expect(res.body.npcRecruitmentOffer).toBeNull();
   const sent=JSON.parse(fetch.mock.calls[0][1].body);
   const context=sent.input[0].content;
   for(const name of ['Kell','Mara','Tess','champion','travelingPartySize','combatReadyPartySize','availablePartySlots'])
    expect(context).toContain(name);
+  expect(context).toContain('protect');
+  expect(context).toContain('support');
+  expect(context).toContain('Respects the player');
+  expect(context).toContain('Protects the rear guard');
+  expect(context.slice(context.indexOf('AUTHORITATIVE CHARACTER AND SPELLCASTING STATE'))).not.toContain('Unknown Stranger');
+  expect(sent.instructions).toContain('establishedIdentity');
+  expect(sent.instructions).toContain('standingOrder');
   expect(sent.instructions).toContain('up to three traveling NPCs');
  });
 });

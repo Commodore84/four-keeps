@@ -4749,6 +4749,10 @@ test('iPhone supports Nighthawk with three named traveling NPCs and group rest c
   await expect.poll(async()=> (await saved(page))?.partyAllies?.length).toBe(
    name==='Kell'?1:name==='Mara'?2:3);
  }
+ await panel.getByLabel('Standing instruction for Kell').selectOption('protect');
+ await expect.poll(async()=> (await saved(page))?.partyAllies?.find((a:any)=>a.name==='Kell')?.standingOrder).toBe('protect');
+ await panel.getByLabel('Standing instruction for Tess').selectOption('scout');
+ await expect.poll(async()=> (await saved(page))?.partyAllies?.find((a:any)=>a.name==='Tess')?.standingOrder).toBe('scout');
  await expect(panel.getByLabel('Active adventuring party')).toContainText('Adventuring party · 4/4');
  for(const name of ['Player character','Kell','Mara','Tess'])await expect(panel.getByLabel('Active adventuring party')).toContainText(name);
  await expect(panel.locator('summary').first()).toContainText('4/4 traveling');
@@ -4764,6 +4768,8 @@ test('iPhone supports Nighthawk with three named traveling NPCs and group rest c
  const stored=page.getByLabel('Party companions');
  await stored.locator('summary').first().click();
  await expect(stored.getByLabel('Active adventuring party')).toContainText('Adventuring party · 4/4');
+ await expect(stored.getByLabel('Standing instruction for Kell')).toHaveValue('protect');
+ await expect(stored.getByLabel('Standing instruction for Tess')).toHaveValue('scout');
  const mara=stored.getByLabel('Companion Mara');
  await mara.getByRole('checkbox',{name:'Travels with party'}).click();
  await expect.poll(async()=> (await saved(page))?.partyAllies?.find((a:any)=>a.name==='Mara')?.active).toBe(false);

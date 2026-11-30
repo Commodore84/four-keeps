@@ -6,11 +6,14 @@ import {NPC_CLASS_IDS,npcCombatProfile,type NpcClassId} from './npcClassKits';
 import {npcLevelHp,validNpcResourceUsage,type NpcClassResource} from './npcClassResources';
 import {validNpcSubclass,type NpcSubclassId} from './npcSubclasses';
 import {MAX_NPC_COMPANIONS,combatReadyCompanions} from './partyAdventure';
+import {mergeWorld} from './world';
 
 /** Trial NPC allies are not full 2024 PC class sheets and do not inflate XP budgets. */
 export type PartyAllyProfile='guard'|'scout'|'bandit'|(`npc-${NpcClassId}`);
+export const PARTY_STANDING_ORDERS=['balanced','protect','support','scout'] as const;
+export type PartyStandingOrder=typeof PARTY_STANDING_ORDERS[number];
 export interface PartyAlly{
- id:string;name:string;profile:PartyAllyProfile;classId?:NpcClassId;level?:number;subclassId?:NpcSubclassId;resourceUsed?:Partial<Record<NpcClassResource,number>>;active:boolean;
+ id:string;name:string;profile:PartyAllyProfile;classId?:NpcClassId;level?:number;subclassId?:NpcSubclassId;resourceUsed?:Partial<Record<NpcClassResource,number>>;standingOrder?:PartyStandingOrder;active:boolean;
  currentHp:number;maxHp:number;joinedAt:string;
 }
 const profiles=['guard','scout','bandit'];
@@ -22,6 +25,7 @@ const valid=(a:unknown):a is PartyAlly=>{
   (profiles.includes(v.profile)?v.classId===undefined&&v.level===undefined&&v.subclassId===undefined&&v.resourceUsed===undefined:
    v.classId!==undefined&&NPC_CLASS_IDS.includes(v.classId)&&v.profile===npcCombatProfile(v.classId)&&Number.isInteger(v.level)&&v.level!>=1&&v.level!<=3&&(v.level===3?validNpcSubclass(v.classId,v.level!,v.subclassId):v.subclassId===undefined)&&
     (v.resourceUsed===undefined||validNpcResourceUsage(v.classId,v.level!,v.resourceUsed)))&&
+  (v.standingOrder===undefined||PARTY_STANDING_ORDERS.includes(v.standingOrder))&&
   typeof v.active==='boolean'&&
   Number.isInteger(v.maxHp)&&v.maxHp===(v.classId?npcLevelHp(v.classId,v.level!)+(v.subclassId==='draconic'?3:0):(TACTICAL_PROFILES as Record<string,{hp:number}>)[v.profile]?.hp)&&
   Number.isInteger(v.currentHp)&&v.currentHp>=0&&v.currentHp<=v.maxHp&&
@@ -49,7 +53,14 @@ export function recruitPartyAlly(campaign:Campaign,ally:{
   ...(ally.classId?{classId:ally.classId,level:1,resourceUsed:{}}:{}),
   active:true,currentHp:maxHp,maxHp,joinedAt:now};
  if(!valid(candidate)||!validPartyAllies([...party,candidate]))throw Error('Recruitment requires a unique name, verified NPC profile and an open party slot.');
- return {...campaign,partyAllies:[...party,candidate],updatedAt:now};
+ // A consented companion is a real, stable world NPC. Preserve an existing
+ // character record (including history and relationships); create only if absent.
+ const known=campaign.world?.npcs.some(n=>n.name.toLowerCase()===candidate.name.toLowerCase());
+ const world=known?campaign.world:mergeWorld(campaign.world,{npcs:[{
+  name:candidate.name,role:'Party companion',location:campaign.location,
+  relationship:'Agreed to travel with the player',notes:[]
+ }]});
+ return {...campaign,world,partyAllies:[...party,candidate],updatedAt:now};
 }
 export function setPartyAllyActive(campaign:Campaign,id:string,active:boolean):Campaign{
  if(campaign.companionEncounter?.status==='active'||campaign.adventureSession?.status==='encounter')
@@ -58,6 +69,14 @@ export function setPartyAllyActive(campaign:Campaign,id:string,active:boolean):C
  if(active&&campaign.partyAllies.find(a=>a.id===id)!.currentHp===0)
   throw Error('A defeated ally needs recovery before returning to combat.');
  return {...campaign,partyAllies:campaign.partyAllies.map(a=>a.id===id?{...a,active}:a)};
+}
+/** A player's standing instruction persists between sessions. It is advisory, not an extra turn. */
+export function setPartyAllyStandingOrder(campaign:Campaign,id:string,order:PartyStandingOrder):Campaign{
+ if(!PARTY_STANDING_ORDERS.includes(order))throw Error('Unknown companion standing order.');
+ if(campaign.companionEncounter?.status==='active'||campaign.adventureSession?.status==='encounter')
+  throw Error('Change standing orders between encounters; direct combat instructions remain conversational.');
+ if(!campaign.partyAllies?.some(a=>a.id===id))throw Error('Unknown party member.');
+ return {...campaign,partyAllies:campaign.partyAllies.map(a=>a.id===id?{...a,standingOrder:order}:a)};
 }
 export function dismissPartyAlly(campaign:Campaign,id:string,confirmed:boolean):Campaign{
  if(!confirmed)throw Error('Confirm dismissal.');

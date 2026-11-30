@@ -2,6 +2,7 @@ import {createCharacterDraft} from '../app/CharacterCreator';
 import {luckPoints} from './rogueFeats';
 import {describe,it,expect} from 'vitest';
 import {newCampaign,isCampaign} from './campaign';
+import {recruitPartyAlly,setPartyAllyActive} from './partyAllies';
 import {beginAdventureSession,travelAdventure,proposeAdventureEncounter} from './adventureSession';
 import {adventureMemory,prepareAdventureAction,commitAdventureAction} from './adventureOrchestrator';
 import {applyDmSceneAction,explorationRoute,sceneCheckRequest,resolveSceneCheck,normalizeExplorationScene,syncSceneWithCombat,pendingTrapEffect,pendingTrapRoll,pendingTrapValid,resolvePendingTrap} from './explorationScene';
@@ -12,6 +13,41 @@ const now='2026-11-26T21:00:00.000Z';
 const campaign=():Campaign=>beginAdventureSession({...newCampaign('Scene game','scene-campaign',now),
  characterIdentity:{name:'Hero',speciesId:'human',backgroundId:'guard',classId:'rogue',draftId:'draft',pronouns:'',appearance:'',personality:'',backstory:''}},now);
 const show={type:'show',id:'dockside-warehouse',title:'The Dockside Warehouse',templateId:'warehouse-vermin'};
+describe('physical presence of the four-member party',()=>{
+ it('reuses stable world identities, spawns three conscious travelers on legal squares and follows the PC',()=>{
+  let c=campaign();
+  for(const [id,name,cls] of [['ally-12345','Kell','fighter'],['ally-23456','Mara','cleric'],['ally-34567','Tess','ranger']] as const){
+   c=recruitPartyAlly(c,{id,name,classId:cls},true,now);
+  }
+  expect(c.world?.npcs.map(n=>n.name)).toEqual(['Kell','Mara','Tess']);
+  const first=applyDmSceneAction(c,show,now),scene=first.explorationScene!;
+  expect(scene.npcs).toHaveLength(3);
+  expect(scene.npcs?.every(n=>n.following)).toBe(true);
+  expect(new Set(scene.npcs?.map(n=>n.npcId)).size).toBe(3);
+  const coords=[scene.playerPosition,...scene.npcs!.map(n=>n.position)];
+  expect(new Set(coords.map(p=>p.x+','+p.y)).size).toBe(4);
+  for(const n of scene.npcs!)expect(scene.battlefield.objects.some(o=>o.x===n.position.x&&o.y===n.position.y&&battlefieldBlocked(scene.battlefield,n.position))).toBe(false);
+  expect(isCampaign(JSON.parse(JSON.stringify(first)))).toBe(true);
+  const target={x:scene.playerPosition.x+1,y:scene.playerPosition.y};
+  if(!battlefieldBlocked(scene.battlefield,target)&&!scene.npcs?.some(n=>n.position.x===target.x&&n.position.y===target.y)){
+   const moved=applyDmSceneAction(first,{type:'move',id:show.id,...target},now,'I move there');
+   expect(moved.explorationScene?.npcs).toHaveLength(3);
+   expect(moved.explorationScene?.npcs?.every(n=>n.following)).toBe(true);
+  }
+ });
+ it('keeps reserves out of automatic scene placement and preserves an existing world identity',()=>{
+  let c=campaign();
+  c={...c,world:{...c.world!,npcs:[{id:'mara',name:'Mara',role:'Existing guide',location:c.location,
+   relationship:'Trusted',notes:['Knows the road']}]}};
+  c=recruitPartyAlly(c,{id:'ally-12345',name:'Mara',classId:'cleric'},true,now);
+  c=recruitPartyAlly(c,{id:'ally-23456',name:'Kell',classId:'fighter'},true,now);
+  expect(c.world?.npcs.find(n=>n.name==='Mara')?.role).toBe('Existing guide');
+  const reserve=setPartyAllyActive(c,'ally-23456',false);
+  const scene=applyDmSceneAction(reserve,show,now).explorationScene!;
+  expect(scene.npcs?.map(n=>n.npcId)).toEqual(['mara']);
+  expect(isCampaign(JSON.parse(JSON.stringify(reserve)))).toBe(true);
+ });
+});
 describe('conversation-primary scene authority',()=>{
  it('requires an explicit DM command; ordinary narration never displays a map',()=>{
   const c=campaign();
