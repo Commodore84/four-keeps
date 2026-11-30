@@ -195,6 +195,7 @@ describe('multi-item merchant cart',()=>{
   expect(classifyMerchantIntent('I need to buy some gear')).toBe('browse');
   expect(classifyMerchantIntent('I want to buy some supplies')).toBe('browse');
   expect(classifyMerchantIntent('I need to buy a dagger')).toBe('purchase');
+  expect(classifyMerchantIntent('I look for a place to buy some gear')).toBe('find-service');
   expect(classifyMerchantIntent('Can I take a look at your goods?')).toBe('browse');
   expect(classifyMerchantIntent('Let me have a look at the merchandise.')).toBe('browse');
   expect(classifyMerchantIntent('Can I see the merchandise?')).toBe('browse');
