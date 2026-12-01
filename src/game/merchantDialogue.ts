@@ -16,7 +16,29 @@ export function merchantPurchaseReply(message:string):'accept'|'cancel'|null {
  return null;
 }
 
-/** Short factual acknowledgment, recorded even if the live DM cannot respond. */
+/** Convert the actual settled line items into something the character would say aloud. */
+export function merchantPurchaseRequest(details:string):string {
+ const entries=details.split(', ').map(part=>{
+  const match=/^(\d+) × (.+)$/.exec(part.trim());
+  return {quantity:Number(match?.[1]??1),name:match?.[2]??part};
+ });
+ const numberWords=['zero','a','two','three','four','five','six','seven','eight','nine','ten'];
+ const nouns=entries.map(({quantity,name})=>{
+  const item=name.toLowerCase();
+  if(quantity===1){
+   const label=item==='gaming set (dice)'?'set of dice':item==='studded leather armor'?'suit of studded leather armor':item==='arrows'?'arrow':item;
+   return (/^[aeiou]/.test(label)?'an ':'a ')+label;
+  }
+  const plural=item==='arrows'?'arrows':item==='gaming set (dice)'?'sets of dice':item==='studded leather armor'?'sets of studded leather armor':/\b(?:armor|leather|equipment|rope)$/.test(item)?item:item.endsWith('s')?item:item.endsWith('y')?item.slice(0,-1)+'ies':item+'s';
+  return (numberWords[quantity]??String(quantity))+' '+plural;
+ });
+ return "I'll take "+(nouns.length<3?nouns.join(' and '):nouns.slice(0,-1).join(', ')+', and '+nouns.at(-1))+'.';
+}
+/** Brief grounded merchant response; never a mechanical line-item receipt. */
 export function merchantPurchaseNarration(details:string):string {
- return 'The merchant gathers your purchases—'+details+'—and sets them on the counter. “There you are. All yours.” They pass your goods across with a nod. “Anything else I can help you find?”';
+ const items=details.split(', ').map(part=>part.replace(/^\d+ × /,'').toLowerCase());
+ const first=items[0]??'equipment';
+ const second=items[1];
+ const goods=second?first+' and '+second:first;
+ return 'The merchant retrieves the '+goods+(items.length>2?' along with the rest of your supplies':'')+', checks everything over, and sets the order on the counter. “There you are. All yours. Need anything else?”';
 }
