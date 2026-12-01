@@ -228,6 +228,12 @@ export function classifyMerchantIntent(message:string):MerchantIntent {
  const explicitBuy=/\b(?:i\s+(?:want|wish|need|intend|plan)\s+to\s+(?:buy|purchase)|i(?:'d| would)\s+like\s+to\s+(?:buy|purchase)|i(?:'ll| will| am going to)\s+(?:buy|purchase|take|have)|(?:buy|purchase)\s+(?:me\s+)?(?:a\s+|an\s+|the\s+|some\s+|\d+\s+)?\S+|i(?:'ll| will)\s+have\b)/i;
  // An unspecific request to shop should open the catalog, not demand an item first.
  if(/\b(?:buy|purchase|shop for|get|pick up)\s+(?:some\s+|a bit of\s+)?(?:gear|equipment|supplies|stuff|things|items|goods|wares)\b/i.test(text) && !/\b(?:where|who|which|find|look(?:ing)? for|search(?:ing)? for|place to buy)\b/i.test(text))return 'browse';
+ // Browsing in a merchant scene may be phrased as casual roleplay rather than a catalog request.
+ // Require shop-related wording or a direct 'what you have' inquiry: looking around town
+ // for a craftsperson or investigating the surroundings must not open a storefront.
+ if(/\b(?:look|looking|browse|browsing|have a look|take a look)\s+around\b[\s\S]{0,90}\b(?:see|check|find out|discover)\s+(?:what|which)\s+(?:you|you've|you have|the (?:shop|store|merchant))\s+(?:have|got|stock|carry|sell|offers?)\b/i.test(text)
+   || /\b(?:look|looking|browse|browsing)\s+around\s+(?:the|your|this)\s+(?:shop|store|stall|wares|goods|inventory)\b/i.test(text)
+   || /\b(?:see|check out|have a look at)\s+what\s+you\s+(?:have|got|stock|carry|sell)\b/i.test(text))return 'browse';
  if(isMerchantBrowseRequest(text)||/^(?:can|could|may) i (?:see|view|look at) (?:your |the )?(?:merchandise|goods|wares|stock|inventory|items|catalog)\??$/i.test(text))return 'browse';
  if(/^(?:(?:not sure|i(?:'m| am) not sure|i don't know)[,.!? ]+)?(?:so[, ]+)?(?:what (?:do|have) you (?:have|got|carry|stock|sell)|what(?:'s| is) (?:available|for sale|in stock)|what have you got)(?:\s+(?:here|today|in stock))?[?.!]*$/i.test(text))return 'browse';
  if(seeking.test(text)&&(!explicitBuy.test(text)||/\b(?:where|who|which|how|find|look(?:ing)?|search|ask around|directions|recommend|know (?:of|where)|anywhere|someone|somewhere|go to|head to|visit)\b/i.test(text)))return 'find-service';
