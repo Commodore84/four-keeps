@@ -1677,8 +1677,14 @@ test('iPhone shop sells ordinary gear with confirmation and persists gold and we
  // Compact but finger-friendly shop controls on narrow iPhone viewports.
  for(const label of ['Buy','Sell'])expect(await shop.getByRole('tab',{name:label}).evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(36);
  expect(await shop.getByRole('button',{name:'Leave shop'}).evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(36);
- await expect(shop.getByRole('button',{name:'Add five Rope'})).toBeVisible();
- await expect(shop.getByRole('button',{name:'Maximum affordable Rope'})).toBeVisible();
+ await expect(shop.getByRole('button',{name:'Add five Rope'})).toHaveCount(0);
+ await expect(shop.getByRole('button',{name:'Maximum affordable Rope'})).toHaveCount(0);
+ for(const label of ['Add Rope','Remove Rope']){
+  const button=shop.getByRole('button',{name:label,exact:true});
+  const size=await button.evaluate(el=>({height:el.getBoundingClientRect().height,width:el.getBoundingClientRect().width}));
+  expect(size.height).toBe(40);
+  expect(size.width).toBe(40);
+ }
  await shop.getByRole('button',{name:'Add Rope',exact:true}).click();
  await shop.getByText(/Cart details/).click();
  await expect(shop.getByLabel('Cart item details')).toContainText('Rope');
