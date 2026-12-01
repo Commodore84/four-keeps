@@ -2100,7 +2100,7 @@ test('Anchamida calendar follows the adventure and opens seasonal holidays witho
  expect(headerStyle.backdrop).toContain('blur(');
  expect(headerStyle.background).toBe('none');
  expect(headerStyle.fontSize).toBe('11px');
- expect(headerStyle.headerRowTop).toBe('3px');
+ expect(headerStyle.headerRowTop).toBe('11px');
  await calendar.getByRole('button',{name:'View Anchamida calendar'}).click();
  const details=calendar.getByLabel('Anchamida calendar details');
  await expect(details).toContainText('Watches (6h each): Firstlight · Highsun · Eventide · Nightwatch');
