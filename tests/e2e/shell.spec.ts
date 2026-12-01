@@ -1329,12 +1329,13 @@ test('mobile hamburger navigation includes magic items and separate developer to
  await expect(page.getByRole('navigation',{name:'Primary navigation'})).toHaveCount(0);
  await menu.click();
  const nav=page.getByRole('navigation',{name:'Primary navigation'});
- await expect(nav.getByRole('button')).toHaveCount(9);
+ await expect(nav.getByRole('button')).toHaveCount(10);
  await expect(nav.getByRole('button',{name:'Keep',exact:true})).toBeVisible();
  await expect(nav.getByRole('button',{name:'Magic Items',exact:true})).toBeVisible();
  await expect(nav.getByRole('button',{name:'Home',exact:true})).toBeVisible();
  await expect(page.locator('header > div').first().getByRole('button',{name:'Home',exact:true})).toHaveCount(0);
- await expect(nav.getByRole('button').last()).toContainText('Developer');
+ await expect(nav.getByRole('button',{name:'Developer',exact:true})).toBeVisible();
+ await expect(nav.getByRole('button').last()).toContainText('Refresh');
  await expect(nav.getByRole('button',{name:'Settings'})).toHaveAttribute('aria-current','page');
  await expect(page.getByLabel('Development section')).toHaveCount(0);
  await nav.getByRole('button',{name:'Journal'}).click();
@@ -1365,7 +1366,7 @@ test('iPhone navigation icons and custom order survive reload and reset',async({
  await menu.click();
  const nav=page.getByRole('navigation',{name:'Primary navigation'});
  await expect(nav.getByRole('button')).toHaveText([
-   'Adventure','Home','Keep','Player','Journal','Magic Items','Map','Settings','Developer',
+   'Adventure','Home','Keep','Player','Journal','Magic Items','Map','Settings','Developer','Refresh',
  ]);
  await expect(nav.getByRole('button',{name:'Home'}).locator('svg.lucide-house')).toHaveCount(1);
  await expect(nav.getByRole('button',{name:'Player'}).locator('svg.lucide-user-round')).toHaveCount(1);
@@ -1377,13 +1378,13 @@ test('iPhone navigation icons and custom order survive reload and reset',async({
  await navigate(page,'Settings');
  await page.getByRole('button',{name:'Open navigation menu'}).click();
  await expect(page.getByRole('navigation',{name:'Primary navigation'}).getByRole('button')).toHaveText([
-   'Adventure','Home','Keep','Player','Journal','Magic Items','Map','Settings','Developer',
+   'Adventure','Home','Keep','Player','Journal','Magic Items','Map','Settings','Developer','Refresh',
  ]);
  await page.getByRole('button',{name:'Close navigation menu'}).click({position:{x:320,y:350}});
  await page.getByLabel('Navigation order settings').getByRole('button',{name:'Reset order'}).click();
  await page.getByRole('button',{name:'Open navigation menu'}).click();
  await expect(page.getByRole('navigation',{name:'Primary navigation'}).getByRole('button')).toHaveText([
-   'Home','Adventure','Player','Keep','Journal','Magic Items','Map','Settings','Developer',
+   'Home','Adventure','Player','Keep','Journal','Magic Items','Map','Settings','Developer','Refresh',
  ]);
 });
 
