@@ -42,3 +42,14 @@ export function merchantPurchaseNarration(details:string):string {
  const goods=second?first+' and '+second:first;
  return 'The merchant retrieves the '+goods+(items.length>2?' along with the rest of your supplies':'')+', checks everything over, and sets the order on the counter. “There you are. All yours. Need anything else?”';
 }
+
+
+/** Reject AI-generated inventory tables/stock dumps from the roleplay transcript. */
+export function sanitizeMerchantNarration(narration:string):{text:string;inventoryDump:boolean} {
+ const prices=[...narration.matchAll(/\b\d+(?:\.\d+)?\s*(?:gp|sp|cp|gold|silver|copper)\b/gi)].length;
+ const stocks=[...narration.matchAll(/\b(?:\d+\s*(?:in stock|available|left)|stock\s*:\s*\d+)\b/gi)].length;
+ const itemLines=[...narration.matchAll(/(?:^|\s)-\s*(?:club|dagger|greatclub|handaxe|javelin|light hammer|mace|quarterstaff|sickle|spear|dart|crossbow|shortbow|longbow|arrows|bolts)\b/gi)].length;
+ const inventoryDump=(prices>=3&&stocks>=2)||(prices>=4&&itemLines>=3)||(stocks>=4&&itemLines>=3);
+ if(!inventoryDump)return {text:narration,inventoryDump:false};
+ return {text:'The merchant gestures toward the shelves. “Have a look at what I have. Let me know if something catches your eye.”',inventoryDump:true};
+}
