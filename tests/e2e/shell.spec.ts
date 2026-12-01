@@ -2176,6 +2176,7 @@ test('DM-adjudicated time advances the visible watch and persists after reload',
  expect(geometry.remainingBottom).toBeGreaterThanOrEqual(10);
  expect(geometry.scrollInside).toBe(false);
  await page.screenshot({path:'test-results/compact-bottom-composer.png'});
+
  await expect(page.getByText('The Dungeon Master is thinking…')).toHaveCount(0);
  await expect(calendar).toContainText('Highsun');
  await expect(page.getByRole('status',{name:'Dungeon Master activity'})).toHaveCount(0);
