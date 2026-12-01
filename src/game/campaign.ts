@@ -63,6 +63,7 @@ export interface Campaign {
   /** Persistent travel stages: 2024 pace, navigation, foraging and conditions. */
   wilderness?:import('./wildernessTravel').WildernessState;
   merchantShopOpen?:boolean;
+  merchantBrowseOffer?:boolean;
   /** Persisted merchant dialogue context; bound to the scene to avoid opening shops after travel. */
   merchantConversation?:{location:string;site:string;active:boolean;lastOfferDmId?:string;shopType?:Campaign['merchantShopType']};
   merchantSettlementTier?:'city'|'town'|'village'|'traveling';
