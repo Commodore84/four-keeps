@@ -35,7 +35,6 @@ button, textarea { font: inherit; }
 .four-keeps-title { font-family: "Cinzel", Georgia, serif; font-weight: 600; letter-spacing: .025em; }
 .four-keeps-tagline { font-family: "Cormorant Garamond", Georgia, serif; font-style: italic; font-weight: 600; letter-spacing: .01em; }
 
-
 /* An indeterminate activity sweep: requests do not expose a genuine percent complete. */
 @keyframes four-keeps-dm-sweep {
  from { transform: translateX(-105%); }
