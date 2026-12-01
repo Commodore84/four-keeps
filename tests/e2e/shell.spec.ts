@@ -2079,6 +2079,16 @@ test('Anchamida calendar follows the adventure and opens seasonal holidays witho
  const calendar=page.getByRole('region',{name:'Anchamida calendar'});
  await expect(calendar).toContainText('1 Frosthold, 472');
  await expect(calendar).toContainText('Firstlight');
+ const headerGeometry=await calendar.evaluate(el=>{
+  const header=el.closest('header')!;
+  const title=header.querySelector('h1')!;
+  const menuButton=header.querySelector('[aria-label="Open navigation menu"]')!;
+  const cal=el.getBoundingClientRect(),titleRect=title.getBoundingClientRect(),menu=menuButton.getBoundingClientRect();
+  return {calendarHeight:cal.height,menuHeight:menu.height,calendarRight:cal.right,titleRight:titleRect.right,calendarLeft:cal.left,headerRows:header.querySelectorAll(':scope > div').length};
+ });
+ expect(headerGeometry.calendarHeight).toBeLessThanOrEqual(headerGeometry.menuHeight);
+ expect(headerGeometry.calendarLeft).toBeGreaterThan(headerGeometry.titleRight);
+ expect(headerGeometry.headerRows).toBe(1);
  await calendar.getByRole('button',{name:'View Anchamida calendar'}).click();
  const details=calendar.getByLabel('Anchamida calendar details');
  await expect(details).toContainText('Watches (6h each): Firstlight · Highsun · Eventide · Nightwatch');
