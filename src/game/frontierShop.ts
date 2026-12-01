@@ -208,6 +208,14 @@ export function acceptsMerchantBrowseInvitation(message:string,lastDmTurn:string
  || /\b(?:merchant|shopkeeper)\b[\s\S]{0,260}\b(?:come have a look|take a look|dry goods|trail bits|supplies|wares)\b/i.test(lastDmTurn);
  return (affirmative || shoppingAcceptance) && offered;
 }
+/** Natural browsing replies only open the catalog while an actual merchant conversation is established.
+ * Keep world exploration (e.g. looking around town for a craftsperson) separate. */
+export function isContextualMerchantBrowseRequest(message:string):boolean {
+ const text=message.trim();
+ return /\b(?:see|show|check)\s+(?:what|the things)\s+(?:you|you've|you have|they|the shop|the store)\s+(?:have|got|carry|stock|sell|available)\b/i.test(text)
+  || /\b(?:look(?:ing)?|have|take)\s+(?:around|a look)(?:\s+(?:a|for)\s+(?:bit|little|while))?[,;.! ]+(?:and\s+)?(?:see|check|find out)\s+what\s+(?:you|they)\s+(?:have|got|carry|stock|sell)\b/i.test(text)
+  || /\b(?:look|browse)\s+(?:around|through)\s+(?:your|the)\s+(?:shop|store|shelves|stock|inventory)\b/i.test(text);
+}
 export function isMerchantBrowseRequest(message:string):boolean {return /\b(what (?:do you|have you|are you) (?:sell|stock|carry|have)|show (?:me )?(?:your )?(?:wares|inventory|stock)|(?:list|catalog|inventory|price list|prices|wares|for sale)|brows(?:e|ing)|(?:take|have) a look at (?:your |the )?(?:goods|wares|stock|merchandise)|look (?:at|through) (?:your |the )?(?:goods|wares|stock|merchandise))\b/i.test(message);}
 export function merchantNegotiationTarget(message:string):string|null {
  if(!isMerchantNegotiationRequest(message))return null;
