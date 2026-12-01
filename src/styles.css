@@ -34,3 +34,12 @@ button, textarea { font: inherit; }
 /* Branding only: preserve legible system typography for gameplay and controls. */
 .four-keeps-title { font-family: "Cinzel", Georgia, serif; font-weight: 600; letter-spacing: .025em; }
 .four-keeps-tagline { font-family: "Cormorant Garamond", Georgia, serif; font-style: italic; font-weight: 600; letter-spacing: .01em; }
+
+
+/* An indeterminate activity sweep: requests do not expose a genuine percent complete. */
+@keyframes four-keeps-dm-sweep {
+ from { transform: translateX(-105%); }
+ to { transform: translateX(320%); }
+}
+.dm-activity-indicator { animation: four-keeps-dm-sweep 1.6s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) { .dm-activity-indicator { animation: none; width: 100%; opacity: .6; } }
