@@ -5,7 +5,7 @@ import {merchantCategory} from '../game/merchantCategories';
 import {merchantItemDescription,merchantItemFacts} from '../game/merchantItemDetails';
 import {equipmentPackContents,equipmentPackIndividualValue,packCartContents} from '../game/equipmentPacks';
 import {prepareCitySupplyOrder,confirmCitySupplyOrder,collectCitySupplyOrder} from '../game/merchantSupply';
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {classSummary} from '../game/creationClasses';
 import type {Item} from '../game/creationEquipment';
 import {ADVENTURE_SITES,beginTravelingMerchantRoute} from '../game/adventureSession';
@@ -54,6 +54,8 @@ export function MerchantShop({campaign,saving,onClose,onPrepare,onRevise,onSettl
  const [search,setSearch]=useState('');
  const [sort,setSort]=useState<'name'|'price-up'|'price-down'>('name');
  const [activeCategory,setActiveCategory]=useState<string|null>(null);
+ const categoryStripRef=useRef<HTMLElement>(null);
+ const inventoryRef=useRef<HTMLDivElement>(null);
  const [explainedPick,setExplainedPick]=useState<string|null>(null);
  const [explainedTraining,setExplainedTraining]=useState<string|null>(null);
 
@@ -76,6 +78,38 @@ export function MerchantShop({campaign,saving,onClose,onPrepare,onRevise,onSettl
   return [item.name,aliases,merchantCategory(item),...(item.properties??[]),...(item.armorGroup?[item.armorGroup+' armor']:[])].join(' ').toLowerCase().includes(query);
  });
  const grouped=Object.entries(visible.reduce<Record<string,typeof visible>>((groups,line)=>{const name=merchantCategory(line.item);(groups[name]??=[]).push(line);return groups;},{})).map(([group,entries])=>[group,entries.sort((a,b)=>sort==='name'?a.item.name.localeCompare(b.item.name):((a.unit-b.unit)*(sort==='price-up'?1:-1)||a.item.name.localeCompare(b.item.name)))] as [string,typeof visible]).sort(([a],[b])=>a.localeCompare(b));
+ const categoryNames=grouped.map(([name])=>name);
+ const categorySignature=categoryNames.join('\\u001f');
+ const syncCategoryFromInventory=()=>{
+  const container=inventoryRef.current;
+  if(!container||!categoryNames.length)return;
+  const sections=Array.from(container.querySelectorAll<HTMLElement>('[data-merchant-section]'));
+  if(!sections.length)return;
+  const viewportTop=container.getBoundingClientRect().top;
+  let activeIndex=0;
+  for(let index=0;index<sections.length;index++){
+   if(sections[index].getBoundingClientRect().top<=viewportTop+16)activeIndex=index;
+   else break;
+  }
+  if(container.scrollTop+container.clientHeight>=container.scrollHeight-3)activeIndex=sections.length-1;
+  setActiveCategory(current=>current===categoryNames[activeIndex]?current:categoryNames[activeIndex]);
+ };
+ useEffect(()=>{
+  const container=inventoryRef.current;
+  if(!container)return;
+  const frame=requestAnimationFrame(syncCategoryFromInventory);
+  return ()=>cancelAnimationFrame(frame);
+ },[categorySignature,mode]);
+ useEffect(()=>{
+  const strip=categoryStripRef.current;
+  if(!strip||!activeCategory)return;
+  const index=categoryNames.indexOf(activeCategory);
+  const button=strip.querySelectorAll<HTMLButtonElement>('button')[index];
+  if(!button)return;
+  const stripRect=strip.getBoundingClientRect();
+  const rect=button.getBoundingClientRect();
+  strip.scrollTo({left:strip.scrollLeft+rect.left-stripRect.left-(stripRect.width-rect.width)/2,behavior:'smooth'});
+ },[activeCategory,categorySignature]);
  const total=selected.reduce((sum,line)=>sum+line.unit*line.quantity,0);
  const currentLoad=carriedWeight(campaign);
  const maxLoad=carryingCapacity(campaign);
@@ -132,11 +166,11 @@ export function MerchantShop({campaign,saving,onClose,onPrepare,onRevise,onSettl
    <input aria-label="Search merchandise" placeholder="Search items" value={search} onChange={e=>setSearch(e.target.value)} className="min-w-0 flex-1 rounded-md border border-white/25 bg-ink px-2 py-1 text-xs"/>
    <select aria-label="Sort items within categories" value={sort} onChange={e=>setSort(e.target.value as typeof sort)} className="w-24 shrink-0 rounded-md border border-white/25 bg-ink px-1 py-1 text-xs"><option value="name">A–Z</option><option value="price-up">Price ↑</option><option value="price-down">Price ↓</option></select>
   </div>
-  <nav aria-label="Jump to merchandise sections" className="flex min-w-0 gap-1 overflow-x-auto pb-0.5" style={{scrollbarWidth:'thin'}}>
-   {grouped.map(([group,entries],index)=><button key={group} type="button" onClick={()=>{setActiveCategory(group);document.getElementById('merchant-group-'+index)?.scrollIntoView({behavior:'smooth',block:'start'});}} aria-current={activeCategory===group?'location':undefined} className={'shrink-0 rounded-md border px-2 py-1 text-xs '+(activeCategory===group?'border-gold bg-gold/20 text-gold':'border-gold/40 text-gold')}>{group} ({entries.length})</button>)}
+  <nav ref={categoryStripRef} aria-label="Jump to merchandise sections" className="flex min-w-0 gap-1 overflow-x-auto pb-0.5" style={{scrollbarWidth:'thin'}}>
+   {grouped.map(([group,entries],index)=><button key={group} type="button" onClick={()=>{setActiveCategory(group);const container=inventoryRef.current;const section=document.getElementById('merchant-group-'+index);if(container&&section)container.scrollTo({top:container.scrollTop+section.getBoundingClientRect().top-container.getBoundingClientRect().top,behavior:'smooth'});}} aria-current={activeCategory===group?'location':undefined} className={'shrink-0 rounded-md border px-2 py-1 text-xs '+(activeCategory===group?'border-gold bg-gold/20 text-gold':'border-gold/40 text-gold')}>{group} ({entries.length})</button>)}
   </nav></div>
-  <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-lg border border-white/20 bg-[#242a30] focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold" role="region" aria-label="Merchant inventory" tabIndex={0}>
-   {grouped.map(([group,entries])=><section key={group} id={"merchant-group-"+grouped.findIndex(([name])=>name===group)} aria-label={group} className="scroll-mt-0 border-b border-white/20"><h4 className={'border-l-4 px-3 py-2 font-semibold '+(/ammunition/i.test(group)?'border-[#7094b2] bg-[#273744] text-[#b8d6ed]':/armor|shield/i.test(group)?'border-[#8d9eb4] bg-[#303a47] text-[#d3dfef]':/weapon/i.test(group)?'border-[#ba866d] bg-[#3a302f] text-[#f0c6b3]':/potion|alchem|food|drink/i.test(group)?'border-[#ac9870] bg-[#38362d] text-[#e8d8a9]':/climb|camp|travel|container|lighting/i.test(group)?'border-[#7d9e87] bg-[#293a34] text-[#c2e2cb]':'border-[#9684ae] bg-[#34303e] text-[#ddd0ed]')}>{group} ({entries?.length??0})</h4>
+  <div ref={inventoryRef} onScroll={syncCategoryFromInventory} className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-lg border border-white/20 bg-[#242a30] focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold" role="region" aria-label="Merchant inventory" tabIndex={0}>
+   {grouped.map(([group,entries])=><section key={group} id={"merchant-group-"+grouped.findIndex(([name])=>name===group)} aria-label={group} data-merchant-section={group} className="scroll-mt-0 border-b border-white/20"><h4 className={'border-l-4 px-3 py-2 font-semibold '+(/ammunition/i.test(group)?'border-[#7094b2] bg-[#273744] text-[#b8d6ed]':/armor|shield/i.test(group)?'border-[#8d9eb4] bg-[#303a47] text-[#d3dfef]':/weapon/i.test(group)?'border-[#ba866d] bg-[#3a302f] text-[#f0c6b3]':/potion|alchem|food|drink/i.test(group)?'border-[#ac9870] bg-[#38362d] text-[#e8d8a9]':/climb|camp|travel|container|lighting/i.test(group)?'border-[#7d9e87] bg-[#293a34] text-[#c2e2cb]':'border-[#9684ae] bg-[#34303e] text-[#ddd0ed]')}>{group} ({entries?.length??0})</h4>
    {entries?.map(({item,quantity,unit,stock,owned,packIncluded})=><div key={item.id} id={'merchant-item-'+item.id} className="scroll-mt-0 space-y-1 border-t border-white/10 bg-[#272c32] px-3 py-2" aria-label={item.name}>
     <div className="flex items-baseline justify-between gap-x-2 text-sm" aria-label={item.name+' availability'}>
      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
