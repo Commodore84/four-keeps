@@ -15,3 +15,8 @@ export function merchantPurchaseReply(message:string):'accept'|'cancel'|null {
  if(/^(?:no|no thanks|cancel|cancel order|decline|never mind|nevermind|forget it|not today)$/.test(normalized))return 'cancel';
  return null;
 }
+
+/** Short factual acknowledgment, recorded even if the live DM cannot respond. */
+export function merchantPurchaseNarration(details:string):string {
+ return 'The merchant gathers your purchases—'+details+'—and sets them on the counter. “There you are. All yours.” They pass your goods across with a nod. “Anything else I can help you find?”';
+}
