@@ -29,6 +29,17 @@ test('creates a local campaign and restores its saved note after reload', async 
   await createLegacyCampaign(page,'Browser journal smoke');
   await navigate(page,'Adventure');
   await expect(page.getByText('Campaign saved on this device', { exact: false })).toHaveCount(0);
+  await expect(page.getByText('Adventure saved on this device.',{exact:true})).toHaveCount(0);
+  await expect(page.getByLabel('Campaign save status')).toHaveCount(0);
+  const composer=page.getByLabel('Message the Dungeon Master');
+  const metrics=await composer.evaluate(el=>({
+    fontSize:parseFloat(getComputedStyle(el).fontSize),
+    fieldHeight:el.getBoundingClientRect().height,
+    formHeight:el.closest('form')?.getBoundingClientRect().height??0
+  }));
+  expect(metrics.fontSize).toBeGreaterThanOrEqual(16);
+  expect(metrics.fieldHeight).toBeLessThanOrEqual(52);
+  expect(metrics.formHeight).toBeLessThanOrEqual(80);
   await page.getByLabel('Message the Dungeon Master').fill('I inspect the road.');
   await navigate(page,'Player');
   await expect(page.getByLabel('Message the Dungeon Master')).toHaveValue('I inspect the road.');
