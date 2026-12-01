@@ -2286,8 +2286,8 @@ export function App() {
   </div>;
   return <div className="h-dvh overflow-hidden bg-ink text-parchment">
     <div className="mx-auto flex h-full w-full max-w-3xl flex-col overflow-hidden">
-      <header className={sceneMode?'relative z-50 shrink-0 border-b border-white/10 bg-ink px-3 pb-1.5 pt-[max(.45rem,env(safe-area-inset-top))]':'relative z-50 shrink-0 border-b border-white/10 bg-ink px-5 pb-4 pt-[max(1.2rem,env(safe-area-inset-top))]'} style={{backgroundImage:'linear-gradient(to bottom, #000 0%, #191b20 72%)'}}>
-        <div className="flex min-h-[42px] items-center justify-between gap-2">
+      <header className={sceneMode?'relative z-50 shrink-0 border-b border-white/10 bg-ink/95 px-3 pb-1.5 pt-[max(.45rem,env(safe-area-inset-top))] backdrop-blur':'relative z-50 shrink-0 border-b border-white/10 bg-ink/95 px-5 pb-4 pt-[max(1.2rem,env(safe-area-inset-top))] backdrop-blur'}>
+        <div className="relative top-[3px] flex min-h-[42px] items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2"><button type="button" aria-label="Open navigation menu" aria-expanded={navigationOpen} aria-controls="four-keeps-navigation" onClick={()=>setNavigationOpen(open=>!open)} className="shrink-0 rounded-lg border border-white/20 p-2 text-gold" title="Navigate"><img src="/four-keeps-emblem.svg" alt="" aria-hidden="true" className="h-[26px] w-[26px] object-contain" /></button><h1 className={sceneMode?"truncate text-base font-semibold tracking-tight text-parchment":"truncate text-xl font-semibold tracking-tight text-parchment"}>Four Keeps</h1>{campaign?.combatLab&&!sceneMode&&<span aria-label="Combat Lab session" className="ml-1 shrink-0 rounded border border-gold/35 px-1.5 py-0.5 text-[10px] font-semibold text-gold" title={'Test encounter · '+campaign.combatLab.seed}>TEST<span className="sr-only"> · Seed: {campaign.combatLab.seed}</span></span>}</div>
           {activeView==='adventure'&&campaign&&<AdventureCalendar elapsedMinutes={campaign.elapsedMinutes??0}/>}
         </div>
