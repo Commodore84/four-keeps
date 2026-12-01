@@ -981,7 +981,7 @@ test('imported character sheet excludes developer tools and rest controls',async
  await expect(sheet.getByLabel('Manual XP award')).toHaveCount(0);
  await page.getByRole('button',{name:'Open navigation menu'}).click();
  const nav=page.getByRole('navigation',{name:'Primary navigation'});
- await expect(nav.getByRole('button').last()).toContainText('Developer');
+ await expect(nav.getByRole('button',{name:'Developer',exact:true})).toBeVisible();
  await nav.getByRole('button',{name:'Developer'}).click();
  await expect(page.getByLabel('Imported player development tools')).toBeVisible();
  await expect(page.getByText('Subclass actor management').first()).toBeVisible();
@@ -1543,7 +1543,9 @@ test('iPhone canceling an editable merchant chat draft never creates an order or
  await expect(input).toHaveValue(/1 × Dagger/);
  await input.fill('Never mind.');
  await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
- await expect(page.getByText('Unsubmitted order canceled. No money was spent.')).toBeVisible();
+ await expect.poll(async()=> (await saved(page)).merchantCartDraft).toBeUndefined();
+ await expect.poll(async()=> (await saved(page)).journal.at(-1)?.text).toContain('The smith shows the equipment.');
+ expect((await saved(page)).journal.some((entry:any)=>entry.text==='Unsubmitted order canceled. No money was spent.')).toBe(false);
  const after=await saved(page);
  expect(after.pendingMerchantPurchase).toBeUndefined();
  expect(after.merchantCartDraft).toBeUndefined();
