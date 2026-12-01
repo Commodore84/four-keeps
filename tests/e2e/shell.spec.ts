@@ -2166,14 +2166,16 @@ test('DM-adjudicated time advances the visible watch and persists after reload',
   return {dockBottom:wrapper.bottom,viewport:window.innerHeight,loadingAbove:loading.bottom<=input.top,
    insetLeft:fieldRect.left-wrapper.left,insetRight:wrapper.right-sendRect.right,
    inputBottom:input.bottom,remainingBottom:wrapper.bottom-input.bottom,
-   scrollInside:el.scrollHeight>el.clientHeight};
+   inlineSafeAreaRule:el.style.paddingBottom,scrollInside:el.scrollHeight>el.clientHeight};
  });
  expect(geometry.dockBottom).toBeLessThanOrEqual(geometry.viewport+1);
  expect(geometry.dockBottom).toBeGreaterThan(geometry.viewport-2);
  expect(geometry.loadingAbove).toBe(true);
  expect(geometry.insetLeft).toBeGreaterThanOrEqual(15);
  expect(geometry.insetRight).toBeGreaterThanOrEqual(15);
- expect(geometry.remainingBottom).toBeGreaterThanOrEqual(10);
+ expect(geometry.inlineSafeAreaRule).toContain('env(safe-area-inset-bottom) - 20px');
+ expect(geometry.remainingBottom).toBeGreaterThanOrEqual(5);
+ expect(geometry.remainingBottom).toBeLessThanOrEqual(12);
  expect(geometry.scrollInside).toBe(false);
  await page.screenshot({path:'test-results/compact-bottom-composer.png'});
 
