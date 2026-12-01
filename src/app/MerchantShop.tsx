@@ -138,11 +138,9 @@ export function MerchantShop({campaign,saving,onClose,onPrepare,onRevise,onSettl
      <p className="min-w-0 text-xs leading-snug text-parchment/75">{merchantItemFacts(item).join(' · ')}</p>
      <div className="flex shrink-0 items-center gap-1">
       {quantity>1&&<span className="text-xs tabular-nums text-parchment/70" aria-label={item.name+' subtotal'}>{formatFrontierPrice(unit*quantity)}</span>}
-      <button type="button" aria-label={'Remove '+item.name} disabled={saving||!!pending||quantity===0} onClick={()=>setCart(old=>({...old,[item.id]:Math.max(0,quantity-(merchantPurchaseStep(item.id)))}))} className="h-11 w-11 rounded-lg border border-white/30 text-lg disabled:opacity-40">−</button>
+      <button type="button" aria-label={'Remove '+item.name} disabled={saving||!!pending||quantity===0} onClick={()=>setCart(old=>({...old,[item.id]:Math.max(0,quantity-(merchantPurchaseStep(item.id)))}))} className="h-10 w-10 rounded-lg border border-white/30 text-lg disabled:opacity-40">−</button>
       <span className="min-w-4 text-center tabular-nums" aria-label={item.name+' quantity'}>{quantity/merchantPurchaseStep(item.id)}</span>
-      <button type="button" aria-label={'Add '+item.name} disabled={saving||!!pending||quantity+(merchantPurchaseStep(item.id))>maxAffordable(item.id,unit,stock,quantity)} onClick={()=>setCart(old=>({...old,[item.id]:quantity+(merchantPurchaseStep(item.id))}))} className="h-11 w-11 rounded-lg border border-white/30 text-lg disabled:opacity-40">+</button>
-      <button type="button" aria-label={'Add five '+item.name} disabled={saving||!!pending||quantity+(5*merchantPurchaseStep(item.id))>maxAffordable(item.id,unit,stock,quantity)} onClick={()=>setCart(old=>({...old,[item.id]:quantity+(5*merchantPurchaseStep(item.id))}))} className="h-11 rounded-lg border border-white/30 px-2 text-xs disabled:opacity-40">+5</button>
-      <button type="button" aria-label={'Maximum affordable '+item.name} disabled={saving||!!pending||maxAffordable(item.id,unit,stock,quantity)<=quantity} onClick={()=>setCart(old=>({...old,[item.id]:maxAffordable(item.id,unit,stock,quantity)}))} className="h-11 rounded-lg border border-white/30 px-2 text-xs disabled:opacity-40">Max</button>
+      <button type="button" aria-label={'Add '+item.name} disabled={saving||!!pending||quantity+(merchantPurchaseStep(item.id))>maxAffordable(item.id,unit,stock,quantity)} onClick={()=>setCart(old=>({...old,[item.id]:quantity+(merchantPurchaseStep(item.id))}))} className="h-10 w-10 rounded-lg border border-white/30 text-lg disabled:opacity-40">+</button>
      </div>
     </div>
    </div>)}</section>)}
