@@ -1,4 +1,10 @@
 import {test,expect} from '@playwright/test';
+async function openCharacterPotionPanel(page:import('@playwright/test').Page){
+ await page.getByRole('button',{name:'Open navigation menu'}).click();
+ await page.getByRole('navigation',{name:'Primary navigation'}).getByRole('button',{name:'Player'}).click();
+ return page.getByRole('region',{name:'Healing potions'});
+}
+
 
 test('iPhone adjacent companion administration spends Bonus Action, heals companion, and persists',async({page})=>{
  await page.goto('/four-keeps/');
@@ -20,6 +26,7 @@ test('iPhone adjacent companion administration spends Bonus Action, heals compan
   });db.close();
  });
  await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();
+ await openCharacterPotionPanel(page);
  const panel=page.getByRole('region',{name:'Healing potions'});
  await panel.getByLabel('Choose healing potion').selectOption('Potion of Healing');
  await panel.getByLabel('Potion recipient').selectOption('ally');
