@@ -1,4 +1,10 @@
 import {test,expect} from '@playwright/test';
+async function openCharacterPotionPanel(page:import('@playwright/test').Page){
+ await page.getByRole('button',{name:'Open navigation menu'}).click();
+ await page.getByRole('navigation',{name:'Primary navigation'}).getByRole('button',{name:'Player'}).click();
+ return page.getByRole('region',{name:'Healing potions'});
+}
+
 
 test('iPhone owned healing potion confirms once, persists HP and inventory, and cancels safely',async ({page})=>{
  await page.goto('/four-keeps/');
@@ -21,6 +27,7 @@ test('iPhone owned healing potion confirms once, persists HP and inventory, and 
  await page.reload();
  await page.getByRole('button',{name:'Campaigns',exact:true}).click();
  await page.getByRole('button',{name:'Continue Adventure'}).click();
+ await openCharacterPotionPanel(page);
  const panel=page.getByRole('region',{name:'Healing potions'});
  await expect(panel).toBeVisible();
  await panel.getByLabel('Choose healing potion').selectOption('Potion of Healing');
@@ -32,6 +39,7 @@ test('iPhone owned healing potion confirms once, persists HP and inventory, and 
  await page.reload();
  await page.getByRole('button',{name:'Campaigns',exact:true}).click();
  await page.getByRole('button',{name:'Continue Adventure'}).click();
+ await openCharacterPotionPanel(page);
  await expect(page.getByRole('region',{name:'Healing potions'})).toContainText('Potion of Healing (1)');
 });
 
@@ -53,6 +61,7 @@ test('iPhone all four 2024 SRD potion tiers heal, decrement inventory, and survi
   });db.close();
  });
  await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();
+ await openCharacterPotionPanel(page);
  const panel=page.getByRole('region',{name:'Healing potions'});
  const tiers=['Potion of Healing','Potion of Healing (greater)','Potion of Healing (superior)','Potion of Healing (supreme)'];
  for(const name of tiers){
@@ -63,6 +72,7 @@ test('iPhone all four 2024 SRD potion tiers heal, decrement inventory, and survi
  }
  await expect(panel).toHaveCount(0);
  await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();
+ await openCharacterPotionPanel(page);
  await expect(page.getByRole('region',{name:'Healing potions'})).toHaveCount(0);
  const values=await page.evaluate(async()=>{const db=await new Promise<IDBDatabase>(resolve=>{const r=indexedDB.open('four-keeps-local',1);r.onsuccess=()=>resolve(r.result)});const c=await new Promise<any>(resolve=>{const r=db.transaction('campaigns').objectStore('campaigns').getAll();r.onsuccess=()=>resolve(r.result[0])});db.close();return {hp:c.character.currentHitPoints,quantities:c.inventoryLedger.gear.map((g:any)=>g.quantity),ids:c.healingPotionUseIds.length}});
  expect(values.hp).toBeGreaterThan(1);expect(values.quantities).toEqual([0,0,0,0]);expect(values.ids).toBe(4);
