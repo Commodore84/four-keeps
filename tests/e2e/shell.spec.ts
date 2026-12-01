@@ -2143,8 +2143,8 @@ test('DM-adjudicated time advances the visible watch and persists after reload',
   localStorage.setItem('four-keeps-access-code','browser-test-code');
   localStorage.setItem('four-keeps-dm-mode','on');
  });
- await page.route('**/api/dm',route=>route.fulfill({status:200,contentType:'application/json',
-  body:JSON.stringify({narration:'The market bustle rises around you as the day advances.',timeAdvanceMinutes:360,newFacts:[],worldUpdates:{}})}));
+ await page.route('**/api/dm',async route=>{await new Promise(resolve=>setTimeout(resolve,500));await route.fulfill({status:200,contentType:'application/json',
+  body:JSON.stringify({narration:'The market bustle rises around you as the day advances.',timeAdvanceMinutes:360,newFacts:[],worldUpdates:{}})});});
  await page.reload();
  await page.getByRole('button',{name:'Campaigns',exact:true}).click();
  await page.getByRole('button',{name:'Continue Adventure'}).click();
@@ -2152,7 +2152,9 @@ test('DM-adjudicated time advances the visible watch and persists after reload',
  await expect(calendar).toContainText('Firstlight');
  await page.getByLabel('Message the Dungeon Master').fill('I spend the morning exploring the stalls.');
  await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
+ await expect(page.getByRole('status',{name:'Dungeon Master activity'})).toBeVisible();
  await expect(calendar).toContainText('Highsun');
+ await expect(page.getByRole('status',{name:'Dungeon Master activity'})).toHaveCount(0);
  await page.reload();
  await page.getByRole('button',{name:'Campaigns',exact:true}).click();
  await page.getByRole('button',{name:'Continue Adventure'}).click();
