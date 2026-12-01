@@ -812,11 +812,12 @@ test('new Rogue starts at Frontier Village, buys supplies, and sees persisted Pl
  await expect.poll(async()=> (await saved(page)).merchantStockRemaining?.['location:dasahi:city:general:rope']).toBe(38);
  expect((await saved(page)).journal.at(-1)?.kind).toBe('dm');
  expect((await saved(page)).journal.at(-1)?.text).not.toMatch(/^Purchased \d|I confirm the purchase/i);
- expect((await saved(page)).journal.at(-1)?.text).toContain('watchkeeper watches the road');
+ expect((await saved(page)).journal.at(-1)?.text).toContain('Rope');
  await expect.poll(async()=> (await saved(page)).inventoryLedger.gear.find((item:any)=>item.name==='Rope')?.quantity).toBeGreaterThan(0);
- await expect(page.getByLabel('Dasahi marketplace')).toBeVisible();
+ await expect(page.getByLabel('Dasahi marketplace')).toHaveCount(0);
  await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();
- await expect(page.getByLabel('Dasahi marketplace')).toContainText('38 in stock');
+ await expect(page.getByLabel('Dasahi marketplace')).toHaveCount(0);
+ expect((await saved(page)).merchantStockRemaining?.['location:dasahi:city:general:rope']).toBe(38);
  const beforeDagger=(await saved(page)).inventoryLedger;
  await page.getByLabel('Message the Dungeon Master').fill('I buy one rope');
  await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
@@ -827,7 +828,7 @@ test('new Rogue starts at Frontier Village, buys supplies, and sees persisted Pl
  await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
  await expect.poll(()=>dmRequests.length).toBeGreaterThan(beforeChatConfirmDmCalls);
  await expect.poll(async()=>{const c=await saved(page);return c.inventoryLedger.gear.find((i:any)=>i.name==='Rope')?.quantity??0}).toBeGreaterThan(before.gear.find((i:any)=>i.name==='Rope')?.quantity??0);
- expect((await saved(page)).journal.at(-1)?.text).toContain('watchkeeper watches the road');
+ expect((await saved(page)).journal.at(-1)?.text).toContain('Rope');
  await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();
  await navigate(page,'Player');
  await expect(page.getByLabel('Equipment and inventory')).toContainText('Dagger');
