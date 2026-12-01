@@ -2084,6 +2084,23 @@ test('Anchamida calendar follows the adventure and opens seasonal holidays witho
  await expect(details).toContainText('Watches (6h each): Firstlight · Highsun · Eventide · Nightwatch');
  await expect(details).not.toHaveCSS('overflow-y','auto');
  await expect(details).not.toHaveCSS('max-height','256px');
+ await page.getByRole('button',{name:'Open navigation menu'}).click();
+ const menu=page.getByRole('navigation',{name:'Primary navigation'});
+ await expect(menu).toBeVisible();
+ const overlay=await menu.evaluate((nav)=>{
+   const calendar=document.querySelector('[aria-label="Anchamida calendar details"]');
+   if(!(calendar instanceof HTMLElement))throw new Error('calendar details missing');
+   const navRect=nav.getBoundingClientRect();
+   const calendarRect=calendar.getBoundingClientRect();
+   const testX=navRect.left+Math.min(navRect.width/2,70);
+   const testY=Math.max(navRect.top,calendarRect.top)+Math.min(25,calendarRect.bottom-Math.max(navRect.top,calendarRect.top)-1);
+   return {overlaps:navRect.top<calendarRect.bottom&&navRect.bottom>calendarRect.top,
+     onTop:nav.contains(document.elementFromPoint(testX,testY))};
+ });
+ expect(overlay.overlaps).toBe(true);
+ expect(overlay.onTop).toBe(true);
+ await menu.getByRole('button',{name:'Adventure',exact:true}).click();
+
  await expect(details).toContainText('Hearthwake');
  await expect(details).toContainText('The Greening');
  await expect(details).toContainText('The Grand Fair');
