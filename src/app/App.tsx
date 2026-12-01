@@ -2259,6 +2259,8 @@ export function App() {
             if(id!=='adventure')void abandonUnsentMerchantCart();
             setActiveView(id);setNavigationOpen(false);setNotice('');
           }} aria-current={id!=='home'&&activeView===id?'page':undefined} className={`flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-sm ${id!=='home'&&activeView===id?'bg-gold/15 text-gold':'text-parchment hover:bg-white/10'}`}><Icon size={19}/>{label}</button>)}
+          <div className="my-1 border-t border-white/15"/>
+          <button type="button" onClick={()=>window.location.reload()} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-parchment hover:bg-white/10" aria-label="Refresh App"><RefreshCw size={19}/>Refresh</button>
           {campaign?.combatLab&&<><div className="my-1 border-t border-gold/30"/><button type="button" aria-label="Return to adventure" onClick={()=>{setNavigationOpen(false);returnFromCombatLab();}} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-gold hover:bg-white/10"><Compass size={19}/><span className="min-w-0"><span className="block font-semibold">Return to Adventure</span><span className="block truncate text-[10px] text-parchment/65">Leave TEST · {campaign.combatLab.seed}</span></span></button></>}
         </nav>}
         {sceneMode&&sceneCombat&&<div className="mt-1 flex items-center justify-between gap-2" aria-label="Compact initiative order">
@@ -2320,12 +2322,7 @@ export function App() {
           {!accessCode&&<p className="mt-1 text-xs text-amber-300">Configure DM access in Settings to send.</p>}
         </form>}
         {activeView === 'settings' && <>
-        <div className="sticky top-0 z-40 mb-3 flex items-center justify-between gap-2 rounded-lg border border-white/15 bg-ink px-3 py-2"><h2 className="font-semibold">Settings</h2><button type="button" onClick={()=>{setNavigationOpen(false);setActiveView("adventure");if(!campaign)setPortalScreen("home");}} className="min-h-11 rounded-lg border border-gold/40 px-3 text-sm font-semibold text-gold">{campaign?"Back to adventure":"Back to home"}</button></div>
-        <section aria-label="App controls" className="mb-5 rounded-xl border border-white/15 bg-panel p-4 space-y-3">
-          <h2 className="font-serif text-lg">App controls</h2>
-          <button type="button" onClick={() => window.location.reload()} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-gold/40 px-4 py-3 text-sm font-semibold text-gold focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold"><RefreshCw size={18}/>Reload App</button>
-          <p className="text-xs text-parchment/65">Reload Four Keeps without closing the Home Screen app. Saved campaigns and purchases remain on this device. Unsaved text may be lost.</p>
-        </section>
+        <h2 className="mb-3 font-semibold">Settings</h2>
         <section aria-label="Navigation order settings" className="mb-5 rounded-xl border border-white/15 bg-panel p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-serif text-lg">Navigation order</h2>
