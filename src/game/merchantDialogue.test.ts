@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {parseMerchantDiscountRequest,merchantPurchaseReply,merchantPurchaseNarration,merchantPurchaseRequest} from './merchantDialogue';
+import {parseMerchantDiscountRequest,merchantPurchaseReply,merchantPurchaseNarration,merchantPurchaseRequest,sanitizeMerchantNarration} from './merchantDialogue';
 
 describe('natural merchant conversation parsing',()=>{
  it.each([
@@ -53,5 +53,20 @@ describe('in-world purchase dialogue',()=>{
   expect(reply).toContain('dagger');
   expect(reply).not.toContain(' × ');
   expect(reply).not.toContain('purchases—');
+ });
+});
+
+describe('merchant narration inventory guard',()=>{
+ const dump='The merchant says, “Here’s the current stock.” - Club — 1 sp each (12 in stock) - Dagger — 2 gp each (12 in stock) - Greatclub — 2 sp each (12 in stock) - Handaxe — 5 gp each (12 in stock) - Javelin — 5 sp each (12 in stock)';
+ it('replaces long inventory dumps with an in-world response',()=>{
+  const result=sanitizeMerchantNarration(dump);
+  expect(result.inventoryDump).toBe(true);
+  expect(result.text).not.toContain('12 in stock');
+  expect(result.text).not.toContain('Club');
+  expect(result.text).toContain('merchant');
+ });
+ it('does not alter ordinary merchant banter or individual-item prices',()=>{
+  const text='The merchant smiles. “That shortbow is 25 gp. Good choice.”';
+  expect(sanitizeMerchantNarration(text)).toEqual({text,inventoryDump:false});
  });
 });
