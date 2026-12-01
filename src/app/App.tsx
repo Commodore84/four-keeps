@@ -47,7 +47,7 @@ import {DMNarration,type NarrationSpeed} from './DMNarration';
 import {AdventureCalendar} from './AdventureCalendar';
 import {DmActivityBar} from './DmActivityBar';
 import {advanceProvisionsClock} from '../game/provisionsClock';
-import {authorizeQuestMagicSale,parseFrontierPurchase,prepareMerchantPurchase,prepareMerchantCart,settleMerchantPurchase,frontierShopStock,merchantStock,merchantCatalogFor,settlementTier,remainingMerchantStock,formatFrontierPrice,isMerchantNegotiationRequest,isMerchantPurchaseRequest,classifyMerchantIntent,isEstablishedMerchantConversation,merchantInvitationIsCurrent,trackMerchantConversation,acceptsMerchantBrowseInvitation,merchantNegotiationTarget,beginMerchantNegotiation,resolveMerchantNegotiation,beginCartNegotiation,resolveCartNegotiation} from '../game/frontierShop';
+import {authorizeQuestMagicSale,parseFrontierPurchase,prepareMerchantPurchase,prepareMerchantCart,settleMerchantPurchase,frontierShopStock,merchantStock,merchantCatalogFor,settlementTier,remainingMerchantStock,formatFrontierPrice,isMerchantNegotiationRequest,isMerchantPurchaseRequest,classifyMerchantIntent,isContextualMerchantBrowseRequest,isEstablishedMerchantConversation,merchantInvitationIsCurrent,trackMerchantConversation,acceptsMerchantBrowseInvitation,merchantNegotiationTarget,beginMerchantNegotiation,resolveMerchantNegotiation,beginCartNegotiation,resolveCartNegotiation} from '../game/frontierShop';
 import {classSummary} from '../game/creationClasses';
 import {completePlayerRest,playerLongRestWaitMinutes} from '../game/playerRecovery';
 import {frontierMerchantContext} from '../game/frontierShop';
@@ -1175,11 +1175,11 @@ export function App() {
       const lastDmTurn=[...campaign.journal].reverse().find(entry=>entry.kind==='dm')?.text??'';
       const establishedMerchant=isEstablishedMerchantConversation(campaign);
       const acceptingBrowseInvitation=establishedMerchant&&(merchantInvitationIsCurrent(campaign)||!campaign.merchantConversation)&&acceptsMerchantBrowseInvitation(draft,lastDmTurn);
-      if(classifyMerchantIntent(draft)==='browse'||(campaign.characterBuild&&isSupplierBrowseRequest(draft))||acceptingBrowseInvitation){
+      if(classifyMerchantIntent(draft)==='browse'||(campaign.characterBuild&&isSupplierBrowseRequest(draft))||acceptingBrowseInvitation||(establishedMerchant&&isContextualMerchantBrowseRequest(draft))){
         setSaving(true);
         try{
           const mentionedMerchant=/\b(?:blacksmith|weaponsmith|smithy)\b/i.test(draft)?'weaponsmith':/\b(?:armorer|armourer)\b/i.test(draft)?'armorer':/\b(?:alchemist|apothecary)\b/i.test(draft)?'apothecary':/\b(?:outfitter)\b/i.test(draft)?'outfitter':/\b(?:general store|shopkeeper)\b/i.test(draft)?'general':campaign.merchantShopType??'general';
-          const saved=addExchange({...campaign,merchantShopOpen:true,merchantShopType:mentionedMerchant as import('../game/frontierShop').MerchantType,merchantConversation:{location:campaign.location,site:'frontier',active:true,shopType:mentionedMerchant as import('../game/frontierShop').MerchantType}},draft,campaign.characterBuild?'The city merchant opens the equipment catalog. If something is sold out, the supplier-order section lets you request it. Nothing is charged until you confirm.':'Mara Vell opens her ledger and shows you the goods available today. You can browse the shop catalog, choose a quantity, or ask her about anything on the shelves.');
+          const saved=addExchange({...campaign,merchantShopOpen:true,merchantShopType:mentionedMerchant as import('../game/frontierShop').MerchantType,merchantConversation:{location:campaign.location,site:'frontier',active:true,shopType:mentionedMerchant as import('../game/frontierShop').MerchantType}},draft,campaign.characterBuild?"The merchant gestures to the shelves. 'Have a look. Let me know what catches your eye.'":"Mara Vell opens her ledger. 'Have a look. Ask if you need anything.'");
           await localCampaignStorage.save(saved);setCampaign(saved);setCampaigns(items=>items.map(c=>c.id===saved.id?saved:c));setDraft('');
         }catch(error){setNotice('Shopkeeper: '+String(error));}finally{setSaving(false);}
         return;
