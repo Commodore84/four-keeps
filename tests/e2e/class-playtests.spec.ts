@@ -666,7 +666,7 @@ test('new Rogue starts at Frontier Village, buys supplies, and sees persisted Pl
  await expect.poll(async()=>Boolean((await saved(page)).pendingAdventureAction)).toBe(false);
  expect((await saved(page)).inventoryLedger).toEqual(before);
  await expect(page.getByText('The merchant cannot prepare that purchase')).toHaveCount(0);
- await page.getByLabel('Message the Dungeon Master').fill("I'd like to browse");
+ await page.getByLabel('Message the Dungeon Master').fill('I see what they have');
  await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
  await expect(page.getByLabel('Adventure',{exact:true})).toBeVisible();
  await expect(page.getByLabel('Dasahi marketplace')).toHaveCount(0);
