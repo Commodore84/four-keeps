@@ -1,4 +1,4 @@
-import {Star} from 'lucide-react';
+import {Star,TriangleAlert} from 'lucide-react';
 import {equipmentRecommendation} from '../game/merchantRecommendations';
 import {carriedWeight,carryingCapacity,purchaseWeightAfter,purchaseWeight,coinWeight} from '../game/carryingCapacity';
 import {merchantCategory} from '../game/merchantCategories';
@@ -7,9 +7,33 @@ import {equipmentPackContents,equipmentPackIndividualValue,packCartContents} fro
 import {prepareCitySupplyOrder,confirmCitySupplyOrder,collectCitySupplyOrder} from '../game/merchantSupply';
 import {useEffect,useState} from 'react';
 import {classSummary} from '../game/creationClasses';
+import type {Item} from '../game/creationEquipment';
 import {ADVENTURE_SITES,beginTravelingMerchantRoute} from '../game/adventureSession';
 import type {Campaign} from '../game/campaign';
 import {merchantPurchaseStep,merchantStock,remainingMerchantStock,walletCopper,availableMerchants,settlementTier,MERCHANT_LABELS,merchantCatalogFor,merchantResaleOffer,sellMerchantEquipment,completeQuestMagicSale,pendingQuestMagicOffer,authorizeQuestMagicSale,formatFrontierPrice} from '../game/frontierShop';
+
+function merchantTrainingWarning(campaign:Campaign,item:Item):string|null {
+ const character=campaign.character;
+ const cls=character?.classId?classSummary(character.classId):null;
+ if(!character||!cls)return null;
+ if(item.category==='shield')return cls.armor.some(a=>a.toLowerCase()==='shields')?null:'You do not have Shield training. Check your character features before using this shield.';
+ if(item.armorGroup){
+  return cls.armor.some(a=>['all armor',item.armorGroup!.toLowerCase()].includes(a.toLowerCase()))
+   ?null:`You lack ${item.armorGroup} Armor training. Wearing this armor without training imposes penalties; other features may grant training.`;
+ }
+ if(item.weaponGroup){
+  const proficiencies=(character.weaponProficiencies??cls.weapons).map(p=>p.toLowerCase());
+  const props=(item.properties??[]).map(p=>p.toLowerCase());
+  const trained=proficiencies.includes(item.name.toLowerCase())
+   ||proficiencies.includes(item.weaponGroup)
+   ||(item.weaponGroup==='martial'&&(
+     (proficiencies.includes('martial light')&&props.includes('light'))
+     ||(proficiencies.includes('martial (finesse or light)')&&props.some(p=>p==='finesse'||p==='light'))
+   ));
+  return trained?null:`You lack training with ${item.name}. Attacks with this weapon do not add your Proficiency Bonus unless another feature grants training.`;
+ }
+ return null;
+}
 
 export function MerchantShop({campaign,saving,onClose,onPrepare,onRevise,onSettle,onDiscuss,onSupplyChange,showDmRecommendations=true}:{campaign:Campaign;saving:boolean;onClose:()=>void;onPrepare:(items:{itemId:string;quantity:number}[],merchant:ReturnType<typeof availableMerchants>[number])=>Promise<void>;onRevise:(items:{itemId:string;quantity:number}[])=>Promise<void>;onSettle:(confirmed:boolean)=>Promise<void>;onDiscuss:(items:{itemId:string;quantity:number}[],merchant:ReturnType<typeof availableMerchants>[number])=>Promise<void>;onSupplyChange:(next:Campaign,message:string)=>Promise<boolean>|boolean|void;showDmRecommendations?:boolean}){
  const merchantKey='four-keeps:cart:v1:'+campaign.id+':'+(campaign.location??'')+':'+(campaign.merchantShopType??'general');
@@ -31,6 +55,7 @@ export function MerchantShop({campaign,saving,onClose,onPrepare,onRevise,onSettl
  const [sort,setSort]=useState<'name'|'price-up'|'price-down'>('name');
  const [activeCategory,setActiveCategory]=useState<string|null>(null);
  const [explainedPick,setExplainedPick]=useState<string|null>(null);
+ const [explainedTraining,setExplainedTraining]=useState<string|null>(null);
 
  const pending=campaign.pendingMerchantPurchase;
  const funds=walletCopper(campaign.inventoryLedger?.currency);
@@ -116,18 +141,20 @@ export function MerchantShop({campaign,saving,onClose,onPrepare,onRevise,onSettl
     <div className="flex items-baseline justify-between gap-x-2 text-sm" aria-label={item.name+' availability'}>
      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
       <strong>{item.name}</strong>
+      {(()=>{const warning=merchantTrainingWarning(campaign,item);return warning?<button type="button" aria-label={'Training warning for '+item.name} aria-expanded={explainedTraining===item.id} onClick={()=>setExplainedTraining(current=>current===item.id?null:item.id)} title="Training warning" className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-red-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-400"><TriangleAlert size={17} aria-hidden="true"/></button>:null;})()}
       {showDmRecommendations&&(()=>{const pick=equipmentRecommendation(campaign,item,stock);return pick?<span className="inline-flex shrink-0 items-center"><button type="button" title={pick.reason} aria-label={`DM recommendation: ${pick.stars} of 3 stars for ${item.name}. ${pick.reason}`} aria-expanded={explainedPick===item.id} onClick={()=>setExplainedPick(old=>old===item.id?null:item.id)} className="inline-flex items-center gap-0.5 rounded px-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold">{Array.from({length:pick.stars},(_,i)=><Star key={i} size={12} fill="currentColor" aria-hidden="true" className={pick.stars===3?'text-amber-300':pick.stars===2?'text-sky-300':'text-slate-300'}/>)}</button></span>:null;})()}
       <span className="whitespace-nowrap text-xs tabular-nums text-parchment/70">{owned} owned{Object.values(campaign.encounterLoadout??{}).includes(item.id)?' · Equipped':''} · {merchantPurchaseStep(item.id)>1?Math.floor(stock/merchantPurchaseStep(item.id))+' packs in stock':stock+' in stock'} · {item.weight*(merchantPurchaseStep(item.id))} lb{merchantPurchaseStep(item.id)>1?' / '+merchantPurchaseStep(item.id):''}</span>
      </div>
      <span className="shrink-0 tabular-nums text-gold">{formatFrontierPrice(unit*(merchantPurchaseStep(item.id)))}{merchantPurchaseStep(item.id)>1?' / '+merchantPurchaseStep(item.id):''}</span>
     </div>
+    {explainedTraining===item.id&&(()=>{const warning=merchantTrainingWarning(campaign,item);return warning?<p role="note" aria-label={item.name+' training explanation'} className="rounded border border-red-400/50 bg-ink/80 p-2 text-xs leading-relaxed text-parchment">{warning}</p>:null;})()}
     {showDmRecommendations&&explainedPick===item.id&&(()=>{const pick=equipmentRecommendation(campaign,item,stock);return pick?<p role="note" className="rounded border border-gold/50 bg-ink/80 p-2 text-xs leading-relaxed text-parchment">{pick.reason}</p>:null;})()}
     {(quantity>0||packIncluded)&&<div role="status" className="text-xs font-semibold text-gold" aria-label={item.name+' cart status'}>{quantity>0?`${quantity} directly in cart`:''}{quantity>0&&packIncluded?' · ':''}{packIncluded?`${packIncluded.quantity} included via ${packIncluded.packs.join(', ')}`:''}{quantity>0&&packIncluded?' · Both selections will be purchased':''}</div>}
     {item.armorGroup&&<div className="space-y-0.5 text-xs" aria-label={item.name+' armor classification'}>
       <p className="font-bold tracking-wide text-gold">{item.armorGroup.toUpperCase()} ARMOR · AC {item.baseAC}{item.armorGroup==='Light'?' + DEX':item.armorGroup==='Medium'?' + DEX (max 2)':''}{item.strength?' · STR '+item.strength:''}{item.stealthDisadvantage?' · Stealth Disadvantage':''}</p>
-      {campaign.character?.classId&&(()=>{const cls=classSummary(campaign.character.classId);if(!cls)return null;const trained=cls.armor.some(a=>a.toLowerCase()===item.armorGroup!.toLowerCase()||a.toLowerCase()==='all armor');return !trained?<p className="text-amber-200" role="note">Your class does not have {item.armorGroup} Armor training. Check other features or training before equipping.</p>:<p className="text-parchment/70">Your class has {item.armorGroup} Armor training.</p>;})()}
+
      </div>}
-     {item.weaponGroup&&<p className="text-xs font-semibold tracking-wide text-parchment/80">{item.weaponGroup.toUpperCase()} WEAPON{campaign.character?.weaponProficiencies?.length?' · '+(campaign.character.weaponProficiencies.some(p=>p.toLowerCase()===item.weaponGroup)?'Class weapon training':'Check weapon training'):''}</p>}
+     {item.weaponGroup&&<p className="text-xs font-semibold tracking-wide text-parchment/80">{item.weaponGroup.toUpperCase()} WEAPON</p>}
      <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-parchment/90" aria-label={item.name+' description'}>{merchantItemDescription(item)}</p>
     {equipmentPackContents(item.id)&&<div className="rounded-md border border-white/15 bg-[#222b31] p-2 text-xs" aria-label={item.name+' bundle contents'}>
       <p className="mb-1 font-semibold text-parchment">Included equipment · added individually to inventory</p>
