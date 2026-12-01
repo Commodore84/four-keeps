@@ -998,14 +998,40 @@ export function App() {
     setCampaign(next);setCampaigns(items=>items.map(item=>item.id===next.id?next:item));
     setDraft('');await localCampaignStorage.save(next);
   }
+  // Shop inventory and gold are settled deterministically before the DM speaks.
+  // The DM response is narration only: never apply another transaction or gameplay action.
+  async function continueMerchantConversation(next:Campaign,outcome:'purchased'|'canceled',details:string){
+    await saveMerchantShop(next);
+    if(!accessCode){setNotice('Transaction saved. DM narration is unavailable until access is configured.');return;}
+    try {
+      const memory=adventureMemory(next);
+      const message=outcome==='purchased'
+        ?'The player has completed a purchase with the current merchant. The purchase is ALREADY final and paid: '+details+'. Continue the established in-world conversation naturally, with the merchant or surroundings responding. Do not give a receipt, list items or totals, explain game mechanics, or process the purchase again.'
+        :'The player has decided against the pending purchase. Nothing was bought or charged. Continue the existing in-world merchant conversation naturally rather than narrating a cancellation receipt. Do not change the transaction or game state.';
+      const response=await fetch('/api/dm',{method:'POST',headers:{'Content-Type':'application/json','x-four-keeps-access':accessCode},
+        body:JSON.stringify({message,character:statsWithTemporaryEffects(next)??prototypeNighthawk,
+          gameState:{...campaignPlayerContext(next),merchant:frontierMerchantContext(next),location:next.location,characterIdentity:next.characterIdentity??null,
+            adventureSession:next.adventureSession??null,scene:memory.scene,elapsedMinutes:next.elapsedMinutes??0},
+          history:memory.recentConversation,worldFacts:memory.establishedFacts,world:next.world??emptyWorld(),adventureMemory:memory})});
+      const result:{narration?:string;error?:string}=await response.json();
+      if(!response.ok||!result.narration?.trim())throw new Error(result.error||'DM narration unavailable');
+      const narrated={...next,journal:[...next.journal,{id:'merchant-scene-'+crypto.randomUUID(),kind:'dm' as const,text:result.narration.trim(),createdAt:new Date().toISOString()}]};
+      await saveMerchantShop(narrated);
+      setNotice('');
+    } catch(error){
+      // The transaction is already saved; a narration failure must not undo or repeat it.
+      setNotice('Transaction saved. The DM could not continue the scene; send your next action to resume.');
+      console.warn('Merchant narration unavailable',error);
+    }
+  }
   async function settleShopPurchase(confirmed:boolean){
     if(!campaign?.pendingMerchantPurchase||saving||campaign.pendingCheck||campaign.merchantCartNegotiation&&!campaign.merchantCartNegotiation.resolved)return;
     setSaving(true);try{
       const pending=campaign.pendingMerchantPurchase;
       const next=settleMerchantPurchase(campaign,pending.id,confirmed);
-      const message=confirmed?'Purchased '+(pending.lines??[{itemId:pending.itemId,quantity:pending.quantity,unitCostCp:pending.unitCostCp}]).map(line=>line.quantity+' × '+(merchantStock(campaign).find(item=>item.id===line.itemId)?.name??'item')).join(', ')+'.':'Purchase canceled; no money was spent.';
-      await saveMerchantShop(addExchange(next,confirmed?'I confirm the purchase.':'I cancel the purchase.',message));
-      setNotice(message);
+      const details=(pending.lines??[{itemId:pending.itemId,quantity:pending.quantity,unitCostCp:pending.unitCostCp}])
+        .map(line=>line.quantity+' × '+(merchantStock(campaign).find(item=>item.id===line.itemId)?.name??line.itemId)).join(', ');
+      await continueMerchantConversation(next,confirmed?'purchased':'canceled',details);
     }catch(error){setNotice('Purchase error: '+String(error));}finally{setSaving(false);}
   }
   async function submitClarification() {
@@ -1078,8 +1104,9 @@ export function App() {
       if(/^(?:cancel|never\s?mind|no thanks|forget (?:the |my )?order|i (?:do not|don't) want (?:the |this )?order)[.! ]*$/i.test(draft.trim())){
         setSaving(true);
         try{
-          const next=addExchange({...campaign,merchantCartDraft:undefined},draft,'The merchant sets aside the unsubmitted order. Nothing was purchased.');
-          await saveMerchantShop(next);setDraft('');setNotice('Unsubmitted order canceled. No money was spent.');
+          const next={...campaign,merchantCartDraft:undefined};
+          setDraft('');
+          await continueMerchantConversation(next,'canceled','unsubmitted order');
         }catch(error){setNotice('Merchant order: '+String(error));}finally{setSaving(false);}
         return;
       }
@@ -1127,9 +1154,10 @@ export function App() {
       try{
         const pending=campaign.pendingMerchantPurchase;
         const next=settleMerchantPurchase(campaign,pending.id,confirmed);
-        const narration=confirmed?`Purchased ${(pending.lines??[{itemId:pending.itemId,quantity:pending.quantity,unitCostCp:pending.unitCostCp}]).map(line=>line.quantity+' × '+(frontierShopStock.find(x=>x.id===line.itemId)?.name??line.itemId)).join(', ')} for ${formatFrontierPrice((pending.lines??[{itemId:pending.itemId,quantity:pending.quantity,unitCostCp:pending.unitCostCp}]).reduce((sum,line)=>sum+line.quantity*line.unitCostCp,0))}. Your inventory and balance are updated.`:'The merchant puts the goods back. No money was spent.';
-        const saved=addExchange(next,draft,narration);
-        await localCampaignStorage.save(saved);setCampaign(saved);setCampaigns(items=>items.map(c=>c.id===saved.id?saved:c));setDraft('');setNotice(confirmed?'Purchase completed and saved.':'Purchase canceled.');
+        const details=(pending.lines??[{itemId:pending.itemId,quantity:pending.quantity,unitCostCp:pending.unitCostCp}])
+          .map(line=>line.quantity+' × '+(frontierShopStock.find(x=>x.id===line.itemId)?.name??line.itemId)).join(', ');
+        setDraft('');
+        await continueMerchantConversation(next,confirmed?'purchased':'canceled',details);
       }catch(error){setNotice('Purchase error: '+String(error));}finally{setSaving(false);}
       return;
     }
