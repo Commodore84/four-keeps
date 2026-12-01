@@ -683,6 +683,19 @@ test('new Rogue starts at Frontier Village, buys supplies, and sees persisted Pl
  await expect(shop.getByLabel('Current merchant')).not.toContainText('Only this merchant');
  await expect(shop.getByLabel('Current merchant')).not.toContainText('Prices from the rules engine');
 
+ await expect(shop.getByLabel('Current merchant').getByRole('tab',{name:'Buy'})).toBeVisible();
+ await expect(shop.getByLabel('Current merchant').getByRole('tab',{name:'Sell'})).toBeVisible();
+ await shop.getByRole('button',{name:'Compare Arrows',exact:true}).click();
+ await expect(shop.getByLabel('Compare merchandise')).toContainText('Choose Compare on another item');
+ await shop.getByRole('button',{name:'Compare Dagger',exact:true}).click();
+ await expect(shop.getByLabel('Compare merchandise')).toContainText('Compare items (2/2)');
+ await expect(shop.getByLabel('Compare merchandise')).toContainText('Dagger');
+ await expect(shop.getByLabel('Compare merchandise')).toContainText('Arrows');
+ await shop.getByRole('button',{name:'Compare Rope',exact:true}).click();
+ await expect(shop.getByLabel('Compare merchandise')).not.toContainText('Arrows');
+ await expect(shop.getByLabel('Compare merchandise')).toContainText('Rope');
+ await shop.getByRole('button',{name:'Clear comparison'}).click();
+ await expect(shop.getByLabel('Compare merchandise')).toHaveCount(0);
  await expect(shop.getByLabel('Shield description')).toContainText('+2 AC');
  const arrowRow=shop.getByLabel('Arrows',{exact:true});
  await expect(arrowRow).toContainText('1 GP / 20');
