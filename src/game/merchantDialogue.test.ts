@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {parseMerchantDiscountRequest,merchantPurchaseReply,merchantPurchaseNarration} from './merchantDialogue';
+import {parseMerchantDiscountRequest,merchantPurchaseReply,merchantPurchaseNarration,merchantPurchaseRequest} from './merchantDialogue';
 
 describe('natural merchant conversation parsing',()=>{
  it.each([
@@ -31,9 +31,27 @@ describe('natural merchant conversation parsing',()=>{
 describe('completed merchant checkout',()=>{
  it('names actual purchased quantities in natural narration',()=>{
   const result=merchantPurchaseNarration('1 × Potion of Healing, 20 × Arrows');
-  expect(result).toContain('Potion of Healing');
-  expect(result).toContain('20 × Arrows');
-  expect(result).toContain('Anything else');
+  expect(result).toContain('potion of healing');
+  expect(result).toContain('arrows');
+  expect(result).not.toContain('20 × Arrows');
+  expect(result).toContain('Need anything else');
   expect(result).not.toContain('Purchase confirmed');
+ });
+});
+
+
+describe('in-world purchase dialogue',()=>{
+ it('renders a shopping cart as the character speaking, not a mechanical receipt',()=>{
+  const details='4 × Dagger, 1 × Shortbow, 1 × Studded Leather Armor, 1 × Burglar’s Pack, 1 × Quiver, 60 × Arrows, 1 × Disguise Kit, 1 × Gaming Set (Dice)';
+  const player=merchantPurchaseRequest(details);
+  expect(player).toMatch(/^I'll take four daggers, a shortbow/);
+  expect(player).toContain('60 arrows');
+  expect(player).toContain('a disguise kit');
+  expect(player).toContain('a suit of studded leather armor');
+  expect(player).not.toContain(' × ');
+  const reply=merchantPurchaseNarration(details);
+  expect(reply).toContain('dagger');
+  expect(reply).not.toContain(' × ');
+  expect(reply).not.toContain('purchases—');
  });
 });
