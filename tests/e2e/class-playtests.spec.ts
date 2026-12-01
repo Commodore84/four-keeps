@@ -1194,9 +1194,11 @@ test('iPhone opening has intentional loading, safe retry and one saved opening',
  await expect(opening).toContainText('Your adventure begins');
  await expect(page.getByRole('region',{name:'Adventuring consumables'})).toHaveCount(0);
  await expect(opening).toContainText('preparing your opening scene');
+ await expect(opening.getByRole('status',{name:'Dungeon Master activity'})).toBeVisible();
  await expect(page.getByLabel('Message the Dungeon Master')).toBeDisabled();
  await expect(page.getByRole('button',{name:'Send message to Dungeon Master'})).toBeDisabled();
  await expect(opening.getByRole('button',{name:'Try opening again'})).toBeVisible();
+ await expect(opening.getByRole('status',{name:'Dungeon Master activity'})).toHaveCount(0);
  expect(count).toBe(1);
  fail=false;
  await opening.getByRole('button',{name:'Try opening again'}).click();
