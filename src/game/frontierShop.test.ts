@@ -3,7 +3,7 @@ import {describe,it,expect} from 'vitest';
 import {merchantItemDescription,merchantItemFacts} from './merchantItemDetails';
 import {newCampaign,addExchange} from './campaign';
 import {beginAdventureSession} from './adventureSession';
-import {buyFrontierItem,frontierShopStock,frontierMerchantContext,formatFrontierPrice,parseFrontierPurchase,prepareMerchantPurchase,prepareMerchantCart,settleMerchantPurchase,cityShopStock,merchantCatalogFor,availableMerchants,merchantStockKey,merchantStockKeyForCampaign,merchantInitialStock,merchantRestockIntervalMinutes,walletCopper,remainingMerchantStock,merchantCatalog,isMerchantBrowseRequest,isEstablishedMerchantConversation,merchantInvitationIsCurrent,trackMerchantConversation,acceptsMerchantBrowseInvitation,approveMerchantDiscount,isMerchantPurchaseRequest,classifyMerchantIntent,merchantNegotiationTarget,beginMerchantNegotiation,resolveMerchantNegotiation,merchantDiscountDC,beginCartNegotiation,resolveCartNegotiation,merchantResaleOffer,sellMerchantEquipment} from './frontierShop';
+import {buyFrontierItem,frontierShopStock,frontierMerchantContext,formatFrontierPrice,parseFrontierPurchase,prepareMerchantPurchase,prepareMerchantCart,settleMerchantPurchase,cityShopStock,merchantCatalogFor,availableMerchants,merchantStockKey,merchantStockKeyForCampaign,merchantInitialStock,merchantRestockIntervalMinutes,walletCopper,remainingMerchantStock,merchantCatalog,isMerchantBrowseRequest,isEstablishedMerchantConversation,merchantInvitationIsCurrent,trackMerchantConversation,acceptsMerchantBrowseInvitation,approveMerchantDiscount,isMerchantPurchaseRequest,classifyMerchantIntent,isContextualMerchantBrowseRequest,merchantNegotiationTarget,beginMerchantNegotiation,resolveMerchantNegotiation,merchantDiscountDC,beginCartNegotiation,resolveCartNegotiation,merchantResaleOffer,sellMerchantEquipment} from './frontierShop';
 function fixture(){const c=newCampaign('Shop','shop-test');return beginAdventureSession({...c,merchantSettlementTier:'town',characterIdentity:{name:'Test',speciesId:'elf',backgroundId:'sage',classId:'rogue',draftId:'draft',pronouns:'',appearance:'',personality:'',backstory:''},inventoryLedger:{currency:{GP:10,SP:0,CP:0,EP:0,PP:0},gear:[]}})}
 describe('merchant purchases use actual stock rather than an arbitrary 20-unit limit',()=>{
  it('sells ammunition only in complete SRD packs',()=>{
@@ -558,5 +558,19 @@ describe('2024 mundane equipment resale',()=>{
  });
  it('refuses sale when merchant is not open',()=>{
   expect(()=>merchantResaleOffer({...seller(),merchantShopOpen:false},'Dagger',1)).toThrow(/open/i);
+ });
+});
+
+
+describe('contextual merchant browsing intent',()=>{
+ it('recognizes natural browsing requests in a merchant conversation',()=>{
+  expect(isContextualMerchantBrowseRequest("Nice to know. I'm gonna look around a bit, see what you have.")).toBe(true);
+  expect(isContextualMerchantBrowseRequest('I will look around the shop.')).toBe(true);
+  expect(isContextualMerchantBrowseRequest('Let me see what you have.')).toBe(true);
+ });
+ it('does not confuse finding a service or wandering the world with browsing stock',()=>{
+  expect(isContextualMerchantBrowseRequest('I look around town for a leatherworker to make an arm warmer.')).toBe(false);
+  expect(isContextualMerchantBrowseRequest('Look around the harbor for any clues.')).toBe(false);
+  expect(isContextualMerchantBrowseRequest('Can I look around for where I could get a leather arm warmer made?')).toBe(false);
  });
 });
