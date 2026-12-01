@@ -1639,6 +1639,36 @@ test('Dasahi merchant offer opens catalog on affirmative reply without a Shop bu
  await page.screenshot({path:'test-results/dasahi-browse-shop.png',fullPage:true});
 });
 
+test('natural look-around request opens merchant catalog instead of dumping stock into DM conversation',async({page})=>{
+ test.setTimeout(90000);
+ await createAndImport(page,'rogue');
+ await navigate(page,'Adventure');
+ await page.evaluate(()=>{localStorage.setItem('four-keeps-access-code','browser-test-code');localStorage.setItem('four-keeps-dm-mode','on');});
+ let dmCalls=0;
+ await page.route('**/api/dm',async route=>{
+  dmCalls++;
+  await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({narration:"The merchant smiles from behind the counter. 'Have a look around if you like.'",worldUpdates:{},newFacts:[]})});
+ });
+ await page.reload();
+ await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+ await page.getByRole('button',{name:'Continue Adventure'}).click();
+ await expect.poll(async()=> (await saved(page))?.journal?.some((entry:any)=>entry.id?.endsWith('-dm-opening'))).toBe(true);
+ const before=await saved(page);
+ const calls=dmCalls;
+ await page.getByLabel('Message the Dungeon Master').fill("Nice to know. I'm gonna look around a bit, see what you have.");
+ await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
+ const shop=page.getByRole('region',{name:'Adventure storefront'});
+ await expect(shop).toBeVisible();
+ await expect(shop.getByPlaceholder('Search items')).toBeVisible();
+ expect(dmCalls).toBe(calls);
+ const after=await saved(page);
+ expect(after.merchantShopOpen).toBe(true);
+ expect(after.inventoryLedger).toEqual(before.inventoryLedger);
+ const lastDm=[...after.journal].reverse().find((entry:any)=>entry.kind==='dm')?.text??'';
+ expect(lastDm).toContain('Have a look');
+ expect(lastDm).not.toMatch(/\b(?:cp each|available\)|price list|200 cp|12 available)\b/i);
+});
+
 test('iPhone persistent Dasahi merchant dialogue opens catalog after long chat and reload',async({page})=>{
  test.setTimeout(120000);
  await createAndImport(page,'rogue');
