@@ -2081,7 +2081,9 @@ test('Anchamida calendar follows the adventure and opens seasonal holidays witho
  await expect(calendar).toContainText('Firstlight');
  await calendar.getByRole('button',{name:'View Anchamida calendar'}).click();
  const details=calendar.getByLabel('Anchamida calendar details');
- await expect(details).toContainText('Four six-hour periods: Firstlight, Highsun, Eventide, Nightwatch');
+ await expect(details).toContainText('Watches (6h each): Firstlight · Highsun · Eventide · Nightwatch');
+ await expect(details).not.toHaveCSS('overflow-y','auto');
+ await expect(details).not.toHaveCSS('max-height','256px');
  await expect(details).toContainText('Hearthwake');
  await expect(details).toContainText('The Greening');
  await expect(details).toContainText('The Grand Fair');
