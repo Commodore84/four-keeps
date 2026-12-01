@@ -79,7 +79,7 @@ export function MerchantShop({campaign,saving,onClose,onPrepare,onRevise,onSettl
  });
  const grouped=Object.entries(visible.reduce<Record<string,typeof visible>>((groups,line)=>{const name=merchantCategory(line.item);(groups[name]??=[]).push(line);return groups;},{})).map(([group,entries])=>[group,entries.sort((a,b)=>sort==='name'?a.item.name.localeCompare(b.item.name):((a.unit-b.unit)*(sort==='price-up'?1:-1)||a.item.name.localeCompare(b.item.name)))] as [string,typeof visible]).sort(([a],[b])=>a.localeCompare(b));
  const categoryNames=grouped.map(([name])=>name);
- const categorySignature=categoryNames.join('\\u001f');
+ const categorySignature=categoryNames.join('\u001f');
  const syncCategoryFromInventory=()=>{
   const container=inventoryRef.current;
   if(!container||!categoryNames.length)return;
