@@ -1652,6 +1652,16 @@ test('iPhone persistent Dasahi merchant dialogue opens catalog after long chat a
  await page.getByLabel('Message the Dungeon Master').fill('Not sure, what do you have?');
  await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
  await expect(page.getByRole('region',{name:'Adventure storefront'})).toBeVisible();
+ const shop=page.getByRole('region',{name:'Adventure storefront'});
+ await expect(shop.getByRole('button',{name:'Training warning for Chain Mail'})).toBeVisible();
+ await expect(shop.getByRole('button',{name:'Training warning for Leather Armor'})).toHaveCount(0);
+ await shop.getByRole('button',{name:'Training warning for Chain Mail'}).click();
+ await expect(shop.getByLabel('Chain Mail training explanation')).toContainText('Heavy Armor training');
+ await shop.getByRole('button',{name:'Training warning for Chain Mail'}).click();
+ await expect(shop.getByLabel('Chain Mail training explanation')).toHaveCount(0);
+ await expect(shop.getByRole('button',{name:'Training warning for Longsword'})).toBeVisible();
+ await shop.getByRole('button',{name:'Training warning for Longsword'}).click();
+ await expect(shop.getByLabel('Longsword training explanation')).toContainText('do not add your Proficiency Bonus');
  expect(dmCalls).toBe(calls);
  expect((await saved(page)).inventoryLedger).toEqual(before.inventoryLedger);
  await page.screenshot({path:'test-results/persistent-dasahi-merchant-iphone.png',fullPage:true});
