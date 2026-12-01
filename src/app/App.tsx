@@ -44,6 +44,8 @@ import {MagicItemCompendium} from './MagicItemCompendium';
 import {magicWishlistNames} from '../game/magicWishlist';
 import {confirmCitySupplyOrder,isSupplierBrowseRequest} from '../game/merchantSupply';
 import {DMNarration,type NarrationSpeed} from './DMNarration';
+import {AdventureCalendar} from './AdventureCalendar';
+import {advanceProvisionsClock} from '../game/provisionsClock';
 import {authorizeQuestMagicSale,parseFrontierPurchase,prepareMerchantPurchase,prepareMerchantCart,settleMerchantPurchase,frontierShopStock,merchantStock,merchantCatalogFor,settlementTier,remainingMerchantStock,formatFrontierPrice,isMerchantNegotiationRequest,isMerchantPurchaseRequest,classifyMerchantIntent,isEstablishedMerchantConversation,merchantInvitationIsCurrent,trackMerchantConversation,acceptsMerchantBrowseInvitation,merchantNegotiationTarget,beginMerchantNegotiation,resolveMerchantNegotiation,beginCartNegotiation,resolveCartNegotiation} from '../game/frontierShop';
 import {classSummary} from '../game/creationClasses';
 import {completePlayerRest,playerLongRestWaitMinutes} from '../game/playerRecovery';
@@ -1362,7 +1364,7 @@ export function App() {
  defenders:current.bastion.defenders,facilities:current.bastion.facilities.map(f=>({name:f.name,kind:f.kind,size:f.size,zone:f.zone})).slice(0,30),
  orders:current.bastion.orders.slice(-6).map(o=>({type:o.type,request:o.request,status:o.status})),
  pendingEvents:current.bastion.events.slice(-4).map(e=>({name:e.name,roll:e.roll,turn:e.turn}))}:null, familiar:current.familiar ?? null, elapsedMinutes:current.elapsedMinutes ?? 0, concentration:current.concentration??null, spellEffects:(current.spellEffects??[]).slice(-12), recentEvents:current.journal.filter(e=>e.kind==='system').slice(-8).map(e=>e.text) }, history, worldFacts: memory.establishedFacts, world: current.world ?? emptyWorld(), anchamida:current.characterBuild?{predefined:anchamidaLocations.map(s=>({id:s.id,name:s.name,x:s.x,y:s.y,notes:s.notes})),discovered:current.mapDiscovered??[],dynamic:current.mapDynamicSites??[]}:null, adventureMemory:memory }) });
-      const result: { narration?: string; newFacts?: string[]; worldUpdates?: unknown; checkRequest?: { skill:string; tool?:string; mode:'normal'|'advantage'|'disadvantage'; reason:string; token:string;sceneCheck?:unknown } | null; combatStart?:{enemyName:string;battlefield?:unknown;templateId?:string}|null; npcRecruitmentOffer?:{name:string;classId:string;willing:true}|null; magicSaleOffer?:{buyer:string;questId:string;itemName:string;quantity:number;proceedsCp:number}|null; merchantDiscount?:{itemId:string;percent:number}|null; clarificationRequest?:{question:string}|null; travelDestination?:string|null; mapActions?:unknown; sceneAction?:unknown; error?: string } = await response.json();
+      const result: { timeAdvanceMinutes?:number; narration?: string; newFacts?: string[]; worldUpdates?: unknown; checkRequest?: { skill:string; tool?:string; mode:'normal'|'advantage'|'disadvantage'; reason:string; token:string;sceneCheck?:unknown } | null; combatStart?:{enemyName:string;battlefield?:unknown;templateId?:string}|null; npcRecruitmentOffer?:{name:string;classId:string;willing:true}|null; magicSaleOffer?:{buyer:string;questId:string;itemName:string;quantity:number;proceedsCp:number}|null; merchantDiscount?:{itemId:string;percent:number}|null; clarificationRequest?:{question:string}|null; travelDestination?:string|null; mapActions?:unknown; sceneAction?:unknown; error?: string } = await response.json();
       if (!response.ok || !result.narration) throw new Error(result.error || 'DM request failed');
       // Do not trust the network boundary to enforce mutually exclusive gameplay transitions.
       // A rejected response leaves the persisted pending action available for an exact-ID retry.
@@ -1415,6 +1417,13 @@ export function App() {
       }
       mapped=applyDmSceneAction(mapped,result.sceneAction,new Date().toISOString(),prepared.pendingAdventureAction?.message??message);
       if(sceneCheck)mapped={...mapped,pendingSceneCheck:sceneCheck};
+      // The DM can adjudicate elapsed conversational time; travel and rests use their own rules.
+      // Apply only to a completed action with no pending roll or automated movement.
+      const dmMinutes=result.timeAdvanceMinutes;
+      if(!result.checkRequest&&!result.clarificationRequest&&!result.travelDestination&&!result.combatStart&&
+         typeof dmMinutes==='number'&&Number.isInteger(dmMinutes)&&dmMinutes>0&&dmMinutes<=1440){
+        mapped=advanceProvisionsClock(mapped,{...mapped,elapsedMinutes:(mapped.elapsedMinutes??0)+dmMinutes});
+      }
       mapped=trackMerchantConversation(mapped,message,result.narration);
       if(aiSession&&result.npcRecruitmentOffer&&!result.clarificationRequest&&!result.checkRequest&&
          !result.combatStart&&!result.travelDestination){
@@ -2279,6 +2288,7 @@ export function App() {
     <div className="mx-auto flex h-full w-full max-w-3xl flex-col overflow-hidden">
       <header className={sceneMode?'relative z-50 shrink-0 border-b border-white/10 bg-ink/95 px-3 pb-1.5 pt-[max(.45rem,env(safe-area-inset-top))] backdrop-blur':'relative z-50 shrink-0 border-b border-white/10 bg-ink/95 px-5 pb-4 pt-[max(1.2rem,env(safe-area-inset-top))] backdrop-blur'}>
         <div className="flex items-center justify-between gap-3"><div><div className="flex items-center gap-2"><button type="button" aria-label="Open navigation menu" aria-expanded={navigationOpen} aria-controls="four-keeps-navigation" onClick={()=>setNavigationOpen(open=>!open)} className="rounded-lg border border-white/20 p-2 text-gold" title="Navigate"><img src="/four-keeps-emblem.svg" alt="" aria-hidden="true" className="h-[26px] w-[26px] object-contain" /></button><h1 className={sceneMode?"text-base font-semibold tracking-tight text-parchment":"text-xl font-semibold tracking-tight text-parchment"}>Four Keeps</h1>{campaign?.combatLab&&!sceneMode&&<span aria-label="Combat Lab session" className="ml-1 rounded border border-gold/35 px-1.5 py-0.5 text-[10px] font-semibold text-gold" title={'Test encounter · '+campaign.combatLab.seed}>TEST<span className="sr-only"> · Seed: {campaign.combatLab.seed}</span></span>}</div></div></div>
+        {activeView==='adventure'&&campaign&&<AdventureCalendar elapsedMinutes={campaign.elapsedMinutes??0}/>}
         {navigationOpen&&<button type="button" aria-label="Close navigation menu" onClick={()=>setNavigationOpen(false)} className="fixed inset-0 z-20 h-dvh w-screen cursor-default bg-transparent" />}
         {navigationOpen&&<nav id="four-keeps-navigation" aria-label="Primary navigation" className="absolute left-4 top-full z-30 mt-1 w-56 rounded-xl border border-gold/30 bg-panel p-2 shadow-2xl">
           {orderedTabs.map(({id,label,Icon})=><button key={id} type="button" onClick={()=>{

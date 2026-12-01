@@ -2071,3 +2071,49 @@ test('iPhone carried Dagger can be drawn for a stab then stowed to shoot a held 
  expect((await readScopedLab(page,original.id)).combat.weaponHands).toEqual({main:'shortbow'});
  expect((await readAllCampaigns(page))[0]).toEqual(original);
 });
+
+test('Anchamida calendar follows the adventure and opens seasonal holidays without a live clock',async({page})=>{
+ await page.goto('/four-keeps/');
+ await createLegacyCampaign(page,'Anchamida calendar test');
+ await navigate(page,'Adventure');
+ const calendar=page.getByRole('region',{name:'Anchamida calendar'});
+ await expect(calendar).toContainText('1 Frosthold, 472');
+ await expect(calendar).toContainText('Firstlight');
+ await calendar.getByRole('button',{name:'View Anchamida calendar'}).click();
+ const details=calendar.getByLabel('Anchamida calendar details');
+ await expect(details).toContainText('Four six-hour periods: Firstlight, Highsun, Eventide, Nightwatch');
+ await expect(details).toContainText('Hearthwake');
+ await expect(details).toContainText('The Greening');
+ await expect(details).toContainText('The Grand Fair');
+ await expect(details).toContainText('Veilfall');
+ await calendar.getByRole('button',{name:'View Anchamida calendar'}).click();
+ await expect(details).toHaveCount(0);
+ await page.reload();
+ await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+ await page.getByRole('button',{name:'Continue Adventure'}).click();
+ await expect(page.getByRole('region',{name:'Anchamida calendar'})).toContainText('1 Frosthold, 472');
+});
+
+
+test('DM-adjudicated time advances the visible watch and persists after reload',async({page})=>{
+ await page.goto('/four-keeps/');
+ await createLegacyCampaign(page,'Anchamida time adjudication test');
+ await page.evaluate(()=>{
+  localStorage.setItem('four-keeps-access-code','browser-test-code');
+  localStorage.setItem('four-keeps-dm-mode','on');
+ });
+ await page.route('**/api/dm',route=>route.fulfill({status:200,contentType:'application/json',
+  body:JSON.stringify({narration:'The market bustle rises around you as the day advances.',timeAdvanceMinutes:360,newFacts:[],worldUpdates:{}})}));
+ await page.reload();
+ await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+ await page.getByRole('button',{name:'Continue Adventure'}).click();
+ const calendar=page.getByRole('region',{name:'Anchamida calendar'});
+ await expect(calendar).toContainText('Firstlight');
+ await page.getByLabel('Message the Dungeon Master').fill('I spend the morning exploring the stalls.');
+ await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
+ await expect(calendar).toContainText('Highsun');
+ await page.reload();
+ await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+ await page.getByRole('button',{name:'Continue Adventure'}).click();
+ await expect(page.getByRole('region',{name:'Anchamida calendar'})).toContainText('Highsun');
+});
