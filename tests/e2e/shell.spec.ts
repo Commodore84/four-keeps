@@ -2153,8 +2153,13 @@ test('DM-adjudicated time advances the visible watch and persists after reload',
  await page.getByLabel('Message the Dungeon Master').fill('I spend the morning exploring the stalls.');
  await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
  await expect(page.getByRole('status',{name:'Dungeon Master activity'})).toBeVisible();
+ const indicator=page.getByRole('status',{name:'Dungeon Master activity'});
+ await expect(indicator).not.toContainText('thinking');
+ await expect(indicator).toHaveCSS('width','80px');
+ await expect(page.getByText('The Dungeon Master is thinking…')).toHaveCount(0);
  await expect(calendar).toContainText('Highsun');
  await expect(page.getByRole('status',{name:'Dungeon Master activity'})).toHaveCount(0);
+ await expect(page.getByText('The DM replied. Conversation saved locally.')).toHaveCount(0);
  await page.reload();
  await page.getByRole('button',{name:'Campaigns',exact:true}).click();
  await page.getByRole('button',{name:'Continue Adventure'}).click();
