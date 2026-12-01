@@ -2171,8 +2171,8 @@ test('DM-adjudicated time advances the visible watch and persists after reload',
  expect(geometry.dockBottom).toBeLessThanOrEqual(geometry.viewport+1);
  expect(geometry.dockBottom).toBeGreaterThan(geometry.viewport-2);
  expect(geometry.loadingAbove).toBe(true);
- expect(geometry.insetLeft).toBeGreaterThanOrEqual(15);
- expect(geometry.insetRight).toBeGreaterThanOrEqual(15);
+ expect(geometry.insetLeft).toBeGreaterThanOrEqual(19);
+ expect(geometry.insetRight).toBeGreaterThanOrEqual(19);
  expect(geometry.inlineSafeAreaRule).toContain('env(safe-area-inset-bottom) - 20px');
  expect(geometry.remainingBottom).toBeGreaterThanOrEqual(5);
  expect(geometry.remainingBottom).toBeLessThanOrEqual(12);
