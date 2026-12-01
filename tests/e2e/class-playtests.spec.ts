@@ -909,6 +909,8 @@ test('merchant catalog reflects finite stock and refuses unavailable quantities'
  const input=page.getByLabel('Message the Dungeon Master');
  const send=page.getByRole('button',{name:'Send message to Dungeon Master'});
  await input.fill('What do you sell?');await send.click();
+ await expect(page.getByRole('button',{name:'Browse shop'})).toBeVisible();
+ await page.getByRole('button',{name:'Browse shop'}).click();
  await expect(page.getByLabel('Dasahi marketplace').getByLabel('Current merchant')).toContainText('General');
  await expect(page.getByLabel('Dasahi marketplace').getByLabel('Dagger',{exact:true})).toContainText('12 in stock');
  await page.getByLabel('Dasahi marketplace').getByRole('button',{name:'Leave shop'}).click();
@@ -1295,6 +1297,9 @@ test('iPhone Dasahi opening offers a voluntary waterfront store with readable di
  const input=page.getByLabel('Message the Dungeon Master');
  await input.fill('Can I take a look at your goods?');
  await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
+ await expect(page.getByRole('button',{name:'Browse shop'})).toBeVisible();
+ await expect(page.getByLabel('Dasahi marketplace')).toHaveCount(0);
+ await page.getByRole('button',{name:'Browse shop'}).click();
  await expect(page.getByLabel('Dasahi marketplace')).toBeVisible();
  const inventory=page.getByRole('region',{name:'Merchant inventory'});
  await expect(inventory).toHaveCSS('overflow-y','auto');
@@ -1377,6 +1382,8 @@ test('iPhone city supplier ordering confirms, persists, delivers and collects on
  const input=page.getByLabel('Message the Dungeon Master');
  await input.fill('Can the blacksmith special-order a dagger that is out of stock?');
  await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
+ await expect(page.getByRole('button',{name:'Browse shop'})).toBeVisible();
+ await page.getByRole('button',{name:'Browse shop'}).click();
  const shop=page.getByLabel('Dasahi marketplace');
  await expect(shop).toBeVisible();
  await expect(shop.getByLabel('City supplier orders')).toContainText('Dagger');
@@ -1638,11 +1645,14 @@ test('Dasahi merchant offer opens catalog on affirmative reply without a Shop bu
  await page.getByRole('button',{name:'Campaigns',exact:true}).click();
  await page.getByRole('button',{name:'Continue Adventure'}).click();
  await expect.poll(async()=> (await saved(page))?.journal?.some((entry:any)=>entry.id?.endsWith('-dm-opening'))).toBe(true);
- await expect(page.getByRole('button',{name:'Browse Shop'})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Browse shop'})).toHaveCount(0);
  const before=await saved(page);
  const calls=dmCalls;
  await page.getByLabel('Message the Dungeon Master').fill('Yes please');
  await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
+ await expect(page.getByRole('button',{name:'Browse shop'})).toBeVisible();
+ await expect(page.getByRole('region',{name:'Adventure storefront'})).toHaveCount(0);
+ await page.getByRole('button',{name:'Browse shop'}).click();
  await expect(page.getByRole('region',{name:'Adventure storefront'})).toBeVisible();
  await expect(page.getByPlaceholder('Search items')).toBeVisible();
  await expect(page.getByLabel('Compact purchase summary')).toBeVisible();
@@ -1689,6 +1699,9 @@ test('iPhone persistent Dasahi merchant dialogue opens catalog after long chat a
  const calls=dmCalls;
  await page.getByLabel('Message the Dungeon Master').fill('Not sure, what do you have?');
  await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
+ await expect(page.getByRole('button',{name:'Browse shop'})).toBeVisible();
+ await expect(page.getByRole('region',{name:'Adventure storefront'})).toHaveCount(0);
+ await page.getByRole('button',{name:'Browse shop'}).click();
  await expect(page.getByRole('region',{name:'Adventure storefront'})).toBeVisible();
  const shop=page.getByRole('region',{name:'Adventure storefront'});
  await expect(shop.getByRole('button',{name:'Training warning for Chain Mail'})).toBeVisible();
