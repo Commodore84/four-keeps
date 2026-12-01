@@ -1662,6 +1662,23 @@ test('iPhone persistent Dasahi merchant dialogue opens catalog after long chat a
  await expect(shop.getByRole('button',{name:'Training warning for Longsword'})).toBeVisible();
  await shop.getByRole('button',{name:'Training warning for Longsword'}).click();
  await expect(shop.getByLabel('Longsword training explanation')).toContainText('do not add your Proficiency Bonus');
+ const inventory=shop.getByRole('region',{name:'Merchant inventory'});
+ const categoryNav=shop.getByRole('navigation',{name:'Jump to merchandise sections'});
+ const camping=categoryNav.getByRole('button',{name:/^Camping and provisions/});
+ await inventory.evaluate(container=>{
+  const section=container.querySelector('section[aria-label="Camping and provisions"]');
+  if(!section)throw Error('Camping section missing');
+  container.scrollTop+=section.getBoundingClientRect().top-container.getBoundingClientRect().top;
+ });
+ await expect(camping).toHaveAttribute('aria-current','location');
+ await expect.poll(()=>camping.evaluate(el=>{const rect=el.getBoundingClientRect();const nav=el.parentElement!.getBoundingClientRect();return rect.left>=nav.left-1&&rect.right<=nav.right+1;})).toBe(true);
+ const ammo=categoryNav.getByRole('button',{name:/^Ammunition/});
+ await inventory.evaluate(container=>{container.scrollTop=0;});
+ await expect(ammo).toHaveAttribute('aria-current','location');
+ await camping.click();
+ await expect(camping).toHaveAttribute('aria-current','location');
+ await expect.poll(()=>inventory.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
+
  expect(dmCalls).toBe(calls);
  expect((await saved(page)).inventoryLedger).toEqual(before.inventoryLedger);
  await page.screenshot({path:'test-results/persistent-dasahi-merchant-iphone.png',fullPage:true});
