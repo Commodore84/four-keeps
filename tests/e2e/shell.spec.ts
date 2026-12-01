@@ -2156,6 +2156,26 @@ test('DM-adjudicated time advances the visible watch and persists after reload',
  const indicator=page.getByRole('status',{name:'Dungeon Master activity'});
  await expect(indicator).not.toContainText('thinking');
  await expect(indicator).toHaveCSS('width','80px');
+ const dock=page.getByLabel('Adventure message dock');
+ const geometry=await dock.evaluate(el=>{
+  const form=el.querySelector('form')!;
+  const field=el.querySelector('textarea')!;
+  const send=el.querySelector('button[type=submit]')!;
+  const indicator=el.querySelector('[aria-label="Dungeon Master activity"]')!;
+  const wrapper=el.getBoundingClientRect(),input=form.getBoundingClientRect(),fieldRect=field.getBoundingClientRect(),sendRect=send.getBoundingClientRect(),loading=indicator.getBoundingClientRect();
+  return {dockBottom:wrapper.bottom,viewport:window.innerHeight,loadingAbove:loading.bottom<=input.top,
+   insetLeft:fieldRect.left-wrapper.left,insetRight:wrapper.right-sendRect.right,
+   inputBottom:input.bottom,remainingBottom:wrapper.bottom-input.bottom,
+   scrollInside:el.scrollHeight>el.clientHeight};
+ });
+ expect(geometry.dockBottom).toBeLessThanOrEqual(geometry.viewport+1);
+ expect(geometry.dockBottom).toBeGreaterThan(geometry.viewport-2);
+ expect(geometry.loadingAbove).toBe(true);
+ expect(geometry.insetLeft).toBeGreaterThanOrEqual(15);
+ expect(geometry.insetRight).toBeGreaterThanOrEqual(15);
+ expect(geometry.remainingBottom).toBeGreaterThanOrEqual(10);
+ expect(geometry.scrollInside).toBe(false);
+ await page.screenshot({path:'test-results/compact-bottom-composer.png'});
  await expect(page.getByText('The Dungeon Master is thinking…')).toHaveCount(0);
  await expect(calendar).toContainText('Highsun');
  await expect(page.getByRole('status',{name:'Dungeon Master activity'})).toHaveCount(0);
