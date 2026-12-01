@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {parseMerchantDiscountRequest,merchantPurchaseReply} from './merchantDialogue';
+import {parseMerchantDiscountRequest,merchantPurchaseReply,merchantPurchaseNarration} from './merchantDialogue';
 
 describe('natural merchant conversation parsing',()=>{
  it.each([
@@ -25,5 +25,15 @@ describe('natural merchant conversation parsing',()=>{
  });
  it.each(['Could I have 10% off?','Maybe later','I would buy it for 8 GP'])('%s',message=>{
   expect(merchantPurchaseReply(message)).toBeNull();
+ });
+});
+
+describe('completed merchant checkout',()=>{
+ it('names actual purchased quantities in natural narration',()=>{
+  const result=merchantPurchaseNarration('1 × Potion of Healing, 20 × Arrows');
+  expect(result).toContain('Potion of Healing');
+  expect(result).toContain('20 × Arrows');
+  expect(result).toContain('Anything else');
+  expect(result).not.toContain('Purchase confirmed');
  });
 });
