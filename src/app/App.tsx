@@ -45,6 +45,7 @@ import {magicWishlistNames} from '../game/magicWishlist';
 import {confirmCitySupplyOrder,isSupplierBrowseRequest} from '../game/merchantSupply';
 import {DMNarration,type NarrationSpeed} from './DMNarration';
 import {AdventureCalendar} from './AdventureCalendar';
+import {DmActivityBar} from './DmActivityBar';
 import {advanceProvisionsClock} from '../game/provisionsClock';
 import {authorizeQuestMagicSale,parseFrontierPurchase,prepareMerchantPurchase,prepareMerchantCart,settleMerchantPurchase,frontierShopStock,merchantStock,merchantCatalogFor,settlementTier,remainingMerchantStock,formatFrontierPrice,isMerchantNegotiationRequest,isMerchantPurchaseRequest,classifyMerchantIntent,isEstablishedMerchantConversation,merchantInvitationIsCurrent,trackMerchantConversation,acceptsMerchantBrowseInvitation,merchantNegotiationTarget,beginMerchantNegotiation,resolveMerchantNegotiation,beginCartNegotiation,resolveCartNegotiation} from '../game/frontierShop';
 import {classSummary} from '../game/creationClasses';
@@ -197,7 +198,7 @@ const tabs = [
   { id: 'development', label: 'Developer', Icon: Blocks },
 ] as const satisfies ReadonlyArray<{id:NavigationTabId;label:string;Icon:typeof House}>;
 
-function Adventure({ campaign, fullHistory, onToggleHistory, onAdventureChange, onTacticalDm, onInspectScene, onStartOpening, onRetryAction, onShopClose, onShopPrepare, onShopRevise, onShopSettle, onShopDiscuss, onUsePotion, saving, openingError, narrationSpeed, showDmRecommendations=true, development = false }: { campaign: Campaign | null; fullHistory: boolean; onToggleHistory: () => void; onAdventureChange:(next:Campaign,message:string)=>Promise<boolean>|boolean|void; onTacticalDm:(message?:string)=>Promise<void>; onInspectScene:(message:string)=>void; onStartOpening:()=>Promise<void>; onRetryAction:()=>Promise<void>; onShopClose:()=>Promise<void>; onShopPrepare:(items:{itemId:string;quantity:number}[],merchant:import('../game/frontierShop').MerchantType)=>Promise<void>; onShopRevise:(items:{itemId:string;quantity:number}[])=>Promise<void>;onShopSettle:(confirmed:boolean)=>Promise<void>; onShopDiscuss:(items:{itemId:string;quantity:number}[],merchant:import('../game/frontierShop').MerchantType)=>Promise<void>; onUsePotion:(request:Omit<HealingPotionRequest,'rollDie'>)=>Promise<boolean>; saving:boolean; openingError:string|null; narrationSpeed:NarrationSpeed;showDmRecommendations?:boolean; development?:boolean }) {
+function Adventure({ campaign, fullHistory, onToggleHistory, onAdventureChange, onTacticalDm, onInspectScene, onStartOpening, onRetryAction, onShopClose, onShopPrepare, onShopRevise, onShopSettle, onShopDiscuss, onUsePotion, saving, dmThinking, openingError, narrationSpeed, showDmRecommendations=true, development = false }: { campaign: Campaign | null; fullHistory: boolean; onToggleHistory: () => void; onAdventureChange:(next:Campaign,message:string)=>Promise<boolean>|boolean|void; onTacticalDm:(message?:string)=>Promise<void>; onInspectScene:(message:string)=>void; onStartOpening:()=>Promise<void>; onRetryAction:()=>Promise<void>; onShopClose:()=>Promise<void>; onShopPrepare:(items:{itemId:string;quantity:number}[],merchant:import('../game/frontierShop').MerchantType)=>Promise<void>; onShopRevise:(items:{itemId:string;quantity:number}[])=>Promise<void>;onShopSettle:(confirmed:boolean)=>Promise<void>; onShopDiscuss:(items:{itemId:string;quantity:number}[],merchant:import('../game/frontierShop').MerchantType)=>Promise<void>; onUsePotion:(request:Omit<HealingPotionRequest,'rollDie'>)=>Promise<boolean>; saving:boolean; dmThinking:boolean; openingError:string|null; narrationSpeed:NarrationSpeed;showDmRecommendations?:boolean; development?:boolean }) {
   const endRef = useRef<HTMLDivElement>(null);
   const shopRef = useRef<HTMLDivElement>(null);
   useEffect(()=>{if(campaign?.merchantShopOpen && campaign.adventureSession?.site==='frontier' && campaign.adventureSession.status==='exploring')shopRef.current?.scrollIntoView({behavior:'instant',block:'start'});},[campaign?.merchantShopOpen,campaign?.adventureSession?.site,campaign?.adventureSession?.status]);
@@ -244,7 +245,7 @@ function Adventure({ campaign, fullHistory, onToggleHistory, onAdventureChange, 
       <BookOpen aria-hidden="true" className="mx-auto mb-5 text-gold" size={30}/>
       <h2 className="font-serif text-2xl text-parchment">Your adventure begins</h2>
       <p className="mt-2 text-sm text-gold/80">{campaign.location||'Anchamida'} · {campaign.characterIdentity.name||'Your character'}</p>
-      {openingError ? <div role="alert" className="mt-8 space-y-4"><p className="text-sm text-parchment/85">{openingError} Your campaign is saved.</p><button type="button" disabled={saving} onClick={()=>void onStartOpening()} className="rounded-lg border border-gold/40 px-5 py-3 text-gold disabled:opacity-50">Try opening again</button></div> : <div role="status" className="mt-8 space-y-3"><p className="text-sm text-parchment/85">The Dungeon Master is preparing your opening scene…</p><p className="text-xs text-parchment/55">Your story will appear here when it's ready.</p></div>}
+      {openingError ? <div role="alert" className="mt-8 space-y-4"><p className="text-sm text-parchment/85">{openingError} Your campaign is saved.</p><button type="button" disabled={saving} onClick={()=>void onStartOpening()} className="rounded-lg border border-gold/40 px-5 py-3 text-gold disabled:opacity-50">Try opening again</button></div> : <div role="status" className="mt-8 space-y-3"><DmActivityBar label="The Dungeon Master is preparing your opening scene…"/><p className="text-xs text-parchment/55">Your story will appear here when it's ready.</p></div>}
     </section>}
     {campaign?.pendingAdventureAction && !campaign.pendingClarification && <p role="status" className="text-sm text-gold">Unfinished action saved: {campaign.pendingAdventureAction.message}. <button type="button" disabled={saving} onClick={()=>void onRetryAction()} className="underline text-gold">Retry saved action</button></p>}
     {allTurns.length > 6 && <button type="button" onClick={onToggleHistory} className="w-full rounded-lg border border-gold/30 px-4 py-3 text-sm text-gold">{fullHistory ? "Show recent conversation" : "View full conversation history ("+allTurns.length+" messages)"}</button>}
@@ -265,6 +266,7 @@ function Adventure({ campaign, fullHistory, onToggleHistory, onAdventureChange, 
       <div className="flex gap-2"><button type="button" disabled={saving||!!campaign.pendingCheck} onClick={()=>void onShopSettle(true)} className="rounded-lg bg-gold text-ink px-3 py-2">Confirm Purchase</button><button type="button" disabled={saving||!!campaign.pendingCheck} onClick={()=>void onShopSettle(false)} className="rounded-lg border px-3 py-2">Cancel Order</button></div>
     </section>}
     {campaign?.merchantShopOpen && campaign.adventureSession?.site==='frontier' && campaign.adventureSession.status==='exploring' && <div ref={shopRef}><MerchantShop showDmRecommendations={showDmRecommendations} campaign={campaign} saving={saving} onClose={onShopClose} onPrepare={onShopPrepare} onRevise={onShopRevise} onSettle={onShopSettle} onDiscuss={onShopDiscuss} onSupplyChange={onAdventureChange}/></div>}
+    {dmThinking&&(!campaign?.characterIdentity||allTurns.length>0)&&<DmActivityBar/>}
     <div ref={endRef}/>
   </section>;
 }
@@ -645,6 +647,13 @@ export function App() {
   const [newTitle, setNewTitle] = useState('The Forgotten Keep');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [dmPendingRequests,setDmPendingRequests]=useState(0);
+  async function requestDm(input:RequestInit):Promise<Response>{
+    setDmPendingRequests(n=>n+1);
+    try{return await fetch('/api/dm',input);}
+    finally{setDmPendingRequests(n=>Math.max(0,n-1));}
+  }
+
   const restoringPracticeRef=useRef<string|null>(null);
   const postCombatAttemptRef=useRef<string|null>(null);
   const postCombatMigrationRef=useRef<string|null>(null);
@@ -913,7 +922,7 @@ export function App() {
       }
       const history = locked.journal.filter(entry => entry.kind === 'player' || entry.kind === 'dm').slice(-12)
         .map(entry => ({ role: entry.kind === 'player' ? 'user' : 'assistant', content: entry.text }));
-      const response = await fetch('/api/dm', { method:'POST', headers:{ 'Content-Type':'application/json','x-four-keeps-access':accessCode },
+      const response = await requestDm({ method:'POST', headers:{ 'Content-Type':'application/json','x-four-keeps-access':accessCode },
         body:JSON.stringify({ checkToken:pending.token, dice, luckyUsed:usingLucky, character:locked.character ?? prototypeNighthawk, gameState:{ questPayouts:locked.questPayouts??[],magicWishlist:magicWishlistNames(locked.id),scene:adventureMemory(locked).scene,...campaignPlayerContext(locked),partyAllies:partyAdventureContext(locked).members,partyInteractions:partyInteractionBrief(locked), familiar:locked.familiar ?? null, elapsedMinutes:locked.elapsedMinutes ?? 0, concentration:locked.concentration??null, spellEffects:(locked.spellEffects??[]).slice(-12), recentEvents:locked.journal.filter(e=>e.kind==='system').slice(-8).map(e=>e.text) }, history, worldFacts:locked.worldFacts ?? [], world:locked.world ?? emptyWorld() }) });
       const result: { narration?:string; newFacts?:string[]; worldUpdates?:unknown; combatStart?:{enemyName:string;templateId?:string;battlefield?:unknown}|null;checkResult?:{skill:string;tool?:string;npcId?:string;mode:'normal'|'advantage'|'disadvantage';luckyUsed?:boolean;dice:number[];kept:number;modifier:number;total:number;success:boolean}; error?:string; sceneAction?:unknown } = await response.json();
       if (!response.ok || !result.narration || !result.checkResult) throw new Error(result.error || 'Check resolution failed');
@@ -1010,7 +1019,7 @@ export function App() {
       const message=outcome==='purchased'
         ?'The player has completed a purchase with the current merchant. The purchase is ALREADY final and paid: '+details+'. Continue the established in-world conversation naturally, with the merchant or surroundings responding. Do not give a receipt, list items or totals, explain game mechanics, or process the purchase again.'
         :'The player has decided against the pending purchase. Nothing was bought or charged. Continue the existing in-world merchant conversation naturally rather than narrating a cancellation receipt. Do not change the transaction or game state.';
-      const response=await fetch('/api/dm',{method:'POST',headers:{'Content-Type':'application/json','x-four-keeps-access':accessCode},
+      const response=await requestDm({method:'POST',headers:{'Content-Type':'application/json','x-four-keeps-access':accessCode},
         body:JSON.stringify({message,character:statsWithTemporaryEffects(next)??prototypeNighthawk,
           gameState:{...campaignPlayerContext(next),merchant:frontierMerchantContext(next),location:next.location,characterIdentity:next.characterIdentity??null,
             adventureSession:next.adventureSession??null,scene:memory.scene,elapsedMinutes:next.elapsedMinutes??0},
@@ -1057,7 +1066,7 @@ export function App() {
     adventureRequestRef.current=true;
     setSaving(true);
     try{
-      const response=await fetch('/api/dm',{method:'POST',headers:{'Content-Type':'application/json','x-four-keeps-access':accessCode},
+      const response=await requestDm({method:'POST',headers:{'Content-Type':'application/json','x-four-keeps-access':accessCode},
         body:JSON.stringify({message:message?.trim()||'Choose the active NPC’s actions and end their turn when finished.',tacticalTurn:true,
          character:statsWithTemporaryEffects(current)??prototypeNighthawk,world:current.world??emptyWorld(),
          gameState:{...campaignPlayerContext(current),partyAllies:partyAdventureContext(current).members,partyDecision:npcDecisionBrief(current),tactical:{scenario:state.scenario,actors:state.actors,round:battle.round,
@@ -1227,7 +1236,7 @@ export function App() {
     setSaving(true);setNotice('The Dungeon Master is evaluating your rest request…');
     try {
       const history=campaign.journal.filter(e=>e.kind==='player'||e.kind==='dm').slice(-12).map(e=>({role:e.kind==='player'?'user':'assistant',content:e.text}));
-      const response=await fetch('/api/dm',{method:'POST',headers:{'Content-Type':'application/json','x-four-keeps-access':accessCode},body:JSON.stringify({message:draft,restRequest:kind,restWaitMinutes:waitMinutes,character:campaign.character??prototypeNighthawk,gameState:{partyAllies:partyAdventureContext(campaign).members,partyInteractions:partyInteractionBrief(campaign),characterIdentity:campaign.characterIdentity??null,adventureSession:campaign.adventureSession??null,familiar:campaign.familiar??null,elapsedMinutes:campaign.elapsedMinutes??0,recentEvents:campaign.journal.filter(e=>e.kind==='system').slice(-8).map(e=>e.text)},history,worldFacts:campaign.worldFacts??[],world:campaign.world??emptyWorld()})});
+      const response=await requestDm({method:'POST',headers:{'Content-Type':'application/json','x-four-keeps-access':accessCode},body:JSON.stringify({message:draft,restRequest:kind,restWaitMinutes:waitMinutes,character:campaign.character??prototypeNighthawk,gameState:{partyAllies:partyAdventureContext(campaign).members,partyInteractions:partyInteractionBrief(campaign),characterIdentity:campaign.characterIdentity??null,adventureSession:campaign.adventureSession??null,familiar:campaign.familiar??null,elapsedMinutes:campaign.elapsedMinutes??0,recentEvents:campaign.journal.filter(e=>e.kind==='system').slice(-8).map(e=>e.text)},history,worldFacts:campaign.worldFacts??[],world:campaign.world??emptyWorld()})});
       const result:{narration?:string;restDecision?:'approved'|'denied';error?:string}=await response.json();
       if(!response.ok||!result.narration||!['approved','denied'].includes(result.restDecision??''))throw new Error(result.error??'Rest adjudication failed');
       if(result.restDecision==='approved'){setRestWaitMinutes(waitMinutes);setRestNarration(result.narration);setRestApproved(true);setNotice('Rest approved. Choose your recovery options below.');return;}
@@ -1305,7 +1314,7 @@ export function App() {
       if (!needsAdventureOpening(started)) {setNotice('Your adventure is already underway.');return;}
       const memory=adventureMemory(started);
       const history=memory.recentConversation;
-      const response=await fetch('/api/dm',{method:'POST',headers:{'Content-Type':'application/json','x-four-keeps-access':accessCode},body:JSON.stringify({
+      const response=await requestDm({method:'POST',headers:{'Content-Type':'application/json','x-four-keeps-access':accessCode},body:JSON.stringify({
         message:openingIntentForCampaign(started),opening:true,character:started.character??prototypeNighthawk,
         gameState:{...campaignPlayerContext(started),partyAllies:partyAdventureContext(started).members,partyInteractions:partyInteractionBrief(started),adventureSession:started.adventureSession,characterIdentity:started.characterIdentity,location:started.location,scene:memory.scene},
         history,worldFacts:memory.establishedFacts,world:started.world??emptyWorld(),adventureMemory:memory
@@ -1357,7 +1366,7 @@ export function App() {
       }
       const memory=adventureMemory(prepared);
       const history=memory.recentConversation;
-      const response = await fetch('/api/dm', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-four-keeps-access': accessCode },
+      const response = await requestDm({ method: 'POST', headers: { 'Content-Type': 'application/json', 'x-four-keeps-access': accessCode },
         body: JSON.stringify({ message:aiSession?prepared.pendingAdventureAction!.message:message, clarification:prepared.pendingClarification??null, actionId, character:statsWithTemporaryEffects(current) ?? prototypeNighthawk, gameState:{ questPayouts:current.questPayouts??[],magicWishlist:magicWishlistNames(current.id),magicSaleInventory:(current.inventoryLedger?.gear??[]).filter(item=>item.quantity>0).slice(0,40).map(item=>({name:item.name,quantity:item.quantity})), ...campaignPlayerContext(current), lucky:luckPoints(current), adventureSession:current.adventureSession??null, scene:memory.scene, merchant:frontierMerchantContext(current), partyAllies:partyAdventureContext(current).members,partyInteractions:partyInteractionBrief(current), characterIdentity:current.characterIdentity??null, location:current.location, combat:current.combat??null,
  bastion:current.bastion?{name:current.bastion.name,region:current.bastion.region,biome:current.bastion.biome,
  status:current.bastion.status,description:current.bastion.description,visited:current.bastion.visited,
@@ -1745,7 +1754,7 @@ export function App() {
     setNotice('Combat action saved. The DM is adjudicating the consequences…');
     try{
       const history=current.journal.filter(e=>e.kind==='player'||e.kind==='dm').slice(-12).map(e=>({role:e.kind==='player'?'user':'assistant',content:e.text}));
-      const response=await fetch('/api/dm',{method:'POST',headers:{'Content-Type':'application/json','x-four-keeps-access':accessCode},
+      const response=await requestDm({method:'POST',headers:{'Content-Type':'application/json','x-four-keeps-access':accessCode},
         body:JSON.stringify({message:'Resolve the recorded combat action.',combatAdjudication:{kind:pending.kind,detail:pending.detail},character:current.character??prototypeNighthawk,
           gameState:{combat:current.combat??null,familiar:current.familiar??null,concentration:current.concentration??null,spellEffects:(current.spellEffects??[]).slice(-12),recentEvents:current.journal.filter(e=>e.kind==='system').slice(-8).map(e=>e.text)},
           history,worldFacts:current.worldFacts??[],world:current.world??emptyWorld()})});
@@ -1935,7 +1944,7 @@ export function App() {
       const message='COMBAT ENGINE EVENT — encounter complete, NOT a player action. Outcome: '
         +pending.outcome+'. Opponents: '+pending.opponent+'. Saved combat recap: '+pending.recap
         +'. Narrate the immediate aftermath and offer next possibilities; do not determine the player’s next action.';
-      const response=await fetch('/api/dm',{method:'POST',headers:{
+      const response=await requestDm({method:'POST',headers:{
         'Content-Type':'application/json','x-four-keeps-access':accessCode
       },body:JSON.stringify({postCombat:true,message:message.slice(0,1500),
         character:statsWithTemporaryEffects(current)??prototypeNighthawk,history,
@@ -2167,7 +2176,7 @@ export function App() {
     catch(error){setNotice('Consumable rejected: '+String(error));return false}
     finally{setSaving(false)}
   }
-  const content = { 'magic-items': <MagicItemCompendium campaignId={campaign?.id??null} campaign={campaign} showDmRecommendations={dmEquipmentRecommendations}/>, bastion:<BastionPlace campaign={campaign} saving={saving} onChange={saveSubclassActor} onAdventure={message=>{if(message)setDraft(message);setActiveView('adventure');setNotice('');}}/>, adventure: campaign?.combat && campaign.combat.status!=='completed' ? null : <Adventure campaign={campaign} fullHistory={fullHistory} onToggleHistory={() => setFullHistory(value => !value)} onAdventureChange={saveSubclassActor} onTacticalDm={runTacticalDm} onInspectScene={text=>{setDraft(text);setNotice('');}} showDmRecommendations={dmEquipmentRecommendations} onStartOpening={startAiAdventure} onRetryAction={()=>sendToDM()} onShopClose={closeMerchantShop} onShopPrepare={prepareShopPurchase} onShopRevise={reviseShopPurchase} onShopSettle={settleShopPurchase} onShopDiscuss={discussShopCart} onUsePotion={usePotion} saving={saving} openingError={openingError} narrationSpeed={narrationSpeed}/>, party: <Party campaign={campaign} saving={saving} onRoll={(skill,mode) => void saveSkillRoll(skill,mode)} onSaveRoll={(ability,mode) => void saveSavingThrow(ability,mode)} onAwardXP={(amount,reason) => void updateProgress('award',amount,reason)} onLevelUp={hp => void updateProgress('level',hp)} onLevelThree={(hp,cantrips,spells) => void updateProgress('level3',hp,'',cantrips,spells)} onReconcile={() => void updateProgress('reconcile')} onUndoReconcile={() => void updateProgress('undoReconcile')} onRestore={() => void updateProgress('restore')} onCastSpell={(spell,ritual,components,target)=>void castSpell(spell,ritual,components,target)} onEndConcentration={()=>void endConcentration()} onAdjustEquipment={(item,delta)=>void changeEquipment(item,delta)} onUpdateInventory={ledger=>void updateInventoryLedger(ledger)} onSubclassChange={saveSubclassActor} onUseConsumable={useConsumable}/> , journal: <Journal campaign={campaign}/>, map: campaign?.characterBuild ? <AnchamidaRegionMap campaign={campaign}/> : <WorldMap campaign={campaign}/>, settings: <section className="space-y-4"><h2 className="font-serif text-2xl">Settings</h2><PartyTemperamentSettings campaign={campaign} saving={saving} onChange={saveSubclassActor}/><p className="text-sm text-parchment/60">Manage campaigns, backups, and Dungeon Master access below.</p></section>, development: campaign?.characterIdentity?<ImportedCharacterSheet campaign={campaign} saving={saving} onChange={saveSubclassActor} development/>:null };
+  const content = { 'magic-items': <MagicItemCompendium campaignId={campaign?.id??null} campaign={campaign} showDmRecommendations={dmEquipmentRecommendations}/>, bastion:<BastionPlace campaign={campaign} saving={saving} onChange={saveSubclassActor} onAdventure={message=>{if(message)setDraft(message);setActiveView('adventure');setNotice('');}}/>, adventure: campaign?.combat && campaign.combat.status!=='completed' ? null : <Adventure campaign={campaign} fullHistory={fullHistory} onToggleHistory={() => setFullHistory(value => !value)} onAdventureChange={saveSubclassActor} onTacticalDm={runTacticalDm} onInspectScene={text=>{setDraft(text);setNotice('');}} showDmRecommendations={dmEquipmentRecommendations} onStartOpening={startAiAdventure} onRetryAction={()=>sendToDM()} onShopClose={closeMerchantShop} onShopPrepare={prepareShopPurchase} onShopRevise={reviseShopPurchase} onShopSettle={settleShopPurchase} onShopDiscuss={discussShopCart} onUsePotion={usePotion} saving={saving} dmThinking={dmPendingRequests>0} openingError={openingError} narrationSpeed={narrationSpeed}/>, party: <Party campaign={campaign} saving={saving} onRoll={(skill,mode) => void saveSkillRoll(skill,mode)} onSaveRoll={(ability,mode) => void saveSavingThrow(ability,mode)} onAwardXP={(amount,reason) => void updateProgress('award',amount,reason)} onLevelUp={hp => void updateProgress('level',hp)} onLevelThree={(hp,cantrips,spells) => void updateProgress('level3',hp,'',cantrips,spells)} onReconcile={() => void updateProgress('reconcile')} onUndoReconcile={() => void updateProgress('undoReconcile')} onRestore={() => void updateProgress('restore')} onCastSpell={(spell,ritual,components,target)=>void castSpell(spell,ritual,components,target)} onEndConcentration={()=>void endConcentration()} onAdjustEquipment={(item,delta)=>void changeEquipment(item,delta)} onUpdateInventory={ledger=>void updateInventoryLedger(ledger)} onSubclassChange={saveSubclassActor} onUseConsumable={useConsumable}/> , journal: <Journal campaign={campaign}/>, map: campaign?.characterBuild ? <AnchamidaRegionMap campaign={campaign}/> : <WorldMap campaign={campaign}/>, settings: <section className="space-y-4"><h2 className="font-serif text-2xl">Settings</h2><PartyTemperamentSettings campaign={campaign} saving={saving} onChange={saveSubclassActor}/><p className="text-sm text-parchment/60">Manage campaigns, backups, and Dungeon Master access below.</p></section>, development: campaign?.characterIdentity?<ImportedCharacterSheet campaign={campaign} saving={saving} onChange={saveSubclassActor} development/>:null };
   const sceneMode=activeView==='adventure'&&campaign?.combat?.status==='initiative-set';
   const sceneCombat=campaign?.combat;
   const sceneRound=sceneCombat?.round??0;
