@@ -2089,6 +2089,14 @@ test('Anchamida calendar follows the adventure and opens seasonal holidays witho
  expect(headerGeometry.calendarHeight).toBeLessThanOrEqual(headerGeometry.menuHeight);
  expect(headerGeometry.calendarLeft).toBeGreaterThan(headerGeometry.titleRight);
  expect(headerGeometry.headerRows).toBe(1);
+ const headerStyle=await calendar.evaluate(el=>{
+  const header=el.closest('header')!;
+  const css=getComputedStyle(header);
+  return {backdrop:css.backdropFilter,background:css.backgroundImage,fontSize:getComputedStyle(el.querySelector('button')!).fontSize};
+ });
+ expect(headerStyle.backdrop).toBe('none');
+ expect(headerStyle.background).toContain('linear-gradient');
+ expect(headerStyle.fontSize).toBe('11px');
  await calendar.getByRole('button',{name:'View Anchamida calendar'}).click();
  const details=calendar.getByLabel('Anchamida calendar details');
  await expect(details).toContainText('Watches (6h each): Firstlight · Highsun · Eventide · Nightwatch');
