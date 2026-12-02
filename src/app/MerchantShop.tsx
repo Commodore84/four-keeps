@@ -157,7 +157,7 @@ export function MerchantShop({campaign,saving,onClose,onPrepare,onRevise,onSettl
    </div>
    <button type="button" onClick={onClose} disabled={saving||!!pending||!!campaign.pendingMerchantSupplyOrder||!!sellConfirmation} className="min-h-9 shrink-0 rounded border border-white/25 px-2 py-1 text-xs">Leave shop</button>
   </div>
-  <div role="tabpanel" aria-label="Sell equipment" className="space-y-2 p-2"><h3 className="font-semibold">Sell ordinary equipment</h3><p className="text-xs text-parchment/70">Undamaged ordinary gear: half listed price. Magic items require a DM-led buyer or quest. Equipped items require confirmation.</p>
+  <div role="tabpanel" aria-label="Sell equipment" className="min-h-0 flex-1 overflow-y-auto overscroll-contain space-y-2 p-2"><h3 className="font-semibold">Sell ordinary equipment</h3><p className="text-xs text-parchment/70">Undamaged ordinary gear: half listed price. Magic items require a DM-led buyer or quest. Equipped items require confirmation.</p>
   <p className="text-xs text-parchment/70">Current load: {currentLoad.weight.toFixed(1)} / {maxLoad??'?'} lb · Selling reduces item weight but adds coin weight.</p>
   {questOffer&&<section aria-label="Quest magic-item sale" className="rounded border border-gold p-3 space-y-2 text-sm">
     <p className="font-semibold">Quest buyer: {questOffer.buyer}</p>
