@@ -284,7 +284,7 @@ test('character creator does not show redundant full rules with DM buttons',asyn
  await page.getByRole('button',{name:'Create character',exact:true}).click();
  await expect(page.getByRole('button',{name:/Full (class|background) rules with DM/i})).toHaveCount(0);
 });
- 
+
 test('character builder shows species, background, class, and choice rules inline',async ({page})=>{
  const now='2026-11-10T00:00:00.000Z';
  const base={schemaVersion:1,id:'guide-test',status:'draft',rules:{edition:'2024',allowCompatibleLegacy:true},identity:{name:'Guide Tester',pronouns:'',appearance:'',personality:'',backstory:'',portrait:null},selections:{speciesId:'elf',lineageId:'wood-elf',backgroundId:'sage',classId:'warlock',classChoices:{}},createdAt:now,updatedAt:now};
@@ -1063,7 +1063,7 @@ test('validated character draft becomes a persistent campaign without replacing 
  await page.getByRole('button',{name:'Campaigns',exact:true}).click();
  await page.getByRole('button',{name:'New Adventure'}).click();
  await page.getByLabel('Starting character').selectOption('valid-rogue-draft');
- 
+
  await page.getByRole('button',{name:'Begin Adventure'}).click();
  await navigate(page,'Map');
  await expect(page.getByRole('heading',{name:'Anchamida'})).toBeVisible();
@@ -1088,18 +1088,57 @@ test('validated character draft becomes a persistent campaign without replacing 
  await page.getByRole('button',{name:'Zoom in'}).click();
  const afterZoom=await artwork.boundingBox();
  expect(afterZoom?.width).toBeGreaterThan(alignment.iw);
- await page.getByRole('button',{name:'Reset'}).click();
+ await page.getByRole('button',{name:'Reset map view'}).click();
  await expect.poll(()=>artwork.evaluate((el:HTMLImageElement)=>el.getBoundingClientRect().width)).toBeCloseTo(alignment.iw,0);
+ const viewport=page.getByTestId('anchamida-map-viewport');
+ const initialFrame=await viewport.boundingBox();
  const bounds=await artwork.boundingBox();
- if(!bounds)throw new Error('Map artwork has no bounding box');
+ if(!bounds||!initialFrame)throw new Error('Map artwork has no bounding box');
+ expect(Math.abs(initialFrame.height/initialFrame.width-1.5)).toBeLessThan(.02);
+ expect(Math.abs(bounds.height-initialFrame.height)).toBeLessThan(3);
  const cx=bounds.x+bounds.width/2,cy=bounds.y+bounds.height/2;
  await page.mouse.move(cx,cy);
  await page.mouse.down();
- await page.mouse.move(cx+12,cy+7,{steps:3});
  await page.mouse.move(cx+42,cy+25,{steps:5});
  await page.mouse.up();
- await expect.poll(async()=>{const b=await artwork.boundingBox();return b?.x??0;}).toBeGreaterThan(bounds.x+10);
- await page.getByRole('button',{name:'Reset'}).click();
+ await expect.poll(async()=>{const b=await artwork.boundingBox();return b?.x??0;}).toBeCloseTo(bounds.x,0);
+ await page.getByRole('button',{name:'Zoom in'}).click();
+ const enlarged=await artwork.boundingBox();
+ if(!enlarged)throw new Error('Zoomed artwork has no bounding box');
+ await page.mouse.move(cx,cy);
+ await page.mouse.down();
+ await page.mouse.move(cx+42,cy+25,{steps:5});
+ await page.mouse.up();
+ await expect.poll(async()=>{const b=await artwork.boundingBox();return b?.x??0;}).toBeGreaterThan(enlarged.x+10);
+ const frameAfterPan=await viewport.boundingBox();
+ const imageAfterPan=await artwork.boundingBox();
+ if(!frameAfterPan||!imageAfterPan)throw new Error('Map disappeared after panning');
+ expect(imageAfterPan.x).toBeLessThanOrEqual(frameAfterPan.x+2);
+ expect(imageAfterPan.x+imageAfterPan.width).toBeGreaterThanOrEqual(frameAfterPan.x+frameAfterPan.width-2);
+ expect(imageAfterPan.y).toBeLessThanOrEqual(frameAfterPan.y+2);
+ expect(imageAfterPan.y+imageAfterPan.height).toBeGreaterThanOrEqual(frameAfterPan.y+frameAfterPan.height-2);
+ await page.mouse.move(cx,cy);
+ await page.mouse.down();
+ await page.mouse.move(cx+400,cy-300,{steps:8});
+ await page.mouse.up();
+ const extreme=await artwork.boundingBox();
+ if(!extreme)throw new Error('Artwork disappeared after extreme pan');
+ expect(extreme.x).toBeLessThanOrEqual(frameAfterPan.x+2);
+ expect(extreme.y).toBeLessThanOrEqual(frameAfterPan.y+2);
+ expect(extreme.x+extreme.width).toBeGreaterThanOrEqual(frameAfterPan.x+frameAfterPan.width-2);
+ expect(extreme.y+extreme.height).toBeGreaterThanOrEqual(frameAfterPan.y+frameAfterPan.height-2);
+ await page.setViewportSize({width:350,height:730});
+ await expect.poll(async()=>{
+  const resizedFrame=await viewport.boundingBox();
+  const resizedArt=await artwork.boundingBox();
+  if(!resizedFrame||!resizedArt)return false;
+  return resizedArt.x<=resizedFrame.x+2
+   &&resizedArt.x+resizedArt.width>=resizedFrame.x+resizedFrame.width-2
+   &&resizedArt.y<=resizedFrame.y+2
+   &&resizedArt.y+resizedArt.height>=resizedFrame.y+resizedFrame.height-2;
+ }).toBe(true);
+ await page.getByRole('button',{name:'Reset map view'}).click();
+ await page.setViewportSize({width:390,height:844});
  const touch=await page.context().newCDPSession(page);
  await touch.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:2});
  const point=(x:number,y:number,id:number)=>({x,y,id});
@@ -1108,7 +1147,7 @@ test('validated character draft becomes a persistent campaign without replacing 
  await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[point(cx-60,cy,1),point(cx+60,cy,2)]});
  await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
  await expect.poll(async()=>{const b=await artwork.boundingBox();return b?.width??0;}).toBeGreaterThan(bounds.width*1.1);
- await page.getByRole('button',{name:'Reset'}).click();
+ await page.getByRole('button',{name:'Reset map view'}).click();
  await expect(page.getByRole('button',{name:'Mount Varkos'})).toHaveCount(0);
  await page.evaluate(async()=>{
   const db=await new Promise<IDBDatabase>((resolve,reject)=>{const r=indexedDB.open('four-keeps-local',1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
