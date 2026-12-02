@@ -683,7 +683,7 @@ test('new Rogue starts at Frontier Village, buys supplies, and sees persisted Pl
  await sheet.getByRole('button',{name:'Show Features & Spells',exact:true}).click();
  await expect(sheet.getByLabel('Player spellcasting')).toContainText('Saved spell and slot values are authoritative');
  await sheet.getByRole('button',{name:'Show Character',exact:true}).click();
- await expect(sheet.getByLabel('Character identity')).toContainText('criminal');
+ await expect(sheet.getByLabel('Character identity')).toContainText('Criminal');
  await sheet.getByRole('button',{name:'Show Features & Spells',exact:true}).click();
  await expect(sheet.getByLabel('Player class resources')).toContainText('Spend 1 use control appears only on your active encounter turn');
  await sheet.getByRole('button',{name:'Show Features & Spells',exact:true}).click();
@@ -2011,6 +2011,8 @@ test('iPhone consumable use updates healing, resistance and individual wand copi
  }
  expect((await saved(page)).character.currentHitPoints).toBeGreaterThan(1);
  await navigate(page,'Player');
+ await page.getByRole('button',{name:'Show Equipment'}).click();
+ await page.getByLabel('Details for Wand of Magic Missiles').locator('summary').first().click();
  const wand=page.getByLabel('Wand of Magic Missiles charges',{exact:true});
  await wand.locator('summary').click();
  await wand.getByLabel('Wand copy').selectOption('1');
@@ -2023,6 +2025,8 @@ test('iPhone consumable use updates healing, resistance and individual wand copi
  await page.getByRole('button',{name:'Campaigns',exact:true}).click();
  await page.getByRole('button',{name:'Continue Adventure'}).click();
  await navigate(page,'Player');
+ await page.getByRole('button',{name:'Show Equipment'}).click();
+ await page.getByLabel('Details for Wand of Magic Missiles').locator('summary').first().click();
  await expect(page.getByText('You · Fire resistance · 60 min remaining',{exact:true})).toBeVisible();
  await wand.locator('summary').click();
  await expect(wand.getByLabel('Wand copy')).toHaveValue('1');
@@ -4663,6 +4667,7 @@ test('iPhone Nighthawk Wayfarer earns Lucky and preserves its spendable pool on 
  await page.setViewportSize({width:390,height:844});
  await createAndImport(page,'rogue',true);
  await navigate(page,'Player');
+ await page.getByRole('button',{name:'Show Features & Spells'}).click();
  const sheet=page.getByLabel('Imported player character');
  const pool=page.getByLabel('Player class resources');
  await expect(sheet.getByLabel('Earned feats')).toContainText('Lucky');
@@ -4674,6 +4679,7 @@ test('iPhone Nighthawk Wayfarer earns Lucky and preserves its spendable pool on 
  await page.getByRole('button',{name:'Campaigns',exact:true}).click();
  await page.getByRole('button',{name:'Continue Adventure'}).click();
  await navigate(page,'Player');
+ await page.getByRole('button',{name:'Show Features & Spells'}).click();
  await expect(page.getByLabel('Player class resources')).toContainText('2 / 2 remaining');
 });
 
@@ -4709,6 +4715,7 @@ test('iPhone Feat Lab grants temporary feats and leaves the campaign unchanged',
  await lab.getByRole('button',{name:'Reset Lab'}).click();
  await expect(lab.getByLabel('Feat Lab grants')).toContainText('None');
  await navigate(page,'Player');
+ await page.getByRole('button',{name:'Show Features & Spells'}).click();
  await expect(page.getByLabel('Earned feats')).not.toContainText('Lucky');
  await expect(page.getByLabel('Earned feats')).toContainText('Alert');
 });
@@ -4718,8 +4725,10 @@ test('iPhone Skilled origin choice grants three additional proficiencies',async(
  await page.setViewportSize({width:390,height:844});
  await createAndImport(page,'rogue',false,true);
  await navigate(page,'Player');
+ await page.getByRole('button',{name:'Show Features & Spells'}).click();
  const sheet=page.getByLabel('Imported player character');
  await expect(sheet.getByLabel('Earned feats')).toContainText('Skilled');
+ await page.getByRole('button',{name:'Show Character'}).click();
  await expect(sheet).toContainText('Arcana');
  await expect(sheet).toContainText('Athletics');
  await expect(sheet).toContainText('Survival');

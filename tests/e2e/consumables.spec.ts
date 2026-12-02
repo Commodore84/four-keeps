@@ -2,6 +2,8 @@ import {test,expect,type Page} from '@playwright/test';
 async function openSupplies(page:Page){
  await page.getByRole('button',{name:'Open navigation menu'}).click();
  await page.getByRole('navigation',{name:'Primary navigation'}).getByRole('button',{name:'Player',exact:true}).click();
+ const equipmentTab=page.getByRole('button',{name:'Show Equipment'});
+ if(await equipmentTab.count())await equipmentTab.click();
  return page.getByLabel('Equipment and inventory',{exact:true}).getByRole('region',{name:'Adventuring consumables'});
 }
 async function createCampaign(page:import('@playwright/test').Page,name:string){
