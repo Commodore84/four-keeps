@@ -746,40 +746,47 @@ test('new Rogue starts at Frontier Village, buys supplies, and sees persisted Pl
  await page.screenshot({path:'test-results/compact-storefront-iphone.png',fullPage:false});
 
  expect(await shop.getByLabel('Persistent shopping toolbar').evaluate(element=>getComputedStyle(element).position)).toBe('sticky');
- expect(await compactCart.evaluate(element=>getComputedStyle(element).position)).toBe('sticky');
- await expect.poll(async()=>{const cart=await compactCart.boundingBox();const composer=await page.getByLabel('Message the Dungeon Master').boundingBox();return cart&&composer?composer.y-(cart.y+cart.height):999;}).toBeLessThanOrEqual(8);
- // On an iPhone viewport, jumping deep into the single-page inventory must
- // preserve both compact shop controls without covering the DM composer.
+ expect(await compactCart.evaluate(element=>getComputedStyle(element).position)).not.toBe('sticky');
+ await expect(page.getByLabel('Message the Dungeon Master')).toHaveCount(0);
+ await expect(page.getByLabel('Adventure message dock')).toHaveCount(0);
+ // Only the inventory is scrollable while browsing; neither Adventure nor the cart adds a second scroller.
+ expect(await page.locator('#main-content').evaluate(element=>getComputedStyle(element).overflowY)).toBe('hidden');
+ expect(await shop.getByLabel('Merchant inventory').evaluate(element=>getComputedStyle(element).overflowY)).toBe('auto');
+ await expect.poll(async()=>{const cart=await compactCart.boundingBox();const main=await page.locator('#main-content').boundingBox();return cart&&main?Math.abs((cart.y+cart.height)-(main.y+main.height)):999;}).toBeLessThanOrEqual(8);
  await shop.getByRole('navigation',{name:'Jump to merchandise section'}).getByRole('button',{name:/Simple melee weapons/}).click();
  await expect.poll(async()=>{
   const nav=await persistentNav.boundingBox();
   const cart=await compactCart.boundingBox();
-  const composer=await page.getByLabel('Message the Dungeon Master').boundingBox();
-  if(!nav||!cart||!composer)return false;
-  return nav.y>=0&&nav.y+nav.height<cart.y&&cart.y+cart.height<=composer.y+2;
+  const main=await page.locator('#main-content').boundingBox();
+  return !!(nav&&cart&&main&&nav.y>=main.y&&nav.y+nav.height<cart.y&&cart.y+cart.height<=main.y+main.height+2);
  }).toBe(true);
  await page.setViewportSize({width:390,height:760});
  await expect.poll(async()=>{
-  const main=await page.locator('#main-content').boundingBox();
   const nav=await persistentNav.boundingBox();
   const cart=await compactCart.boundingBox();
-  const composer=await page.getByLabel('Message the Dungeon Master').boundingBox();
-  if(!main||!nav||!cart||!composer)return false;
-  return nav.y>=0&&nav.y+nav.height<cart.y&&cart.y+cart.height<=composer.y+2;
+  const main=await page.locator('#main-content').boundingBox();
+  return !!(nav&&cart&&main&&nav.y>=main.y&&nav.y+nav.height<cart.y&&cart.y+cart.height<=main.y+main.height+2);
  }).toBe(true);
  await page.screenshot({path:'test-results/v19-merchant-viewport-compact-iphone.png',fullPage:false});
  await page.setViewportSize({width:390,height:844});
  await expect.poll(async()=>{
   const main=await page.locator('#main-content').boundingBox();
   const cart=await compactCart.boundingBox();
-  const composer=await page.getByLabel('Message the Dungeon Master').boundingBox();
-  if(!main||!cart||!composer)return false;
-  return main.y>0&&cart.y+cart.height<=composer.y+2;
+  return !!(main&&cart&&main.y>0&&cart.y+cart.height<=main.y+main.height+2);
  }).toBe(true);
  await page.screenshot({path:'test-results/v19-merchant-viewport-expanded-iphone.png',fullPage:false});
-  await expect(compactCart.getByLabel('Current wallet')).toBeVisible();
+ await expect(compactCart.getByLabel('Current wallet')).toBeVisible();
  expect((await compactCart.boundingBox())!.height).toBeLessThanOrEqual(112);
  await expect(compactCart.getByText(/Current load .*coins/)).not.toBeVisible();
+ await compactCart.getByRole('button',{name:/Cart details/}).click();
+ await expect(compactCart.getByRole('button',{name:/Cart details/})).toHaveAttribute('aria-expanded','true');
+ expect(await compactCart.getByLabel('Cart item details').evaluate(element=>getComputedStyle(element).overflowY)).not.toBe('auto');
+ await compactCart.getByRole('button',{name:/Cart details/}).click();
+
+ const pick=shop.getByRole('button',{name:/DM recommendation:/}).first();
+ await expect(pick).toBeVisible();
+ await pick.click();
+ await expect(shop.getByRole('note').filter({hasText:/Your related gear|No directly comparable owned gear/}).first()).toBeVisible();
  await expect(compactCart).toContainText('Cart details (0 items)');
  await expect(shop.getByLabel('City supplier orders')).toBeVisible();
  expect((await saved(page)).pendingMerchantSupplyOrder).toBeUndefined();
@@ -808,10 +815,10 @@ test('new Rogue starts at Frontier Village, buys supplies, and sees persisted Pl
  const reviewButton=shopAfterCancel.getByRole('button',{name:'Review purchase'});
  await reviewButton.scrollIntoViewIfNeeded();
  const reviewBounds=await reviewButton.boundingBox();
- const composerBounds=await page.getByLabel('Message the Dungeon Master').boundingBox();
+ const mainBounds=await page.locator('#main-content').boundingBox();
  expect(reviewBounds).not.toBeNull();
- expect(composerBounds).not.toBeNull();
- expect(reviewBounds!.y+reviewBounds!.height).toBeLessThanOrEqual(composerBounds!.y);
+ expect(mainBounds).not.toBeNull();
+ expect(reviewBounds!.y+reviewBounds!.height).toBeLessThanOrEqual(mainBounds!.y+mainBounds!.height+2);
  await reviewButton.click();
  await expect(shopAfterCancel.getByLabel('Confirm merchant purchase')).toContainText('2 × Rope');
  await expect(shopAfterCancel.getByLabel('Confirm merchant purchase')).toContainText('Unit weight');
@@ -850,6 +857,7 @@ test('new Rogue starts at Frontier Village, buys supplies, and sees persisted Pl
  expect((await saved(page)).journal.at(-2)?.text).toBe('I buy one rope');
  await page.getByRole('button',{name:'Browse shop'}).click();
  await expect(page.getByLabel('Dasahi marketplace')).toBeVisible();
+ await expect(page.getByLabel('Message the Dungeon Master')).toBeVisible();
  await page.getByRole('button',{name:'Leave shop'}).click();
  await expect(page.getByLabel('Adventure',{exact:true})).toBeVisible();
  await expect(page.getByText('Let me know if you need anything else.',{exact:false})).toBeVisible();
