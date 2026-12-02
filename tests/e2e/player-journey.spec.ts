@@ -59,7 +59,7 @@ test('fighter creation to adventure, NPC, combat, rewards, save and resume',asyn
  await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();await navigate(page,'Developer');
  await expect(session).toContainText('Rewards saved: 75 XP');await expect(session.getByRole('button',{name:'Save encounter rewards'})).toHaveCount(0);
  await session.getByRole('button',{name:'Resume exploration after encounter'}).click();await expect(session.getByLabel('Adventure session status')).toContainText('exploring');
- await navigate(page,'Player');await expect(page.getByLabel('Imported player character')).toContainText('75 XP');await expect(page.getByLabel('Persistent character summary')).toContainText('HP 9/12');await page.getByRole('button',{name:'Show Features & Spells'}).click();await expect(page.getByLabel('Player class resources')).toContainText('Second Wind1 / 2 remaining');await page.getByRole('button',{name:'Show Equipment'}).click();await expect(page.getByLabel('Equipment and inventory')).toContainText('Tower token ×1');
+ await navigate(page,'Player');await expect(page.getByLabel('Character experience progress')).toContainText('75 / 300 XP');await expect(page.getByLabel('Persistent character summary')).toContainText('HP 9/12');await page.getByRole('button',{name:'Show Features & Spells'}).click();await expect(page.getByLabel('Player class resources')).toContainText('Second Wind1 / 2 remaining');await page.getByRole('button',{name:'Show Equipment'}).click();await expect(page.getByLabel('Equipment and inventory')).toContainText('Tower token ×1');
  expect(errors).toEqual([]);
 });
 
