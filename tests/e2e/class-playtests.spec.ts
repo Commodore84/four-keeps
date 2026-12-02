@@ -794,10 +794,10 @@ test('new Rogue starts at Frontier Village, buys supplies, and sees persisted Pl
  const beforeCancelDmCalls=dmRequests.length;
  await page.getByLabel('Confirm merchant purchase').getByRole('button',{name:'Cancel'}).click();
  await expect(page.getByLabel('Adventure',{exact:true})).toBeVisible();
+ await expect.poll(()=>dmRequests.length).toBeGreaterThan(beforeCancelDmCalls);
  await expect(page.getByRole('button',{name:'Browse shop'})).toBeVisible();
  await page.getByRole('button',{name:'Browse shop'}).click();
  await expect(page.getByLabel('Dasahi marketplace')).toBeVisible();
- await expect.poll(()=>dmRequests.length).toBeGreaterThan(beforeCancelDmCalls);
  expect((await saved(page)).inventoryLedger).toEqual(before);
  expect((await saved(page)).journal.some((entry:any)=>/Purchase canceled; no money was spent|I cancel the purchase/i.test(entry.text))).toBe(false);
  const shopAfterCancel=page.getByLabel('Dasahi marketplace');
@@ -868,6 +868,7 @@ test('natural language shop request preserves dialogue, opens voluntarily, and c
  const before=await saved(page);
  const input=page.getByLabel('Message the Dungeon Master');
  await input.fill('I would like to buy two daggers and some arrows');
+ await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
  await expect(page.getByRole('button',{name:'Browse shop'})).toBeVisible();
  const offered=await saved(page);
  expect(offered.pendingMerchantPurchase).toBeUndefined();
@@ -884,7 +885,6 @@ test('natural language shop request preserves dialogue, opens voluntarily, and c
  await expect(shop.getByLabel('Confirm merchant purchase')).toBeVisible();
  await shop.getByLabel('Confirm merchant purchase').getByRole('button',{name:'Confirm purchase'}).click();
  await expect(page.getByLabel('Adventure',{exact:true})).toBeVisible();
- await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
  await expect.poll(async()=>Boolean((await saved(page)).completedMerchantPurchaseIds?.length)).toBe(true);
  const bought=await saved(page);
  expect(bought.inventoryLedger.gear.find((g:any)=>g.name==='Dagger')?.quantity).toBeGreaterThanOrEqual(2);
