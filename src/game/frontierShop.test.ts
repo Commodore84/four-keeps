@@ -3,7 +3,7 @@ import {describe,it,expect} from 'vitest';
 import {merchantItemDescription,merchantItemFacts} from './merchantItemDetails';
 import {newCampaign,addExchange} from './campaign';
 import {beginAdventureSession} from './adventureSession';
-import {buyFrontierItem,frontierShopStock,frontierMerchantContext,formatFrontierPrice,parseFrontierPurchase,prepareMerchantPurchase,prepareMerchantCart,settleMerchantPurchase,cityShopStock,merchantCatalogFor,availableMerchants,merchantStockKey,merchantStockKeyForCampaign,merchantInitialStock,merchantRestockIntervalMinutes,walletCopper,remainingMerchantStock,merchantCatalog,isMerchantBrowseRequest,isEstablishedMerchantConversation,merchantInvitationIsCurrent,trackMerchantConversation,acceptsMerchantBrowseInvitation,approveMerchantDiscount,isMerchantPurchaseRequest,classifyMerchantIntent,merchantNegotiationTarget,beginMerchantNegotiation,resolveMerchantNegotiation,merchantDiscountDC,beginCartNegotiation,resolveCartNegotiation,merchantResaleOffer,sellMerchantEquipment} from './frontierShop';
+import {buyFrontierItem,frontierShopStock,frontierMerchantContext,formatFrontierPrice,parseFrontierPurchase,prepareMerchantPurchase,prepareMerchantCart,settleMerchantPurchase,cityShopStock,merchantCatalogFor,availableMerchants,merchantStockKey,merchantStockKeyForCampaign,merchantInitialStock,merchantRestockIntervalMinutes,walletCopper,remainingMerchantStock,merchantCatalog,isMerchantBrowseRequest,isEstablishedMerchantConversation,merchantInvitationIsCurrent,trackMerchantConversation,merchantBrowseInvitationAvailable,acceptsMerchantBrowseInvitation,approveMerchantDiscount,isMerchantPurchaseRequest,classifyMerchantIntent,merchantNegotiationTarget,beginMerchantNegotiation,resolveMerchantNegotiation,merchantDiscountDC,beginCartNegotiation,resolveCartNegotiation,merchantResaleOffer,sellMerchantEquipment} from './frontierShop';
 function fixture(){const c=newCampaign('Shop','shop-test');return beginAdventureSession({...c,merchantSettlementTier:'town',characterIdentity:{name:'Test',speciesId:'elf',backgroundId:'sage',classId:'rogue',draftId:'draft',pronouns:'',appearance:'',personality:'',backstory:''},inventoryLedger:{currency:{GP:10,SP:0,CP:0,EP:0,PP:0},gear:[]}})}
 describe('merchant purchases use actual stock rather than an arbitrary 20-unit limit',()=>{
  it('sells ammunition only in complete SRD packs',()=>{
@@ -463,6 +463,22 @@ describe('Dasahi merchant handoff',()=>{
   expect(acceptsMerchantBrowseInvitation('no thanks','Would you like to see my shop?')).toBe(false);
  });
 });
+
+ it('shows an opt-in browse action for a DM merchant welcome, including on older saved campaigns',()=>{
+  const original=fixture();
+  const player='I go inside to shop';
+  const narration='The merchant gives you a courteous nod as you step inside. Shelves hold a modest stock of weapons and practical goods rather than luxuries. Merchant: “Welcome in. If you want weapons, I can quote you the current prices and what I still have on hand. What are you looking for?” You can ask for a specific item, or ask to browse the weapons in stock.';
+  const exchanged=addExchange(original,player,narration);
+  expect(merchantBrowseInvitationAvailable(exchanged)).toBe(true);
+  const tracked=trackMerchantConversation(exchanged,player,narration);
+  expect(tracked.merchantBrowseOffer).toBe(true);
+  expect(tracked.merchantShopOpen).not.toBe(true);
+  expect(merchantBrowseInvitationAvailable(JSON.parse(JSON.stringify(tracked)))).toBe(true);
+  expect(merchantBrowseInvitationAvailable({...tracked,merchantShopOpen:true})).toBe(false);
+  const departed=trackMerchantConversation(addExchange(tracked,'I leave the shop','You walk outside.'),'I leave the shop','You walk outside.');
+  expect(merchantBrowseInvitationAvailable(departed)).toBe(false);
+  expect(merchantBrowseInvitationAvailable(trackMerchantConversation(addExchange(original,'I walk by','A merchant passes on the far side of the road.'),'I walk by','A merchant passes on the far side of the road.'))).toBe(false);
+ });
 
 describe('persisted merchant conversation context',()=>{
  it('survives many intervening turns and JSON reload without opening a shop on ordinary conversation',()=>{
