@@ -21,6 +21,7 @@ async function awardImportedTestXP(page:Page,amount:string,reason:string){
  await tools.getByLabel('Award XP reason').fill(reason);
  await tools.getByRole('button',{name:'Record XP award'}).click();
  await navigate(page,'Player');
+ await page.getByLabel('Character advancement').locator('summary').click();
 }
 const word=(s:string)=>new RegExp('^'+s+'\\b');
 type ClassId='fighter'|'rogue'|'cleric'|'wizard'|'warlock';
@@ -470,7 +471,7 @@ test('imported Rogue unlocks Cunning Action and selects Arcane Trickster spells 
  expect(record.character.cantrips).toContain('Mage Hand');
  expect(record.character.preparedSpells).toContain('Shield');
  expect(record.character.spellSlots.level1).toBe(2);
- await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();await navigate(page,'Player');
+ await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();await navigate(page,'Player');await page.getByLabel('Character advancement').locator('summary').click();
  await expect(page.getByLabel('Imported player character')).toContainText('Level 3');
  await awardImportedTestXP(page,'1800','Verified Rogue level-four rewards');
  const advanced=page.getByLabel('Imported player character');
@@ -479,9 +480,10 @@ test('imported Rogue unlocks Cunning Action and selects Arcane Trickster spells 
  await advanced.getByLabel('Level-up hit points').fill('5');
  await advanced.getByRole('checkbox',{name:'I confirm these level-up choices'}).check();
  await advanced.getByRole('button',{name:'Confirm and save level 4'}).click();
+ await advanced.getByRole('button',{name:'Show Features & Spells'}).click();
  await expect(advanced.getByLabel('Rogue rules reference')).toContainText('2d6');
  expect((await saved(page)).character.level).toBe(4);
- await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();await navigate(page,'Player');
+ await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();await navigate(page,'Player');await page.getByLabel('Character advancement').locator('summary').click();
  await expect(page.getByLabel('Imported player character')).toContainText('Level 4');
  await awardImportedTestXP(page,'20300','Verified Rogue progression to level seven');
  const levelSheet=page.getByLabel('Imported player character');
@@ -490,11 +492,15 @@ test('imported Rogue unlocks Cunning Action and selects Arcane Trickster spells 
   if(level===6){const expertise=levelSheet.getByLabel('Rogue level 6 Expertise');await expertise.getByRole('checkbox').nth(0).check();await expertise.getByRole('checkbox').nth(1).check();}
   await levelSheet.getByRole('checkbox',{name:'I confirm these level-up choices'}).check();
   await levelSheet.getByRole('button',{name:`Confirm and save level ${level}`}).click();
+  await levelSheet.getByRole('button',{name:'Show Features & Spells'}).click();
   await expect(levelSheet.getByLabel('Rogue rules reference')).toContainText(`${Math.ceil(level/2)}d6`);
+  await levelSheet.getByRole('button',{name:'Show Character'}).click();
+  await levelSheet.getByLabel('Character advancement').locator('summary').click();
  }
  expect((await saved(page)).character.level).toBe(7);
+ await levelSheet.getByRole('button',{name:'Show Features & Spells'}).click();
  await expect(levelSheet).toContainText('Reliable Talent');
- await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();await navigate(page,'Player');
+ await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();await navigate(page,'Player');await page.getByLabel('Character advancement').locator('summary').click();
  await expect(page.getByLabel('Imported player character')).toContainText('Level 7');
 });
 
@@ -514,7 +520,7 @@ test('imported Wizard advances to Diviner with persistent spellbook and level-tw
  await sheet.getByLabel('Level-up subclass').selectOption('wizard-diviner');await sheet.getByLabel('Wizard spellbook addition 1').selectOption('Misty Step');await sheet.getByLabel('Wizard spellbook addition 2').selectOption('Web');
  for(const name of ['Alarm','Burning Hands','Charm Person','Magic Missile','Shield','Misty Step'])await sheet.getByRole('checkbox',{name:'Prepare '+name}).check();
  await sheet.getByLabel('Wizard Portent roll 1').fill('17');await sheet.getByLabel('Wizard Portent roll 2').fill('3');await sheet.getByRole('checkbox',{name:'I confirm these level-up choices'}).check();await sheet.getByRole('button',{name:'Confirm and save level 3'}).click();
- await expect(sheet).toContainText('Level 3');const c=await saved(page);expect(c.importedSubclassId).toBe('wizard-diviner');expect(c.character.spellSlots.level2).toBe(2);expect(c.importedWizardPortents).toEqual([17,3]);expect(c.importedWizardSpellbook).toContain('Misty Step');await expect(sheet.getByLabel('Earned subclass')).toContainText('Portent');await expect(sheet.getByLabel('Earned subclass')).not.toContainText('Greater Portent');await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();await navigate(page,'Player');await expect(page.getByLabel('Imported player character')).toContainText('Level 3');
+ await expect(sheet).toContainText('Level 3');const c=await saved(page);expect(c.importedSubclassId).toBe('wizard-diviner');expect(c.character.spellSlots.level2).toBe(2);expect(c.importedWizardPortents).toEqual([17,3]);expect(c.importedWizardSpellbook).toContain('Misty Step');await sheet.getByRole('button',{name:'Show Features & Spells'}).click();await expect(sheet.getByLabel('Earned subclass')).toContainText('Portent');await expect(sheet.getByLabel('Earned subclass')).not.toContainText('Greater Portent');await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();await navigate(page,'Player');await expect(page.getByLabel('Imported player character')).toContainText('Level 3');
 });
 
 test('imported Arcane Trickster advances through levels nine and ten with persisted spell and ASI choices',async({page})=>{
@@ -534,6 +540,7 @@ test('imported Arcane Trickster advances through levels nine and ten with persis
  await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();await navigate(page,'Player');
  const sheet=page.getByLabel('Imported player character');
  await expect(sheet).toContainText('Level 8');
+ await sheet.getByLabel('Character advancement').locator('summary').click();
  await sheet.getByLabel('Arcane Trickster new spell 1').selectOption('Hold Person');
  await sheet.getByLabel('Level-up hit points').fill('5');
  await sheet.getByRole('checkbox',{name:'I confirm these level-up choices'}).check();
@@ -550,7 +557,7 @@ test('imported Arcane Trickster advances through levels nine and ten with persis
  expect(record.character.preparedSpells).toContain('Hold Person');
  expect(record.character.preparedSpells).toContain('Detect Magic');
  expect(record.character.spellSlots.level2).toBe(3);
- await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();await navigate(page,'Player');
+ await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();await navigate(page,'Player');await page.getByLabel('Character advancement').locator('summary').click();
  await expect(page.getByLabel('Imported player character')).toContainText('Level 10');
 });
 
@@ -1371,7 +1378,7 @@ test('iPhone opening has intentional loading, safe retry and one saved opening',
  expect(count).toBe(2);
  await expect(page.getByRole('region',{name:'Adventuring consumables'})).toHaveCount(0);
  await navigate(page,'Player');
- await page.getByLabel('Jump to character section').selectOption('equipment');
+ await page.getByRole('button',{name:'Show Equipment'}).click();
  await expect(page.getByLabel('Equipment and inventory',{exact:true}).getByRole('region',{name:'Adventuring consumables'})).toBeVisible();
  expect((await saved(page)).journal.filter((entry:any)=>entry.id.endsWith('-dm-opening'))).toHaveLength(1);
 });
@@ -1933,6 +1940,7 @@ test('iPhone shop sells ordinary gear with confirmation and persists gold and we
 test('iPhone equipment changes survive a campaign reload',async({page},testInfo)=>{
  await createAndImport(page,'rogue');
  await navigate(page,'Player');
+ await page.getByRole('button',{name:'Show Equipment'}).click();
  const inventory=page.getByLabel('Equipment and inventory',{exact:true});
  const equip=inventory.getByRole('button',{name:'Equip Leather Armor',exact:true});
  const unequip=inventory.getByRole('button',{name:'Unequip Leather Armor',exact:true});
@@ -1943,6 +1951,7 @@ test('iPhone equipment changes survive a campaign reload',async({page},testInfo)
  await page.getByRole('button',{name:'Campaigns',exact:true}).click();
  await page.getByRole('button',{name:'Continue Adventure'}).click();
  await navigate(page,'Player');
+ await page.getByRole('button',{name:'Show Equipment'}).click();
  await expect(unequip).toBeVisible();
  await unequip.scrollIntoViewIfNeeded();
  await page.screenshot({path:testInfo.outputPath('iphone-equipment.png')});
