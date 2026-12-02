@@ -463,6 +463,7 @@ describe('Dasahi merchant handoff',()=>{
   expect(acceptsMerchantBrowseInvitation('no thanks','Would you like to see my shop?')).toBe(false);
  });
 });
+
 describe('store-specific shop invitation labels',()=>{
  it('uses the established store and settlement, and infers a weaponsmith from an explicit weapons welcome',()=>{
   const town={...fixture(),location:'Dasahi',merchantSettlementTier:'city' as const};
@@ -472,7 +473,6 @@ describe('store-specific shop invitation labels',()=>{
   expect(merchantStoreLabel({...town,merchantShopType:'general'})).toBe('Dasahi General store');
  });
 });
-
 describe('persisted merchant conversation context',()=>{
  it('shows an opt-in browse action for a DM merchant welcome, including on older saved campaigns',()=>{
   const original=fixture();
