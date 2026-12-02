@@ -67,5 +67,22 @@ test('portrait iPhone displays two 4:3 map panes with tap-through Dasahi prototy
  await scrollHost.evaluate(el=>el.scrollTop=0);
  await page.mouse.wheel(0,-1800);
  expect(await page.evaluate(()=>window.scrollY)).toBe(0);
+ // The same bound applies to Adventure, Player, Journal and Settings, not
+ // merely to the Map tab. Pages must remain scrollable inside main-content.
+ for(const tab of ['Adventure','Player','Journal','Settings','Map'] as const){
+  await navigate(page,tab);
+  const bounds=await page.evaluate(()=>{
+   const main=document.getElementById('main-content')!;
+   return {
+    mainOverscroll:getComputedStyle(main).overscrollBehavior,
+    rootOverscroll:getComputedStyle(document.documentElement).overscrollBehavior,
+    childOverscroll:getComputedStyle(main.firstElementChild!).overscrollBehavior,
+    documentY:window.scrollY
+   };
+  });
+  expect(bounds).toMatchObject({
+   mainOverscroll:'none',rootOverscroll:'none',childOverscroll:'none',documentY:0
+  });
+ }
 });
 

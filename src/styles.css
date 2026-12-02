@@ -13,6 +13,13 @@ html, body, #root {
   overflow: hidden;
   overscroll-behavior: none;
 }
+/* No pull-to-refresh style bounce anywhere in the PWA. Every independent
+   scroll container (tabs, dialogs, menus and map panels) stops overscroll at
+   its own edges rather than moving the app or chaining to Safari. Ordinary
+   scrolling inside a container remains enabled. */
+*, *::before, *::after {
+  overscroll-behavior: none !important;
+}
 body { margin: 0; }
 button, textarea { font: inherit; }
 /* Proper Case for application controls and section titles. The DM's narrative,
