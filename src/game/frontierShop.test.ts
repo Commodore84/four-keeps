@@ -3,7 +3,7 @@ import {describe,it,expect} from 'vitest';
 import {merchantItemDescription,merchantItemFacts} from './merchantItemDetails';
 import {newCampaign,addExchange} from './campaign';
 import {beginAdventureSession} from './adventureSession';
-import {buyFrontierItem,frontierShopStock,frontierMerchantContext,formatFrontierPrice,parseFrontierPurchase,prepareMerchantPurchase,prepareMerchantCart,settleMerchantPurchase,cityShopStock,merchantCatalogFor,availableMerchants,merchantStockKey,merchantStockKeyForCampaign,merchantInitialStock,merchantRestockIntervalMinutes,walletCopper,remainingMerchantStock,merchantCatalog,isMerchantBrowseRequest,isEstablishedMerchantConversation,merchantInvitationIsCurrent,trackMerchantConversation,merchantBrowseInvitationAvailable,acceptsMerchantBrowseInvitation,approveMerchantDiscount,isMerchantPurchaseRequest,classifyMerchantIntent,merchantNegotiationTarget,beginMerchantNegotiation,resolveMerchantNegotiation,merchantDiscountDC,beginCartNegotiation,resolveCartNegotiation,merchantResaleOffer,sellMerchantEquipment} from './frontierShop';
+import {buyFrontierItem,frontierShopStock,frontierMerchantContext,formatFrontierPrice,parseFrontierPurchase,prepareMerchantPurchase,prepareMerchantCart,settleMerchantPurchase,cityShopStock,merchantCatalogFor,availableMerchants,merchantStockKey,merchantStockKeyForCampaign,merchantInitialStock,merchantRestockIntervalMinutes,walletCopper,remainingMerchantStock,merchantCatalog,isMerchantBrowseRequest,isEstablishedMerchantConversation,merchantInvitationIsCurrent,trackMerchantConversation,merchantBrowseInvitationAvailable,merchantStoreLabel,acceptsMerchantBrowseInvitation,approveMerchantDiscount,isMerchantPurchaseRequest,classifyMerchantIntent,merchantNegotiationTarget,beginMerchantNegotiation,resolveMerchantNegotiation,merchantDiscountDC,beginCartNegotiation,resolveCartNegotiation,merchantResaleOffer,sellMerchantEquipment} from './frontierShop';
 function fixture(){const c=newCampaign('Shop','shop-test');return beginAdventureSession({...c,merchantSettlementTier:'town',characterIdentity:{name:'Test',speciesId:'elf',backgroundId:'sage',classId:'rogue',draftId:'draft',pronouns:'',appearance:'',personality:'',backstory:''},inventoryLedger:{currency:{GP:10,SP:0,CP:0,EP:0,PP:0},gear:[]}})}
 describe('merchant purchases use actual stock rather than an arbitrary 20-unit limit',()=>{
  it('sells ammunition only in complete SRD packs',()=>{
@@ -461,6 +461,15 @@ describe('Dasahi merchant handoff',()=>{
   }
   expect(acceptsMerchantBrowseInvitation('yes','Do you want to shop here?')).toBe(true);
   expect(acceptsMerchantBrowseInvitation('no thanks','Would you like to see my shop?')).toBe(false);
+ });
+});
+describe('store-specific shop invitation labels',()=>{
+ it('uses the established store and settlement, and infers a weaponsmith from an explicit weapons welcome',()=>{
+  const town={...fixture(),location:'Dasahi',merchantSettlementTier:'city' as const};
+  expect(merchantStoreLabel({...town,merchantShopType:'weaponsmith'})).toBe('Dasahi Weaponsmith');
+  const introduced=addExchange(town,'I go inside to shop','The merchant invites you to browse weapons first.');
+  expect(merchantStoreLabel(introduced)).toBe('Dasahi Weaponsmith');
+  expect(merchantStoreLabel({...town,merchantShopType:'general'})).toBe('Dasahi General store');
  });
 });
 
