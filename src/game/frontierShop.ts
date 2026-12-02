@@ -163,6 +163,22 @@ export function merchantCatalog(campaign:Campaign):string {return merchantStock(
 const merchantDialogue=/\b(?:merchant|shopkeeper|weaponsmith|blacksmith|armorer|armourer|apothecary|outfitter|trader|shop owner|shopkeeper|shop|store|wares|stocked weapons|inventory|shelves)\b/i;
 const merchantExit=/\b(?:leave|left|walk away|head away|depart|goodbye|farewell|exit the (?:shop|store)|step outside)\b/i;
 const merchantOffer=/\b(?:browse|look (?:at|through)|show (?:you|me)|see (?:what|the)|view|take a look|have a look|wares|stock|goods|inventory|merchandise|supplies|catalog)\b/i;
+/** A merchant's in-world invitation to shop must provide a browse control, not open the UI. */
+function merchantOfferedBrowse(dmNarration:string,playerMessage:string):boolean {
+ const invitation=/\b(?:ask to browse|browse (?:the |my |our |your )?(?:weapons|wares|stock|goods|inventory)|(?:show|see|look at|take a look at|have a look at) (?:the |my |our |your )?(?:weapons|wares|stock|goods|inventory)|(?:quote|show|tell) (?:you |me )?(?:the |my |our |current )?prices|what are you looking for|what would you like to (?:buy|see)|what do you need|what can i (?:get|show) you)\b/i.test(dmNarration);
+ const playerShopping=/\b(?:shop|shopping|buy|browse|purchase|look at (?:the |your )?(?:stock|wares|goods)|see what (?:you|they) have)\b/i.test(playerMessage);
+ const sellerPresent=/\b(?:merchant|shopkeeper|shop owner|weaponsmith|blacksmith|armorer|trader|shop|store|stock of weapons)\b/i.test(dmNarration);
+ return sellerPresent && (invitation || (playerShopping && /\b(?:welcome|what are you looking for|shelves|wares|stock|goods|shop|store)\b/i.test(dmNarration)));
+}
+/** For older saved conversations, recover the browse invitation from the visible last DM turn. */
+export function merchantBrowseInvitationAvailable(campaign:Campaign):boolean {
+ if(campaign.merchantShopOpen||campaign.pendingMerchantPurchase||!campaign.characterIdentity||campaign.adventureSession?.site!=='frontier'||campaign.adventureSession.status!=='exploring')return false;
+ if(campaign.merchantBrowseOffer)return true;
+ if(campaign.merchantConversation?.active===false)return false;
+ const entries=campaign.journal.filter(entry=>entry.kind==='dm'||entry.kind==='player');
+ const latest=entries.at(-1),previous=entries.at(-2);
+ return latest?.kind==='dm'&&previous?.kind==='player'&&merchantOfferedBrowse(latest.text,previous.text)||false;
+}
 /** Track the merchant scene in campaign state instead of depending on the last five messages. */
 export function trackMerchantConversation(campaign:Campaign,playerMessage:string,dmNarration:string):Campaign {
  if(!campaign.characterIdentity)return campaign;
@@ -173,7 +189,7 @@ export function trackMerchantConversation(campaign:Campaign,playerMessage:string
  const previous=campaign.merchantConversation;
  const sameScene=previous?.active&&previous.location===location&&previous.site===campaign.adventureSession.site;
  const playerLeaving=merchantExit.test(playerMessage)&&!/(?:don't|do not|not going to)\s+(?:leave|walk away)/i.test(playerMessage);
- if(playerLeaving)return {...campaign,merchantConversation:{location,site:'frontier',active:false}};
+ if(playerLeaving)return {...campaign,merchantBrowseOffer:false,merchantConversation:{location,site:'frontier',active:false}};
  const merchantPresent=merchantDialogue.test(dmNarration)&&(
   merchantOffer.test(dmNarration)
   || /\b(?:merchant|shopkeeper|weaponsmith|blacksmith|armorer|armourer|apothecary|outfitter|trader)\b[\s\S]{0,75}\b(?:says|asks|replies|nods|tells|smiles|greets|shows|offers|invites|answers|gestures)\b/i.test(dmNarration)
@@ -181,7 +197,7 @@ export function trackMerchantConversation(campaign:Campaign,playerMessage:string
  if(!sameScene&&!merchantPresent)return campaign;
  const lastDm=[...campaign.journal].reverse().find(entry=>entry.kind==='dm');
  const offerId=merchantPresent&&merchantOffer.test(dmNarration)?lastDm?.id:undefined;
- return {...campaign,merchantConversation:{location,site:'frontier',active:true,shopType:campaign.merchantShopType,lastOfferDmId:offerId}};
+ return {...campaign,merchantBrowseOffer:campaign.merchantBrowseOffer||merchantOfferedBrowse(dmNarration,playerMessage),merchantConversation:{location,site:'frontier',active:true,shopType:campaign.merchantShopType,lastOfferDmId:offerId}};
 }
 export function isEstablishedMerchantConversation(campaign:Campaign):boolean {
  if(!campaign.characterIdentity||campaign.adventureSession?.site!=='frontier'||campaign.adventureSession.status!=='exploring')return false;
