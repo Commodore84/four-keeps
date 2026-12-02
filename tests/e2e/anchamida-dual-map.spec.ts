@@ -41,5 +41,31 @@ test('portrait iPhone displays two 4:3 map panes with tap-through Dasahi prototy
  await city.getByRole('button',{name:'Harbor'}).click();
  await expect(page.getByLabel('Selected city location')).toContainText('Harbor');
  await expect(world).toBeVisible();
+ const limits=await page.evaluate(()=>{
+  const get=(selector:string)=>getComputedStyle(document.querySelector(selector)!);
+  return {
+   htmlOverflow:get('html').overflow,bodyOverflow:get('body').overflow,
+   rootOverflow:get('#root').overflow,
+   htmlOverscroll:get('html').overscrollBehavior,
+   panelOverscroll:get('#main-content').overscrollBehavior,
+   documentScrollHeight:document.documentElement.scrollHeight,
+   viewportHeight:window.innerHeight
+  };
+ });
+ expect(limits).toMatchObject({
+  htmlOverflow:'hidden',bodyOverflow:'hidden',rootOverflow:'hidden',
+  htmlOverscroll:'none',panelOverscroll:'none'
+ });
+ expect(limits.documentScrollHeight).toBeLessThanOrEqual(limits.viewportHeight+1);
+ const scrollHost=page.locator('#main-content');
+ await scrollHost.evaluate(el=>el.scrollTop=el.scrollHeight);
+ const bottom=await scrollHost.evaluate(el=>el.scrollTop);
+ await page.mouse.move(170,430);
+ await page.mouse.wheel(0,1800);
+ await expect.poll(()=>scrollHost.evaluate(el=>el.scrollTop)).toBe(bottom);
+ expect(await page.evaluate(()=>window.scrollY)).toBe(0);
+ await scrollHost.evaluate(el=>el.scrollTop=0);
+ await page.mouse.wheel(0,-1800);
+ expect(await page.evaluate(()=>window.scrollY)).toBe(0);
 });
 

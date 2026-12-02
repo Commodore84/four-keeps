@@ -4,6 +4,15 @@
 @tailwind utilities;
 
 :root { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color-scheme: dark; }
+/* Four Keeps owns the viewport: do not let iOS Safari rubber-band the whole
+   document and expose empty space behind the app. Long content scrolls only
+   inside the existing bounded main panel. */
+html, body, #root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
 body { margin: 0; }
 button, textarea { font: inherit; }
 /* Proper Case for application controls and section titles. The DM's narrative,
