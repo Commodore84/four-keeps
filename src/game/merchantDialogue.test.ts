@@ -64,6 +64,17 @@ describe('merchant narration inventory guard',()=>{
   expect(result.text).not.toContain('12 in stock');
   expect(result.text).not.toContain('Club');
   expect(result.text).toContain('merchant');
+ it('replaces long spoken comma-separated weapon price lists while allowing item quotes',()=>{
+  const dump='The merchant nods. Merchant: “If you’d like to browse weapons first, here’s what I have on hand: Club for 1 cp, Dagger for 200 cp, Greatclub for 20 cp, Handaxe for 500 cp, Javelin for 50 cp, Shortbow for 2500 cp, and Halberd for 2000 cp.”';
+  const cleaned=sanitizeMerchantNarration(dump);
+  expect(cleaned.inventoryDump).toBe(true);
+  expect(cleaned.text).toContain('merchant');
+  expect(cleaned.text).toContain('Anything particular');
+  expect(cleaned.text).not.toContain('Shortbow for');
+  expect(cleaned.text).not.toContain('cp');
+  const brief='The merchant says, “The dagger is 2 gp, and the shortbow is 25 gp.”';
+  expect(sanitizeMerchantNarration(brief)).toEqual({text:brief,inventoryDump:false});
+ });
  });
  it('does not alter ordinary merchant banter or individual-item prices',()=>{
   const text='The merchant smiles. “That shortbow is 25 gp. Good choice.”';
