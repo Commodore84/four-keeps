@@ -1816,6 +1816,8 @@ test('iPhone shop sells ordinary gear with confirmation and persists gold and we
  await expect(shop.getByLabel('Cart item details')).toContainText('Rope');
  await expect(shop.getByLabel('Projected wallet')).toBeVisible();
  await shop.getByRole('tab',{name:'Sell'}).click();
+ expect(await shop.getByRole('tabpanel',{name:'Sell equipment'}).evaluate(el=>getComputedStyle(el).overflowY)).toBe('auto');
+ await expect(page.getByLabel('Message the Dungeon Master')).toHaveCount(0);
  await expect(shop.getByRole('tabpanel',{name:'Sell equipment'}).getByText(/Dagger · Owned 2/)).toBeVisible();
  await shop.getByRole('button',{name:'Sell · 1 GP'}).first().click();
  await expect(shop.getByRole('alertdialog',{name:'Confirm equipment sale'})).toBeVisible();
