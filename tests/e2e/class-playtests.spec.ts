@@ -1482,6 +1482,8 @@ test('iPhone traveling merchant registers a route and resupplies only after vali
  await shop.getByRole('button',{name:'Begin verified supply route'}).click();
  await expect.poll(async()=> (await saved(page)).merchantTraderRoute?.nextStopIndex).toBe(1);
  expect((await saved(page)).merchantTraderResupply).toBeUndefined();
+ await shop.getByRole('button',{name:'Leave shop'}).click();
+ await expect(page.getByLabel('Message the Dungeon Master')).toBeVisible();
  await page.getByLabel('Message the Dungeon Master').fill('Travel along the road to the crossroads');
  await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
  await expect.poll(async()=> (await saved(page)).merchantTraderRoute?.nextStopIndex).toBe(2);
