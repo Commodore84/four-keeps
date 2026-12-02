@@ -178,6 +178,7 @@ export function merchantBrowseInvitationAvailable(campaign:Campaign):boolean {
  const entries=campaign.journal.filter(entry=>entry.kind==='dm'||entry.kind==='player');
  const latest=entries.at(-1),previous=entries.at(-2);
  return latest?.kind==='dm'&&previous?.kind==='player'&&merchantOfferedBrowse(latest.text,previous.text)||false;
+}
 /** Human-readable merchant identity for the opt-in action; never invent a business name. */
 export function merchantStoreType(campaign:Campaign,dmNarration?:string):MerchantType {
  const established=campaign.merchantShopType??campaign.merchantConversation?.shopType;
@@ -190,7 +191,6 @@ export function merchantStoreLabel(campaign:Campaign):string {
  const merchant=MERCHANT_LABELS[merchantStoreType(campaign)];
  const location=(campaign.location??'').trim();
  return location&&location.toLowerCase()!==merchant.toLowerCase()?location+' '+merchant:merchant;
-}
 }
 /** Track the merchant scene in campaign state instead of depending on the last five messages. */
 export function trackMerchantConversation(campaign:Campaign,playerMessage:string,dmNarration:string):Campaign {
