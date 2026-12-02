@@ -188,7 +188,7 @@ export function merchantStoreType(campaign:Campaign,dmNarration?:string):Merchan
  return established??'general';
 }
 export function merchantStoreLabel(campaign:Campaign):string {
- const merchant=MERCHANT_LABELS[merchantStoreType(campaign)];
+ const merchant=MERCHANT_LABELS[merchantStoreType(campaign)].replace(/\b\w/g,letter=>letter.toUpperCase());
  const location=(campaign.location??'').trim();
  return location&&location.toLowerCase()!==merchant.toLowerCase()?location+' '+merchant:merchant;
 }
