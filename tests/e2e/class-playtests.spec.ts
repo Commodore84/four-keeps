@@ -778,6 +778,7 @@ test('new Rogue starts at Frontier Village, buys supplies, and sees persisted Pl
  await expect(compactCart.getByLabel('Current wallet')).toBeVisible();
  expect((await compactCart.boundingBox())!.height).toBeLessThanOrEqual(112);
  await expect(compactCart.getByText(/Current load .*coins/)).not.toBeVisible();
+ await expect(compactCart).toContainText('Cart details (0 items)');
  await compactCart.getByRole('button',{name:/Cart details/}).click();
  await expect(compactCart.getByRole('button',{name:/Cart details/})).toHaveAttribute('aria-expanded','true');
  expect(await compactCart.getByLabel('Cart item details').evaluate(element=>getComputedStyle(element).overflowY)).not.toBe('auto');
@@ -787,7 +788,6 @@ test('new Rogue starts at Frontier Village, buys supplies, and sees persisted Pl
  await expect(pick).toBeVisible();
  await pick.click();
  await expect(shop.getByRole('note').filter({hasText:/Your related gear|No directly comparable owned gear/}).first()).toBeVisible();
- await expect(compactCart).toContainText('Cart details (0 items)');
  await expect(shop.getByLabel('City supplier orders')).toBeVisible();
  expect((await saved(page)).pendingMerchantSupplyOrder).toBeUndefined();
  await expect(shop.getByLabel('Merchant inventory')).toContainText('Dagger');
@@ -857,8 +857,8 @@ test('new Rogue starts at Frontier Village, buys supplies, and sees persisted Pl
  expect((await saved(page)).journal.at(-2)?.text).toBe('I buy one rope');
  await page.getByRole('button',{name:'Browse shop'}).click();
  await expect(page.getByLabel('Dasahi marketplace')).toBeVisible();
- await expect(page.getByLabel('Message the Dungeon Master')).toBeVisible();
  await page.getByRole('button',{name:'Leave shop'}).click();
+ await expect(page.getByLabel('Message the Dungeon Master')).toBeVisible();
  await expect(page.getByLabel('Adventure',{exact:true})).toBeVisible();
  await expect(page.getByText('Let me know if you need anything else.',{exact:false})).toBeVisible();
  await navigate(page,'Player');
