@@ -464,6 +464,7 @@ describe('Dasahi merchant handoff',()=>{
  });
 });
 
+describe('persisted merchant conversation context',()=>{
  it('shows an opt-in browse action for a DM merchant welcome, including on older saved campaigns',()=>{
   const original=fixture();
   const player='I go inside to shop';
@@ -480,7 +481,6 @@ describe('Dasahi merchant handoff',()=>{
   expect(merchantBrowseInvitationAvailable(trackMerchantConversation(addExchange(original,'I walk by','A merchant passes on the far side of the road.'),'I walk by','A merchant passes on the far side of the road.'))).toBe(false);
  });
 
-describe('persisted merchant conversation context',()=>{
  it('survives many intervening turns and JSON reload without opening a shop on ordinary conversation',()=>{
   const start=fixture();
   const offer=addExchange(start,'Hello','The merchant smiles. Come have a look at my goods.');
