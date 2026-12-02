@@ -49,7 +49,13 @@ export function sanitizeMerchantNarration(narration:string):{text:string;invento
  const prices=[...narration.matchAll(/\b\d+(?:\.\d+)?\s*(?:gp|sp|cp|gold|silver|copper)\b/gi)].length;
  const stocks=[...narration.matchAll(/\b(?:\d+\s*(?:in stock|available|left)|stock\s*:\s*\d+)\b/gi)].length;
  const itemLines=[...narration.matchAll(/(?:^|\s)-\s*(?:club|dagger|greatclub|handaxe|javelin|light hammer|mace|quarterstaff|sickle|spear|dart|crossbow|shortbow|longbow|arrows|bolts)\b/gi)].length;
- const inventoryDump=(prices>=3&&stocks>=2)||(prices>=4&&itemLines>=3)||(stocks>=4&&itemLines>=3);
+ // The DM can also place a whole catalog in one spoken sentence rather than bullets.
+ // This pattern specifically catches repeated item/price pairs without treating a
+ // natural answer about one or two items as a catalog dump.
+ const inlinePrices=[...narration.matchAll(/\b(?:club|dagger|greatclub|handaxe|javelin|light hammer|mace|quarterstaff|sickle|spear|dart|(?:light|heavy) crossbow|shortbow|longbow|sling|battleaxe|flail|glaive|greataxe|greatsword|halberd|arrows|bolts)\s+(?:for|at|—|:)\s*\d+(?:\.\d+)?\s*(?:gp|sp|cp|gold|silver|copper)\b/gi)].length;
+ const inventoryDump=(prices>=3&&stocks>=2)||(prices>=4&&itemLines>=3)||(stocks>=4&&itemLines>=3)||(inlinePrices>=4&&prices>=4);
  if(!inventoryDump)return {text:narration,inventoryDump:false};
- return {text:'The merchant gestures toward the shelves. “Have a look at what I have. Let me know if something catches your eye.”',inventoryDump:true};
+ // A malformed DM answer should still sound like a person, not a system warning
+ // or a second itemized list. The actual inventory lives in the opt-in storefront.
+ return {text:'The merchant glances toward the shelves, then back at you. “You’re welcome to look around. I have a few things that might suit you. Anything particular you’re after?”',inventoryDump:true};
 }
