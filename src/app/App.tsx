@@ -47,7 +47,7 @@ import {DMNarration,type NarrationSpeed} from './DMNarration';
 import {AdventureCalendar} from './AdventureCalendar';
 import {DmActivityBar} from './DmActivityBar';
 import {advanceProvisionsClock} from '../game/provisionsClock';
-import {authorizeQuestMagicSale,parseFrontierPurchase,prepareMerchantCart,settleMerchantPurchase,frontierShopStock,merchantStock,merchantCatalogFor,merchantForItem,settlementTier,remainingMerchantStock,formatFrontierPrice,isMerchantNegotiationRequest,isMerchantPurchaseRequest,classifyMerchantIntent,isEstablishedMerchantConversation,merchantInvitationIsCurrent,trackMerchantConversation,acceptsMerchantBrowseInvitation,merchantNegotiationTarget,beginMerchantNegotiation,resolveMerchantNegotiation,beginCartNegotiation,resolveCartNegotiation} from '../game/frontierShop';
+import {authorizeQuestMagicSale,parseFrontierPurchase,prepareMerchantCart,settleMerchantPurchase,frontierShopStock,merchantStock,merchantCatalogFor,merchantForItem,settlementTier,remainingMerchantStock,formatFrontierPrice,isMerchantNegotiationRequest,isMerchantPurchaseRequest,classifyMerchantIntent,isEstablishedMerchantConversation,merchantInvitationIsCurrent,trackMerchantConversation,merchantBrowseInvitationAvailable,acceptsMerchantBrowseInvitation,merchantNegotiationTarget,beginMerchantNegotiation,resolveMerchantNegotiation,beginCartNegotiation,resolveCartNegotiation} from '../game/frontierShop';
 import {classSummary} from '../game/creationClasses';
 import {completePlayerRest,playerLongRestWaitMinutes} from '../game/playerRecovery';
 import {frontierMerchantContext} from '../game/frontierShop';
@@ -253,7 +253,7 @@ function Adventure({ campaign, fullHistory, onToggleHistory, onAdventureChange, 
       <p className="eyebrow">{entry.kind === 'player' ? (campaign?.characterIdentity?.name??'Nighthawk') : 'Dungeon Master'}</p>
       {entry.kind==='dm'?<DMNarration key={entry.id} id={entry.id} text={entry.text} speed={narrationSpeed} animate={!seen.includes(entry.id)} onComplete={()=>markSeen(entry.id)}/>:<p className="mt-2 whitespace-pre-wrap leading-7 text-parchment/90">{entry.text}</p>}
     </article>)}
-    {campaign?.merchantBrowseOffer && !campaign.merchantShopOpen && !campaign.pendingMerchantPurchase && <div aria-label="Shop invitation" className="rounded-xl border border-gold/35 bg-panel p-3 flex items-center justify-between gap-3"><span className="text-sm text-parchment/80">The merchant's wares are ready to browse.</span><button type="button" disabled={saving} onClick={()=>void onShopOpen()} className="shrink-0 rounded-lg bg-gold px-4 py-2 text-sm font-semibold text-ink">Browse shop</button></div>}
+    {campaign && merchantBrowseInvitationAvailable(campaign) && <div aria-label="Shop invitation" className="rounded-xl border border-gold/35 bg-panel p-3 flex items-center justify-between gap-3"><span className="text-sm text-parchment/80">The merchant's wares are ready to browse.</span><button type="button" disabled={saving} onClick={()=>void onShopOpen()} className="shrink-0 rounded-lg bg-gold px-4 py-2 text-sm font-semibold text-ink">Browse shop</button></div>}
     {campaign?.explorationScene?.visible && campaign.explorationScene.location===campaign.location && !campaign.combat && !campaign.adventureSession?.pendingEncounter && <ExplorationSceneMap scene={campaign.explorationScene} onInspect={onInspectScene}
        canUseCrowbar={(campaign.inventoryLedger?.gear??[]).some(item=>item.quantity>0&&item.name.toLowerCase()==='crowbar')}
        npcRecords={campaign.world?.npcs??[]}/>}
