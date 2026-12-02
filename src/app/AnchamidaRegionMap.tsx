@@ -1,6 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
 import './dualMap.css';
-import {Map as MapIcon} from 'lucide-react';
 import type {PointerEvent,ReactNode,WheelEvent} from 'react';
 import type {Campaign} from '../game/campaign';
 import {visibleAnchamidaLocations,anchamidaDMConstraints} from '../game/anchamida';
@@ -118,15 +117,12 @@ export function AnchamidaRegionMap({campaign}:{campaign:Campaign|null}){
     style={dotStyle(current.x,current.y)} className="pointer-events-none absolute z-20 h-3 w-3 rounded-full bg-sky-400 ring-2 ring-white"/>}
   </MapPane>
   {selected&&<div aria-label="Selected world location" className="px-1 text-sm">
-   <span className="font-semibold text-parchment">{displayName}</span>
+   {selected===supportedDetail&&!detail
+    ?<button type="button" aria-label="Open Dasahi detailed map" className="font-semibold text-gold underline decoration-gold/40 underline-offset-4" onClick={()=>setDetailOpen(true)}>{displayName}</button>
+    :<span className="font-semibold text-parchment">{displayName}</span>}
    <span className="ml-2 text-xs text-parchment/60">{selected===supportedDetail?'Major City':staticSite?'Discovered Location':'Mapped Location'}</span>
    {description&&<p className="text-xs text-parchment/70">{description}</p>}
-   {selected===supportedDetail&&!detail&&<p className="text-xs text-parchment/60">Tap Dasahi again to view its detailed map.</p>}
-  </div>}
-  {!detail&&<div role="note" aria-label="Detailed map placeholder"
-    className="flex min-h-32 flex-col items-center justify-center gap-3 rounded-xl border border-gold/20 bg-white/[0.025] px-5 py-6 text-center">
-   <MapIcon aria-hidden="true" size={29} strokeWidth={1.5} className="text-parchment/45"/>
-   <p className="max-w-[295px] text-sm leading-relaxed text-parchment/65">Detailed maps acquired in game can be viewed here by tapping on that location on the world map above.</p>
+   {selected===supportedDetail&&!detail&&<p className="text-xs text-parchment/60">Tap the city name to view its detailed map.</p>}
   </div>}
   {detail&&<>
    <h3 className="text-center text-[18px] font-semibold">Dasahi</h3>
