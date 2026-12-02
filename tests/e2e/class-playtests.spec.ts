@@ -865,6 +865,29 @@ test('new Rogue starts at Frontier Village, buys supplies, and sees persisted Pl
  await expect(page.getByLabel('Equipment and inventory')).toContainText('Dagger');
 });
 
+test('merchant welcome offers Browse shop without hiding the DM response',async({page})=>{
+ test.setTimeout(90000);
+ await createAndImport(page,'rogue');
+ await navigate(page,'Adventure');
+ await page.evaluate(()=>{localStorage.setItem('four-keeps-access-code','browser-test-code');localStorage.setItem('four-keeps-dm-mode','on');});
+ const welcome='The merchant gives you a courteous nod as you step inside, where the smell of lamp oil, canvas, and dried wood replaces the sharper dock stink outside. Shelves hold a modest stock of weapons and practical goods rather than luxuries. Merchant: “Welcome in. If you want weapons, I can quote you the current prices and what I still have on hand. What are you looking for?” You can ask for a specific item, or ask to browse the weapons in stock.';
+ await page.route('**/api/dm',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({narration:welcome,worldUpdates:{},newFacts:[]})}));
+ await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();
+ await expect.poll(async()=> (await saved(page))?.journal?.some((entry:any)=>entry.id?.endsWith('-dm-opening'))).toBe(true);
+ await page.getByLabel('Message the Dungeon Master').fill('I go inside to shop');
+ await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
+ await expect.poll(async()=> (await saved(page)).journal.at(-1)?.text.includes('You can ask for a specific item, or ask to browse')).toBe(true);
+ await expect(page.getByRole('button',{name:'Browse shop'})).toBeVisible();
+ expect((await saved(page)).merchantShopOpen).not.toBe(true);
+ await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();
+ await expect(page.getByRole('button',{name:'Browse shop'})).toBeVisible();
+ await page.getByRole('button',{name:'Browse shop'}).click();
+ await expect(page.getByLabel('Adventure storefront')).toBeVisible();
+ await expect(page.getByLabel('Message the Dungeon Master')).toHaveCount(0);
+ await page.getByRole('button',{name:'Leave shop'}).click();
+ await expect(page.getByLabel('Message the Dungeon Master')).toBeVisible();
+});
+
 test('natural language shop request preserves dialogue, opens voluntarily, and completes a purchase once',async({page})=>{
  test.setTimeout(120000);
  await createAndImport(page,'rogue');
