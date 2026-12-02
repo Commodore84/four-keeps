@@ -32,6 +32,7 @@ test('fighter creation to adventure, NPC, combat, rewards, save and resume',asyn
  await page.getByRole('button',{name:'Begin Adventure',exact:true}).click();
  await navigate(page,'Player');
  await expect(page.getByLabel('Imported player character')).toContainText('Fighter');
+ await page.getByLabel('Character advancement').locator('summary').click();
  await expect(page.getByLabel('Imported character level-up')).toContainText('Requires 300 XP');
  await expect(page.getByRole('button',{name:'Confirm and save level 2'})).toBeDisabled();
  await page.getByLabel('Level-up hit points').fill('7');
@@ -58,7 +59,7 @@ test('fighter creation to adventure, NPC, combat, rewards, save and resume',asyn
  await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();await navigate(page,'Developer');
  await expect(session).toContainText('Rewards saved: 75 XP');await expect(session.getByRole('button',{name:'Save encounter rewards'})).toHaveCount(0);
  await session.getByRole('button',{name:'Resume exploration after encounter'}).click();await expect(session.getByLabel('Adventure session status')).toContainText('exploring');
- await navigate(page,'Player');await expect(page.getByLabel('Imported player character')).toContainText('75 XP');await expect(page.getByLabel('Persistent character summary')).toContainText('HP9/12');await expect(page.getByLabel('Player class resources')).toContainText('Second Wind1 / 2 remaining');await expect(page.getByLabel('Equipment and inventory')).toContainText('Tower token ×1');
+ await navigate(page,'Player');await expect(page.getByLabel('Imported player character')).toContainText('75 XP');await expect(page.getByLabel('Persistent character summary')).toContainText('HP 9/12');await page.getByRole('button',{name:'Show Features & Spells'}).click();await expect(page.getByLabel('Player class resources')).toContainText('Second Wind1 / 2 remaining');await page.getByRole('button',{name:'Show Equipment'}).click();await expect(page.getByLabel('Equipment and inventory')).toContainText('Tower token ×1');
  expect(errors).toEqual([]);
 });
 
@@ -90,12 +91,12 @@ test('imported character earns XP, confirms level 2, and retains HP and level af
  await dev.getByRole('button',{name:'Record XP award'}).click();
  await navigate(page,'Player');
  await expect(sheet).toContainText('300 XP');
- await sheet.getByLabel('Level-up hit points').fill('7');
+ await sheet.getByLabel('Character advancement').locator('summary').click();await sheet.getByLabel('Level-up hit points').fill('7');
  await sheet.getByRole('checkbox',{name:'I confirm these level-up choices'}).check();
  await sheet.getByRole('button',{name:'Confirm and save level 2'}).click();
  await expect(sheet).toContainText('Level 2');
- await expect(sheet.getByLabel('Persistent character summary')).toContainText('HP'+(Number(match![1])+7)+'/'+(Number(match![2])+7));
+ await expect(sheet.getByLabel('Persistent character summary')).toContainText('HP '+(Number(match![1])+7)+'/'+(Number(match![2])+7));
  await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();await navigate(page,'Player');
  await expect(page.getByLabel('Imported player character')).toContainText('Level 2');
- await expect(page.getByLabel('Imported player character').getByLabel('Persistent character summary')).toContainText('HP'+(Number(match![1])+7)+'/'+(Number(match![2])+7));
+ await expect(page.getByLabel('Imported player character').getByLabel('Persistent character summary')).toContainText('HP '+(Number(match![1])+7)+'/'+(Number(match![2])+7));
 });
