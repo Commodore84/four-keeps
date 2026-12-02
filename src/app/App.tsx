@@ -47,7 +47,7 @@ import {DMNarration,type NarrationSpeed} from './DMNarration';
 import {AdventureCalendar} from './AdventureCalendar';
 import {DmActivityBar} from './DmActivityBar';
 import {advanceProvisionsClock} from '../game/provisionsClock';
-import {authorizeQuestMagicSale,parseFrontierPurchase,prepareMerchantCart,settleMerchantPurchase,frontierShopStock,merchantStock,merchantCatalogFor,merchantForItem,settlementTier,remainingMerchantStock,formatFrontierPrice,isMerchantNegotiationRequest,isMerchantPurchaseRequest,classifyMerchantIntent,isEstablishedMerchantConversation,merchantInvitationIsCurrent,trackMerchantConversation,merchantBrowseInvitationAvailable,acceptsMerchantBrowseInvitation,merchantNegotiationTarget,beginMerchantNegotiation,resolveMerchantNegotiation,beginCartNegotiation,resolveCartNegotiation} from '../game/frontierShop';
+import {authorizeQuestMagicSale,parseFrontierPurchase,prepareMerchantCart,settleMerchantPurchase,frontierShopStock,merchantStock,merchantCatalogFor,merchantForItem,settlementTier,remainingMerchantStock,formatFrontierPrice,isMerchantNegotiationRequest,isMerchantPurchaseRequest,classifyMerchantIntent,isEstablishedMerchantConversation,merchantInvitationIsCurrent,trackMerchantConversation,merchantBrowseInvitationAvailable,merchantStoreType,merchantStoreLabel,acceptsMerchantBrowseInvitation,merchantNegotiationTarget,beginMerchantNegotiation,resolveMerchantNegotiation,beginCartNegotiation,resolveCartNegotiation} from '../game/frontierShop';
 import {classSummary} from '../game/creationClasses';
 import {completePlayerRest,playerLongRestWaitMinutes} from '../game/playerRecovery';
 import {frontierMerchantContext} from '../game/frontierShop';
@@ -251,9 +251,9 @@ function Adventure({ campaign, fullHistory, onToggleHistory, onAdventureChange, 
 
     {turns.map((entry) => <article key={entry.id} className={entry.kind === 'player' ? 'ml-8 rounded-xl border border-gold/30 bg-gold/10 p-4' : 'mr-3 rounded-xl border border-white/10 bg-panel p-5'}>
       <p className="eyebrow">{entry.kind === 'player' ? (campaign?.characterIdentity?.name??'Nighthawk') : 'Dungeon Master'}</p>
-      {entry.kind==='dm'?<DMNarration key={entry.id} id={entry.id} text={entry.text} speed={narrationSpeed} animate={!seen.includes(entry.id)} onComplete={()=>markSeen(entry.id)}/>:<p className="mt-2 whitespace-pre-wrap leading-7 text-parchment/90">{entry.text}</p>}
+      {entry.kind==='dm'?<DMNarration key={entry.id} id={entry.id} text={sanitizeMerchantNarration(entry.text).text} speed={narrationSpeed} animate={!seen.includes(entry.id)} onComplete={()=>markSeen(entry.id)}/>:<p className="mt-2 whitespace-pre-wrap leading-7 text-parchment/90">{entry.text}</p>}
     </article>)}
-    {campaign && merchantBrowseInvitationAvailable(campaign) && <div aria-label="Shop invitation" className="rounded-xl border border-gold/35 bg-panel p-3 flex items-center justify-between gap-3"><span className="text-sm text-parchment/80">The merchant's wares are ready to browse.</span><button type="button" disabled={saving} onClick={()=>void onShopOpen()} className="shrink-0 rounded-lg bg-gold px-4 py-2 text-sm font-semibold text-ink">Browse shop</button></div>}
+    {campaign && merchantBrowseInvitationAvailable(campaign) && <div aria-label="Shop invitation" className="flex items-center justify-between gap-2 rounded-lg border border-gold/25 bg-panel/80 px-3 py-2"><span className="min-w-0 truncate text-xs text-parchment/70">{merchantStoreLabel(campaign)}</span><button type="button" disabled={saving} onClick={()=>void onShopOpen()} className="shrink-0 rounded-md bg-gold px-3 py-2 text-sm font-semibold text-ink">Browse {merchantStoreLabel(campaign)}</button></div>}
     {campaign?.explorationScene?.visible && campaign.explorationScene.location===campaign.location && !campaign.combat && !campaign.adventureSession?.pendingEncounter && <ExplorationSceneMap scene={campaign.explorationScene} onInspect={onInspectScene}
        canUseCrowbar={(campaign.inventoryLedger?.gear??[]).some(item=>item.quantity>0&&item.name.toLowerCase()==='crowbar')}
        npcRecords={campaign.world?.npcs??[]}/>}
@@ -965,9 +965,9 @@ export function App() {
     setSaving(true);try{await saveMerchantShop({...campaign,merchantShopOpen:false,merchantBrowseOffer:false,journal:[...campaign.journal,{id:'merchant-leave-'+crypto.randomUUID(),kind:'dm' as const,text:'The merchant gives you a nod as you step away from the counter. “Let me know if you need anything else.”',createdAt:new Date().toISOString()}]});}catch(error){setNotice('Shop error: '+String(error));}finally{setSaving(false);}
   }
   async function openMerchantShop(){
-    if(!campaign||saving||!campaign.merchantBrowseOffer||campaign.pendingMerchantPurchase)return;
+    if(!campaign||saving||!merchantBrowseInvitationAvailable(campaign)||campaign.pendingMerchantPurchase)return;
     setSaving(true);
-    try{await saveMerchantShop({...campaign,merchantShopOpen:true,merchantBrowseOffer:false});setNotice('');}
+    try{await saveMerchantShop({...campaign,merchantShopOpen:true,merchantBrowseOffer:false,merchantShopType:merchantStoreType(campaign)});setNotice('');}
     catch(error){setNotice('Shop error: '+String(error));}finally{setSaving(false);}
   }
   async function prepareShopPurchase(items:{itemId:string;quantity:number}[],merchant:import('../game/frontierShop').MerchantType){
@@ -1397,6 +1397,7 @@ export function App() {
  pendingEvents:current.bastion.events.slice(-4).map(e=>({name:e.name,roll:e.roll,turn:e.turn}))}:null, familiar:current.familiar ?? null, elapsedMinutes:current.elapsedMinutes ?? 0, concentration:current.concentration??null, spellEffects:(current.spellEffects??[]).slice(-12), recentEvents:current.journal.filter(e=>e.kind==='system').slice(-8).map(e=>e.text) }, history, worldFacts: memory.establishedFacts, world: current.world ?? emptyWorld(), anchamida:current.characterBuild?{predefined:anchamidaLocations.map(s=>({id:s.id,name:s.name,x:s.x,y:s.y,notes:s.notes})),discovered:current.mapDiscovered??[],dynamic:current.mapDynamicSites??[]}:null, adventureMemory:memory }) });
       const result: { timeAdvanceMinutes?:number; narration?: string; newFacts?: string[]; worldUpdates?: unknown; checkRequest?: { skill:string; tool?:string; mode:'normal'|'advantage'|'disadvantage'; reason:string; token:string;sceneCheck?:unknown } | null; combatStart?:{enemyName:string;battlefield?:unknown;templateId?:string}|null; npcRecruitmentOffer?:{name:string;classId:string;willing:true}|null; magicSaleOffer?:{buyer:string;questId:string;itemName:string;quantity:number;proceedsCp:number}|null; merchantDiscount?:{itemId:string;percent:number}|null; clarificationRequest?:{question:string}|null; travelDestination?:string|null; mapActions?:unknown; sceneAction?:unknown; error?: string } = await response.json();
       if (!response.ok || !result.narration) throw new Error(result.error || 'DM request failed');
+      const rawMerchantNarration=result.narration;
       // Inventory is structured data for the opt-in storefront, never generated DM prose.
       const guarded=sanitizeMerchantNarration(result.narration);
       if(guarded.inventoryDump){
@@ -1463,7 +1464,7 @@ export function App() {
         mapped=advanceProvisionsClock(mapped,{...mapped,elapsedMinutes:(mapped.elapsedMinutes??0)+dmMinutes});
       }
       mapped=trackMerchantConversation(mapped,message,result.narration);
-      if(guarded.inventoryDump && aiSession) mapped={...mapped,merchantShopOpen:false,merchantBrowseOffer:true};
+      if(guarded.inventoryDump && aiSession) mapped={...mapped,merchantShopOpen:false,merchantBrowseOffer:true,merchantShopType:merchantStoreType(mapped,rawMerchantNarration)};
       if(aiSession&&result.npcRecruitmentOffer&&!result.clarificationRequest&&!result.checkRequest&&
          !result.combatStart&&!result.travelDestination){
         try{mapped=offerNpcInvitation(mapped,result.npcRecruitmentOffer,actionId!);}
