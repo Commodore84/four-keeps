@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import './dualMap.css';
+import {Map as MapIcon} from 'lucide-react';
 import type {PointerEvent,ReactNode,WheelEvent} from 'react';
 import type {Campaign} from '../game/campaign';
 import {visibleAnchamidaLocations,anchamidaDMConstraints} from '../game/anchamida';
@@ -90,8 +91,8 @@ const dotStyle=(x:number,y:number)=>({left:x+'%',top:y+'%',transform:'translate(
 export function AnchamidaRegionMap({campaign}:{campaign:Campaign|null}){
  const known=visibleAnchamidaLocations(campaign?.mapDiscovered??[]);
  const dynamic=visibleDynamicSites(campaign,Date.now());
- const [selected,setSelected]=useState<string|null>(supportedDetail);
- const [detailOpen,setDetailOpen]=useState(true);
+ const [selected,setSelected]=useState<string|null>(null);
+ const [detailOpen,setDetailOpen]=useState(false);
  const [selectedDistrict,setSelectedDistrict]=useState<string|null>(null);
  const staticSite=known.find(p=>p.id===selected);
  const dynamicSite=dynamic.find(p=>p.id===selected);
@@ -105,7 +106,7 @@ export function AnchamidaRegionMap({campaign}:{campaign:Campaign|null}){
  };
  const detail=detailOpen&&selected===supportedDetail;
  return <section aria-label="Anchamida regional map" className="w-full space-y-2">
-  <h2 className="font-serif text-lg">Anchamida</h2>
+  <h2 className="font-serif text-[22px] font-semibold text-center">Anchamida</h2>
   <MapPane name="Anchamida world map" art="/anchamida-world-layout-placeholder.svg">
    {known.map(p=><button key={p.id} type="button" title={p.name||'Discovered location'} aria-label={p.name||'Discovered location'}
     aria-pressed={selected===p.id} style={dotStyle(p.x,p.y)}
@@ -116,13 +117,19 @@ export function AnchamidaRegionMap({campaign}:{campaign:Campaign|null}){
    {current&&<span aria-label={'Current player location: '+current.name} role="img"
     style={dotStyle(current.x,current.y)} className="pointer-events-none absolute z-20 h-3 w-3 rounded-full bg-sky-400 ring-2 ring-white"/>}
   </MapPane>
-  <div aria-label="Selected world location" className="min-h-9 px-1 text-sm">
+  {selected&&<div aria-label="Selected world location" className="px-1 text-sm">
    <span className="font-semibold text-parchment">{displayName}</span>
-   <span className="ml-2 text-xs text-parchment/60">{selected===supportedDetail?'Major City':staticSite?'Discovered Location':dynamicSite?'Mapped Location':'World Overview'}</span>
+   <span className="ml-2 text-xs text-parchment/60">{selected===supportedDetail?'Major City':staticSite?'Discovered Location':'Mapped Location'}</span>
    {description&&<p className="text-xs text-parchment/70">{description}</p>}
-   {selected===supportedDetail&&!detail&&<p className="text-xs text-parchment/60">Tap Dasahi again to view the city map.</p>}
-  </div>
+   {selected===supportedDetail&&!detail&&<p className="text-xs text-parchment/60">Tap Dasahi again to view its detailed map.</p>}
+  </div>}
+  {!detail&&<div role="note" aria-label="Detailed map placeholder"
+    className="flex min-h-32 flex-col items-center justify-center gap-3 rounded-xl border border-gold/20 bg-white/[0.025] px-5 py-6 text-center">
+   <MapIcon aria-hidden="true" size={29} strokeWidth={1.5} className="text-parchment/45"/>
+   <p className="max-w-[295px] text-sm leading-relaxed text-parchment/65">Detailed maps acquired in game can be viewed here by tapping on that location on the world map above.</p>
+  </div>}
   {detail&&<>
+   <h3 className="text-center text-[18px] font-semibold">Dasahi</h3>
    <MapPane name="Dasahi city map" art="/dasahi-city-layout-placeholder.svg">
     {districts.map(p=><button key={p.id} type="button" aria-label={p.name} title={p.name}
      aria-pressed={selectedDistrict===p.id} style={dotStyle(p.x,p.y)}
