@@ -1206,9 +1206,9 @@ export function App() {
       }
       if(isMerchantNegotiationRequest(draft)){
         setNotice('The shopkeeper will consider a bargain, but the price stays unchanged until the Dungeon Master approves it.');
+      }
       // Shopping is a conversation first. A request to buy something should not
       // silently open a purchase confirmation or bypass the merchant's response.
-      }
       const intent=parseFrontierPurchase(draft);
       if((isMerchantPurchaseRequest(draft)||intent)&&!isMerchantNegotiationRequest(draft)){
         setSaving(true);
