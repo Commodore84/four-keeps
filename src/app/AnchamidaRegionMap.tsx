@@ -1,172 +1,139 @@
-import {visibleDynamicSites,clusterDynamicSites} from '../game/anchamidaDynamic';
-import {useCallback,useEffect,useRef,useState} from 'react';
-import type {PointerEvent,WheelEvent} from 'react';
+import {useEffect,useRef,useState} from 'react';
+import './dualMap.css';
+import type {PointerEvent,ReactNode,WheelEvent} from 'react';
 import type {Campaign} from '../game/campaign';
-import {anchamidaLocations,visibleAnchamidaLocations,anchamidaDMConstraints} from '../game/anchamida';
+import {visibleAnchamidaLocations,anchamidaDMConstraints} from '../game/anchamida';
+import {visibleDynamicSites} from '../game/anchamidaDynamic';
 
-type Point={x:number;y:number};
-type View={zoom:number;x:number;y:number};
-type Gesture=Point&{distance?:number;count:number};
+const MAX_ZOOM=2.5;
 const clamp=(n:number,min:number,max:number)=>Math.min(max,Math.max(min,n));
-const START:View={zoom:1,x:0,y:0};
-const safeNumber=(n:unknown)=>typeof n==='number'&&Number.isFinite(n)?n:0;
+type MapCamera={zoom:number;x:number;y:number};
+type TouchPoint={x:number;y:number};
+type Gesture={center:TouchPoint;distance:number;camera:MapCamera};
 
-/** Offsets are CSS pixels, measured from the center of the art-sized viewport. */
-export function boundedMapView(view:View,width:number,height:number):View {
- const zoom=clamp(Number.isFinite(view.zoom)?view.zoom:1,1,6);
- if(zoom===1)return START;
- const limitX=Math.max(0,(zoom-1)*Math.max(0,width)/2);
- const limitY=Math.max(0,(zoom-1)*Math.max(0,height)/2);
- return {zoom,x:clamp(safeNumber(view.x),-limitX,limitX),y:clamp(safeNumber(view.y),-limitY,limitY)};
+/** Keep each camera within its own 4:3 image and avoid exposed empty edges. */
+export function boundedMapCamera(next:MapCamera,width:number,height:number):MapCamera {
+ const zoom=clamp(Number.isFinite(next.zoom)?next.zoom:1,1,MAX_ZOOM);
+ const boundX=Math.max(0,width)*(zoom-1)/2;
+ const boundY=Math.max(0,height)*(zoom-1)/2;
+ return {zoom,x:boundX===0?0:clamp(Number.isFinite(next.x)?next.x:0,-boundX,boundX),
+  y:boundY===0?0:clamp(Number.isFinite(next.y)?next.y:0,-boundY,boundY)};
 }
 
-/** Preserve the map coordinate underneath the user's fingers while zooming. */
-export function zoomMapAround(view:View,nextZoom:number,point:Point,dimensions:{width:number;height:number}):View {
- const zoom=clamp(nextZoom,1,6);
- const factor=zoom/view.zoom;
- const relativeX=point.x-dimensions.width/2;
- const relativeY=point.y-dimensions.height/2;
- return boundedMapView({
-  zoom,
-  x:relativeX-(relativeX-view.x)*factor,
-  y:relativeY-(relativeY-view.y)*factor
- },dimensions.width,dimensions.height);
-}
-
-/** The artwork remains 2:3; the viewport is the same size, never a flex-height parchment slab. */
-export function AnchamidaRegionMap({campaign}:{campaign:Campaign|null}) {
- const [view,setView]=useState<View>(START);
- const [selected,setSelected]=useState<string|null>(null);
- const [imageFailed,setImageFailed]=useState(false);
- const [showList,setShowList]=useState(false);
- const [filter,setFilter]=useState<'all'|'predefined'|'dynamic'>('all');
- const [search,setSearch]=useState('');
- const frame=useRef<HTMLDivElement|null>(null);
- const gesture=useRef<Gesture|null>(null);
- const pointers=useRef(new Map<number,Point>());
- const storageKey='four-keeps-anchamida-viewport-'+(campaign?.id??'preview');
- const dimensions=useCallback(()=>({width:frame.current?.clientWidth??0,height:frame.current?.clientHeight??0}),[]);
- const updateView=useCallback((update:(current:View)=>View)=>{
-  setView(current=>{const {width,height}=dimensions();return boundedMapView(update(current),width,height);});
- },[dimensions]);
-
+/** The two map panes are independent; neither reads or changes travel/game state. */
+function MapPane({name,art,children}:{name:string;art:string;children?:ReactNode}){
+ const [camera,setCamera]=useState<MapCamera>({zoom:1,x:0,y:0});
+ const element=useRef<HTMLDivElement>(null);
+ const touches=useRef(new Map<number,TouchPoint>());
+ const start=useRef<Gesture|null>(null);
+ const cameraRef=useRef(camera);
+ cameraRef.current=camera;
+ const bounded=(next:MapCamera):MapCamera=>{
+  const frame=element.current?.getBoundingClientRect();
+  return boundedMapCamera(next,frame?.width??0,frame?.height??0);
+ };
  useEffect(()=>{
-  try{
-   const old=JSON.parse(localStorage.getItem(storageKey)??'null');
-   const restored:View={zoom:Number.isFinite(old?.zoom)?old.zoom:1,x:safeNumber(old?.x),y:safeNumber(old?.y)};
-   const box=frame.current;
-   setView(boundedMapView(restored,box?.clientWidth??0,box?.clientHeight??0));
-  }catch{setView(START);}
-  setSelected(null);
-  pointers.current.clear();gesture.current=null;
- },[storageKey]);
- useEffect(()=>{
-  const el=frame.current;
-  if(!el)return;
-  const observer=new ResizeObserver(()=>setView(v=>boundedMapView(v,el.clientWidth,el.clientHeight)));
-  observer.observe(el);
-  return ()=>observer.disconnect();
+  const frame=element.current;
+  if(!frame)return;
+  const resize=new ResizeObserver(()=>setCamera(previous=>bounded(previous)));
+  resize.observe(frame);
+  return ()=>resize.disconnect();
  },[]);
- useEffect(()=>{
-  try{localStorage.setItem(storageKey,JSON.stringify(view));}catch{/* Private browsing */}
- },[storageKey,view]);
-
- const visible=visibleAnchamidaLocations(campaign?.mapDiscovered??[]);
- const dynamic=visibleDynamicSites(campaign,Date.now());
- const allDynamic=(campaign?.mapDynamicSites??[]).filter(s=>s.discovered&&!s.archived&&!s.hidden&&(s.kind!=='temporary'||s.expiresAt===undefined||s.expiresAt>Date.now()));
- const clusters=clusterDynamicSites(dynamic,view.zoom);
- const site=selected?visible.find(p=>p.id===selected):undefined;
- const dynamicSite=selected?allDynamic.find(p=>p.id===selected):undefined;
- const currentSite=[...visible,...allDynamic].find(p=>p.name.toLowerCase()===(campaign?.location??'').trim().toLowerCase());
- const identity=site?campaign?.mapPoiIdentities?.[site.id]:undefined;
- const reset=()=>setView(START);
- const zoomButton=(difference:number)=>{
-  const {width,height}=dimensions();
-  updateView(v=>zoomMapAround(v,v.zoom+difference,{x:width/2,y:height/2},{width,height}));
+ const update=(e:PointerEvent<HTMLDivElement>)=>{
+  if(!touches.current.has(e.pointerId))return;
+  touches.current.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  const values=[...touches.current.values()];
+  if(values.length!==2||!start.current)return;
+  const center={x:(values[0].x+values[1].x)/2,y:(values[0].y+values[1].y)/2};
+  const distance=Math.hypot(values[0].x-values[1].x,values[0].y-values[1].y);
+  const origin=start.current;
+  const zoom=clamp(origin.camera.zoom*distance/origin.distance,1,MAX_ZOOM);
+  setCamera(bounded({zoom,x:origin.camera.x+center.x-origin.center.x,y:origin.camera.y+center.y-origin.center.y}));
  };
- const focusSite=(id:string,x:number,y:number)=>{
-  setSelected(id);setShowList(false);
-  const {width,height}=dimensions();
-  const zoom=3;
-  setView(boundedMapView({zoom,x:-(x/100-.5)*width*zoom,y:-(y/100-.5)*height*zoom},width,height));
- };
- const move=(e:PointerEvent<HTMLDivElement>)=>{
-  if(!pointers.current.has(e.pointerId))return;
-  pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  const pts=[...pointers.current.values()];
-  const center={x:pts.reduce((s,p)=>s+p.x,0)/pts.length,y:pts.reduce((s,p)=>s+p.y,0)/pts.length};
-  const distance=pts.length>1?Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y):undefined;
-  const previous=gesture.current;
-  if(previous?.count===pts.length){
-   const rect=frame.current?.getBoundingClientRect();
-   const size=dimensions();
-   const oldCenter={x:previous.x-(rect?.left??0),y:previous.y-(rect?.top??0)};
-   const newCenter={x:center.x-(rect?.left??0),y:center.y-(rect?.top??0)};
-   updateView(v=>{
-    const nextZoom=distance&&previous.distance?clamp(v.zoom*distance/previous.distance,1,6):v.zoom;
-    const factor=nextZoom/v.zoom;
-    return boundedMapView({
-     zoom:nextZoom,
-     x:newCenter.x-size.width/2-(oldCenter.x-size.width/2-v.x)*factor,
-     y:newCenter.y-size.height/2-(oldCenter.y-size.height/2-v.y)*factor
-    },size.width,size.height);
-   });
-  }
-  gesture.current={...center,distance,count:pts.length};
- };
- const onWheel=(e:WheelEvent<HTMLDivElement>)=>{
+ const wheel=(e:WheelEvent<HTMLDivElement>)=>{
   if(!e.ctrlKey)return;
   e.preventDefault();
-  const rect=frame.current?.getBoundingClientRect();
-  const size=dimensions();
-  updateView(v=>zoomMapAround(v,v.zoom+(e.deltaY<0?.2:-.2),
-   {x:e.clientX-(rect?.left??0),y:e.clientY-(rect?.top??0)},size));
+  setCamera(old=>bounded({...old,zoom:old.zoom+(e.deltaY<0?.12:-.12)}));
  };
- const allLocations=[
-  ...(filter==='dynamic'?[]:visible.map(s=>({id:s.id,name:campaign?.mapPoiIdentities?.[s.id]?.name||s.name||'Unnamed Discovery',x:s.x,y:s.y}))),
-  ...(filter==='predefined'?[]:allDynamic.map(s=>({id:s.id,name:s.name,x:s.x,y:s.y})))
- ].filter(s=>s.name.toLowerCase().includes(search.toLowerCase()));
+ const onDown=(e:PointerEvent<HTMLDivElement>)=>{
+  if(e.pointerType!=='touch')return;
+  touches.current.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  const values=[...touches.current.values()];
+  if(values.length===2){
+   const center={x:(values[0].x+values[1].x)/2,y:(values[0].y+values[1].y)/2};
+   start.current={center,distance:Math.max(1,Math.hypot(values[0].x-values[1].x,values[0].y-values[1].y)),camera:cameraRef.current};
+  }
+ };
+ const onEnd=(e:PointerEvent<HTMLDivElement>)=>{
+  touches.current.delete(e.pointerId);
+  start.current=null;
+ };
+ return <div ref={element} role="group" aria-label={name} data-testid={name==='Anchamida world map'?'world-map-pane':'detail-map-pane'}
+  className="relative aspect-[4/3] w-full shrink-0 overflow-hidden rounded-xl border border-gold/40 bg-[#244958]"
+  style={{touchAction:'pan-y'}} onPointerDown={onDown} onPointerMove={update}
+  onPointerUp={onEnd} onPointerCancel={onEnd} onWheel={wheel}>
+  <div className="absolute inset-0" data-testid={name==='Anchamida world map'?'world-map-camera':'detail-map-camera'}
+   style={{transform:'translate('+camera.x+'px,'+camera.y+'px) scale('+camera.zoom+')',transformOrigin:'center'}}>
+   <img draggable={false} src={art} alt={name+' placeholder artwork'} className="absolute inset-0 h-full w-full select-none"/>
+   {children}
+  </div>
+ </div>;
+}
 
+const supportedDetail='city-dasahi';
+const districts=[
+ {id:'harbor',name:'Harbor',x:48,y:73,detail:'Dasahi’s bustling waterfront and trading docks.'},
+ {id:'market',name:'Market',x:46,y:49,detail:'The city’s busy merchant quarter.'},
+ {id:'citadel',name:'Citadel',x:58,y:29,detail:'The fortified center overlooking Dasahi.'}
+] as const;
+const dotStyle=(x:number,y:number)=>({left:x+'%',top:y+'%',transform:'translate(-50%,-50%)'});
+export function AnchamidaRegionMap({campaign}:{campaign:Campaign|null}){
+ const known=visibleAnchamidaLocations(campaign?.mapDiscovered??[]);
+ const dynamic=visibleDynamicSites(campaign,Date.now());
+ const [selected,setSelected]=useState<string|null>(supportedDetail);
+ const [detailOpen,setDetailOpen]=useState(true);
+ const [selectedDistrict,setSelectedDistrict]=useState<string|null>(null);
+ const staticSite=known.find(p=>p.id===selected);
+ const dynamicSite=dynamic.find(p=>p.id===selected);
+ const identity=staticSite?campaign?.mapPoiIdentities?.[staticSite.id]:undefined;
+ const current=[...known,...dynamic].find(p=>p.name.toLowerCase()===(campaign?.location??'').trim().toLowerCase());
+ const displayName=dynamicSite?.name||identity?.name||staticSite?.name||'Anchamida';
+ const description=dynamicSite?.description||identity?.description||(staticSite?anchamidaDMConstraints(staticSite).terrain:null);
+ const choose=(id:string)=>{
+  if(selected===id){if(id===supportedDetail)setDetailOpen(true);return;}
+  setSelected(id);setSelectedDistrict(null);setDetailOpen(false);
+ };
+ const detail=detailOpen&&selected===supportedDetail;
  return <section aria-label="Anchamida regional map" className="w-full space-y-2">
-  <div className="flex items-center justify-between gap-2">
-   <h2 className="font-serif text-lg">Anchamida</h2>
-   <button aria-label="Toggle location list" aria-expanded={showList} className="min-h-11 rounded-lg border border-gold/40 px-3 text-sm" onClick={()=>{setSelected(null);setShowList(v=>!v);}}>Locations</button>
+  <h2 className="font-serif text-lg">Anchamida</h2>
+  <MapPane name="Anchamida world map" art="/anchamida-world-layout-placeholder.svg">
+   {known.map(p=><button key={p.id} type="button" title={p.name||'Discovered location'} aria-label={p.name||'Discovered location'}
+    aria-pressed={selected===p.id} style={dotStyle(p.x,p.y)}
+    className={'absolute z-10 flex h-7 w-7 items-center justify-center rounded-full border-2 text-xs shadow '+(selected===p.id?'border-gold bg-ink text-gold':'border-white/80 bg-ink/75 text-parchment')}
+    onClick={()=>choose(p.id)}><span aria-hidden="true">{p.type==='city'?'⌂':'•'}</span></button>)}
+   {dynamic.map(p=><button key={p.id} type="button" aria-label={p.name} title={p.name} style={dotStyle(p.x,p.y)}
+    className="absolute z-10 h-6 w-6 rounded-full border-2 border-white bg-emerald-800 text-white" onClick={()=>choose(p.id)}>•</button>)}
+   {current&&<span aria-label={'Current player location: '+current.name} role="img"
+    style={dotStyle(current.x,current.y)} className="pointer-events-none absolute z-20 h-3 w-3 rounded-full bg-sky-400 ring-2 ring-white"/>}
+  </MapPane>
+  <div aria-label="Selected world location" className="min-h-9 px-1 text-sm">
+   <span className="font-semibold text-parchment">{displayName}</span>
+   <span className="ml-2 text-xs text-parchment/60">{selected===supportedDetail?'Major City':staticSite?'Discovered Location':dynamicSite?'Mapped Location':'World Overview'}</span>
+   {description&&<p className="text-xs text-parchment/70">{description}</p>}
+   {selected===supportedDetail&&!detail&&<p className="text-xs text-parchment/60">Tap Dasahi again to view the city map.</p>}
   </div>
-  <div ref={frame} data-testid="anchamida-map-viewport" className="relative mx-auto aspect-[2/3] w-full max-w-[min(100%,calc((100dvh-205px)*2/3))] overflow-hidden rounded-xl border border-gold/40 bg-[#d6c39a]" style={{touchAction:'none'}}
-   onPointerDown={e=>{if((e.target as HTMLElement).closest('button,input,select'))return;e.currentTarget.setPointerCapture(e.pointerId);pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});gesture.current=null;}}
-   onPointerMove={move}
-   onPointerUp={e=>{pointers.current.delete(e.pointerId);gesture.current=null;}}
-   onPointerCancel={e=>{pointers.current.delete(e.pointerId);gesture.current=null;}}
-   onLostPointerCapture={e=>{pointers.current.delete(e.pointerId);gesture.current=null;}}
-   onWheel={onWheel}>
-   <div data-testid="anchamida-art-layer" className="absolute inset-0" style={{transform:`translate(${view.x}px,${view.y}px) scale(${view.zoom})`,transformOrigin:'center'}}>
-    {!imageFailed?<img src="/anchamida-region.webp" draggable={false} alt="Anchamida illustrated regional terrain" className="absolute inset-0 h-full w-full select-none" onError={()=>setImageFailed(true)}/>:<div role="img" aria-label="Regional artwork unavailable" className="absolute inset-0 flex items-center justify-center bg-[#b8b092] px-5 text-center text-sm text-[#40372a]">Regional artwork pending installation</div>}
-    {clusters.map(cluster=><button key={cluster.sites.map(s=>s.id).join('-')} type="button" title={cluster.sites.map(s=>s.name).join(', ')} aria-label={cluster.sites.length>1?cluster.sites.length+' nearby locations':cluster.sites[0].name} style={{left:cluster.x+'%',top:cluster.y+'%',transform:`translate(-50%,-50%) scale(${1/view.zoom})`}} className="absolute z-20 flex h-6 min-w-6 items-center justify-center rounded-full border-2 border-white bg-emerald-800 px-1 text-xs text-white shadow-md" onClick={()=>{if(cluster.sites.length===1){setSelected(cluster.sites[0].id);setShowList(false);}else zoomButton(1);}}>{cluster.sites.length>1?cluster.sites.length:'•'}</button>)}
-    {currentSite&&<span role="img" aria-label={'Current player location: '+currentSite.name} title={'You are here: '+currentSite.name} style={{left:currentSite.x+'%',top:currentSite.y+'%',transform:`translate(-50%,-50%) scale(${1/view.zoom})`}} className="pointer-events-none absolute z-30 flex h-7 w-7 items-center justify-center rounded-full border-[3px] border-white bg-sky-600 shadow-lg"><span className="h-2.5 w-2.5 rounded-full bg-white"/></span>}
-    {visible.map(p=>{
-     const poiIdentity=campaign?.mapPoiIdentities?.[p.id];
-     return <button key={p.id} type="button" onClick={()=>{setSelected(p.id);setShowList(false);}} title={poiIdentity?.name||p.name||'Uncharted location'} aria-label={poiIdentity?.name||p.name||'Discovered location'} style={{left:p.x+'%',top:p.y+'%',transform:`translate(-50%,-50%) scale(${1/view.zoom})`}} className="absolute z-10 flex h-6 w-6 items-center justify-center rounded-full border-2 border-[#fff4d9] bg-[#8e342d] text-xs text-white shadow-md">{p.type==='city'?'⌂':'•'}</button>;
-    })}
-   </div>
-   <div className="pointer-events-none absolute right-2 top-2 z-40 flex flex-col gap-1">
-    <button type="button" aria-label="Zoom in" className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-lg border border-gold/50 bg-ink/90 text-lg text-parchment shadow" onClick={()=>zoomButton(.5)}>+</button>
-    <button type="button" aria-label="Zoom out" className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-lg border border-gold/50 bg-ink/90 text-lg text-parchment shadow" onClick={()=>zoomButton(-.5)}>−</button>
-    <button type="button" aria-label="Reset map view" className="pointer-events-auto flex min-h-11 items-center justify-center rounded-lg border border-gold/50 bg-ink/90 px-2 text-[11px] text-parchment shadow" onClick={reset}>Reset</button>
-    {currentSite&&<button type="button" aria-label="Center on current location" className="pointer-events-auto flex min-h-11 items-center justify-center rounded-lg border border-gold/50 bg-ink/90 px-2 text-[11px] text-parchment shadow" onClick={()=>focusSite(currentSite.id,currentSite.x,currentSite.y)}>You</button>}
-   </div>
-   {showList&&<div aria-label="Discovered map locations" className="absolute inset-x-2 top-2 z-50 max-h-[55%] overflow-y-auto rounded-lg border border-gold/50 bg-ink/95 p-3 text-sm shadow-xl" style={{touchAction:'pan-y'}} onPointerDown={e=>e.stopPropagation()}>
-    <div className="flex items-center justify-between gap-2"><strong>Locations</strong><button type="button" aria-label="Close location list" className="min-h-11 px-2" onClick={()=>setShowList(false)}>Close</button></div>
-    <label className="block text-xs">Search Locations<input aria-label="Search map locations" value={search} onChange={e=>setSearch(e.target.value)} className="mt-1 w-full rounded border border-gold/30 bg-transparent p-2 text-base"/></label>
-    <div className="flex gap-2 py-2">{(['all','predefined','dynamic'] as const).map(v=><button type="button" key={v} aria-pressed={filter===v} onClick={()=>setFilter(v)} className={`min-h-11 rounded border px-3 text-xs ${filter===v?'border-gold bg-gold/20':'border-gold/20'}`}>{v==='all'?'All':v==='predefined'?'Known':'Additional'}</button>)}</div>
-    <p className="pb-1 text-xs text-parchment/70">{allDynamic.length} additional discovered · {dynamic.length} shown as markers</p>
-    {allLocations.map(p=><button key={p.id} type="button" className="block min-h-11 w-full border-b border-gold/20 py-2 text-left" onClick={()=>focusSite(p.id,p.x,p.y)}>{p.name}</button>)}
-    {!allLocations.length&&<p className="py-2 text-parchment/70">No matching discovered locations.</p>}
-   </div>}
-   {(site||dynamicSite)&&<div role="region" aria-label="Discovered location details" className="absolute inset-x-2 bottom-2 z-40 rounded-lg border border-gold/50 bg-ink/95 p-3 text-sm text-parchment shadow-xl" onPointerDown={e=>e.stopPropagation()}>
-    <div className="flex items-center justify-between gap-2"><strong>{dynamicSite?.name||identity?.name||site?.name||'Uncharted Location'}</strong><button type="button" aria-label="Close location details" className="min-h-11 rounded border border-gold/30 px-3" onClick={()=>setSelected(null)}>Close</button></div>
-    {(dynamicSite?.description||identity?.description||(site?anchamidaDMConstraints(site).terrain:null))&&<p className="mt-1 text-parchment/75">{dynamicSite?.description||identity?.description||(site?anchamidaDMConstraints(site).terrain:null)}</p>}
-   </div>}
-  </div>
-  <p className="text-xs text-parchment/60">Drag to pan · Pinch to zoom · {visible.length} of {anchamidaLocations.length} locations discovered · {dynamic.length} additional mapped</p>
+  {detail&&<>
+   <MapPane name="Dasahi city map" art="/dasahi-city-layout-placeholder.svg">
+    {districts.map(p=><button key={p.id} type="button" aria-label={p.name} title={p.name}
+     aria-pressed={selectedDistrict===p.id} style={dotStyle(p.x,p.y)}
+     className={'absolute z-10 h-7 w-7 rounded-full border-2 '+(selectedDistrict===p.id?'border-gold bg-ink text-gold':'border-white bg-ink/80 text-white')}
+     onClick={()=>setSelectedDistrict(p.id)}>•</button>)}
+   </MapPane>
+   {selectedDistrict&&<p aria-label="Selected city location" className="px-1 text-xs text-parchment/70">
+    <strong className="text-parchment">{districts.find(p=>p.id===selectedDistrict)?.name}</strong>
+    {' — '+districts.find(p=>p.id===selectedDistrict)?.detail}
+   </p>}
+  </>}
  </section>;
 }
+

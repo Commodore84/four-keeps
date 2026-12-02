@@ -1,0 +1,6 @@
+/* The Map tab's existing main scroll host becomes the only vertical scroll surface. */
+#main-content:has(> [aria-label="Anchamida regional map"]) {
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
