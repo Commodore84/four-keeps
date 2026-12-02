@@ -470,7 +470,7 @@ describe('store-specific shop invitation labels',()=>{
   expect(merchantStoreLabel({...town,merchantShopType:'weaponsmith'})).toBe('Dasahi Weaponsmith');
   const introduced=addExchange(town,'I go inside to shop','The merchant invites you to browse weapons first.');
   expect(merchantStoreLabel(introduced)).toBe('Dasahi Weaponsmith');
-  expect(merchantStoreLabel({...town,merchantShopType:'general'})).toBe('Dasahi General store');
+  expect(merchantStoreLabel({...town,merchantShopType:'general'})).toBe('Dasahi General Store');
  });
 });
 describe('persisted merchant conversation context',()=>{
