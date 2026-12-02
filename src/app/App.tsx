@@ -47,7 +47,7 @@ import {DMNarration,type NarrationSpeed} from './DMNarration';
 import {AdventureCalendar} from './AdventureCalendar';
 import {DmActivityBar} from './DmActivityBar';
 import {advanceProvisionsClock} from '../game/provisionsClock';
-import {authorizeQuestMagicSale,parseFrontierPurchase,prepareMerchantPurchase,prepareMerchantCart,settleMerchantPurchase,frontierShopStock,merchantStock,merchantCatalogFor,settlementTier,remainingMerchantStock,formatFrontierPrice,isMerchantNegotiationRequest,isMerchantPurchaseRequest,classifyMerchantIntent,isEstablishedMerchantConversation,merchantInvitationIsCurrent,trackMerchantConversation,acceptsMerchantBrowseInvitation,merchantNegotiationTarget,beginMerchantNegotiation,resolveMerchantNegotiation,beginCartNegotiation,resolveCartNegotiation} from '../game/frontierShop';
+import {authorizeQuestMagicSale,parseFrontierPurchase,prepareMerchantCart,settleMerchantPurchase,frontierShopStock,merchantStock,merchantCatalogFor,settlementTier,remainingMerchantStock,formatFrontierPrice,isMerchantNegotiationRequest,isMerchantPurchaseRequest,classifyMerchantIntent,isEstablishedMerchantConversation,merchantInvitationIsCurrent,trackMerchantConversation,acceptsMerchantBrowseInvitation,merchantNegotiationTarget,beginMerchantNegotiation,resolveMerchantNegotiation,beginCartNegotiation,resolveCartNegotiation} from '../game/frontierShop';
 import {classSummary} from '../game/creationClasses';
 import {completePlayerRest,playerLongRestWaitMinutes} from '../game/playerRecovery';
 import {frontierMerchantContext} from '../game/frontierShop';
@@ -962,7 +962,7 @@ export function App() {
   }
   async function closeMerchantShop(){
     if(!campaign||saving||campaign.pendingMerchantPurchase)return;
-    setSaving(true);try{await saveMerchantShop({...campaign,merchantShopOpen:false});}catch(error){setNotice('Shop error: '+String(error));}finally{setSaving(false);}
+    setSaving(true);try{await saveMerchantShop({...campaign,merchantShopOpen:false,merchantBrowseOffer:false,journal:[...campaign.journal,{id:'merchant-leave-'+crypto.randomUUID(),kind:'dm' as const,text:'The merchant gives you a nod as you step away from the counter. “Let me know if you need anything else.”',createdAt:new Date().toISOString()}]});}catch(error){setNotice('Shop error: '+String(error));}finally{setSaving(false);}
   }
   async function openMerchantShop(){
     if(!campaign||saving||!campaign.merchantBrowseOffer||campaign.pendingMerchantPurchase)return;
@@ -999,8 +999,7 @@ export function App() {
       if(!item||!Number.isInteger(line.quantity)||line.quantity<1||line.quantity>20||line.quantity>remainingMerchantStock(campaign,line.itemId,merchant))throw Error('Cart inventory changed. Review the shop again.');
       return {item,quantity:line.quantity};
     });
-    const cost=descriptions.reduce((sum,line)=>sum+line.quantity*line.item.costCp,0);
-    const message='I would like to buy '+descriptions.map(line=>line.quantity+' × '+line.item.name).join(', ')+'. The listed total is '+formatFrontierPrice(cost)+'.';
+    const message=merchantPurchaseRequest(descriptions.map(line=>line.quantity+' × '+line.item.name).join(', '));
     setSaving(true);
       await saveMerchantShop({...campaign,merchantShopOpen:false,merchantShopType:merchant,merchantCartDraft:{merchant,items,message}});
       setDraft(message);
@@ -1020,7 +1019,7 @@ export function App() {
     const recorded=outcome==='purchased'?{...next,journal:[...next.journal,{id:'merchant-request-'+crypto.randomUUID(),kind:'player' as const,text:merchantPurchaseRequest(details),createdAt:new Date().toISOString()}]}:next;
     await saveMerchantShop(recorded);
     if(!accessCode){
-      if(outcome==='purchased')await saveMerchantShop({...recorded,journal:[...recorded.journal,{id:'merchant-purchase-'+crypto.randomUUID(),kind:'dm' as const,text:merchantPurchaseNarration(details),createdAt:new Date().toISOString()}]});
+      await saveMerchantShop({...recorded,journal:[...recorded.journal,{id:'merchant-purchase-'+crypto.randomUUID(),kind:'dm' as const,text:outcome==='purchased'?merchantPurchaseNarration(details):'“No trouble,” the merchant says, setting the goods aside. “Let me know if you change your mind.”',createdAt:new Date().toISOString()}]});
       setNotice('');
       return;
     }
@@ -1044,7 +1043,7 @@ export function App() {
       setNotice('');
     } catch(error){
       // The transaction is already saved; a narration failure must not undo or repeat it.
-      if(outcome==='purchased')await saveMerchantShop({...recorded,journal:[...recorded.journal,{id:'merchant-fallback-'+crypto.randomUUID(),kind:'dm' as const,text:merchantPurchaseNarration(details),createdAt:new Date().toISOString()}]});
+      await saveMerchantShop({...recorded,journal:[...recorded.journal,{id:'merchant-fallback-'+crypto.randomUUID(),kind:'dm' as const,text:outcome==='purchased'?merchantPurchaseNarration(details):'“No trouble,” the merchant says, setting the goods aside. “Let me know if you change your mind.”',createdAt:new Date().toISOString()}]});
       setNotice('');
       console.warn('Merchant narration unavailable',error);
     }
@@ -1056,7 +1055,7 @@ export function App() {
       const next=settleMerchantPurchase(campaign,pending.id,confirmed);
       const details=(pending.lines??[{itemId:pending.itemId,quantity:pending.quantity,unitCostCp:pending.unitCostCp}])
         .map(line=>line.quantity+' × '+(merchantStock(campaign).find(item=>item.id===line.itemId)?.name??line.itemId)).join(', ');
-      const closed=confirmed?{...next,merchantShopOpen:false}:next;
+      const closed={...next,merchantShopOpen:false,merchantBrowseOffer:!confirmed};
       // Only clear purchased goods; an abandoned or rejected cart keeps its contents.
       if(confirmed){
         const key='four-keeps:cart:v1:'+campaign.id+':'+(campaign.location??'')+':'+(campaign.merchantShopType??'general');
@@ -1188,7 +1187,7 @@ export function App() {
         const details=(pending.lines??[{itemId:pending.itemId,quantity:pending.quantity,unitCostCp:pending.unitCostCp}])
           .map(line=>line.quantity+' × '+(frontierShopStock.find(x=>x.id===line.itemId)?.name??line.itemId)).join(', ');
         setDraft('');
-        await continueMerchantConversation(next,confirmed?'purchased':'canceled',details);
+        await continueMerchantConversation({...next,merchantShopOpen:false,merchantBrowseOffer:!confirmed},confirmed?'purchased':'canceled',details);
       }catch(error){setNotice('Purchase error: '+String(error));}finally{setSaving(false);}
       return;
     }
@@ -1207,19 +1206,19 @@ export function App() {
       }
       if(isMerchantNegotiationRequest(draft)){
         setNotice('The shopkeeper will consider a bargain, but the price stays unchanged until the Dungeon Master approves it.');
+      // Shopping is a conversation first. A request to buy something should not
+      // silently open a purchase confirmation or bypass the merchant's response.
       }
       const intent=parseFrontierPurchase(draft);
-      if(isMerchantPurchaseRequest(draft)&&!intent&&!isMerchantNegotiationRequest(draft)){
-        setNotice('To make a purchase, choose a stocked item and quantity from the shop catalog. You can also ask the DM about other options.');
-        return;
-      }
-      if(intent){
+      if((isMerchantPurchaseRequest(draft)||intent)&&!isMerchantNegotiationRequest(draft)){
         setSaving(true);
         try{
-          const next=prepareMerchantPurchase({...campaign,merchantShopOpen:true},intent.itemId,intent.quantity,crypto.randomUUID());
-          const item=frontierShopStock.find(i=>i.id===intent.itemId)!;
-          const saved=addExchange(next,draft,`The shopkeeper offers ${intent.quantity} × ${item.name} for ${formatFrontierPrice(next.pendingMerchantPurchase!.unitCostCp*intent.quantity)}. Confirm purchase? Reply yes or no.`);
-          await localCampaignStorage.save(saved);setCampaign(saved);setCampaigns(items=>items.map(c=>c.id===saved.id?saved:c));setDraft('');setNotice('Purchase awaiting confirmation.');
+          const mentionedMerchant=/\b(?:blacksmith|weaponsmith|smithy)\b/i.test(draft)?'weaponsmith':/\b(?:armorer|armourer)\b/i.test(draft)?'armorer':/\b(?:alchemist|apothecary)\b/i.test(draft)?'apothecary':/\b(?:outfitter)\b/i.test(draft)?'outfitter':campaign.merchantShopType??'general';
+          const reply='The merchant listens to your request. “Let me show you what I have in stock, and we can work out what you need.”';
+          const saved=addExchange({...campaign,merchantShopOpen:false,merchantBrowseOffer:true,
+            merchantShopType:mentionedMerchant as import('../game/frontierShop').MerchantType,
+            merchantConversation:{location:campaign.location,site:'frontier',active:true,shopType:mentionedMerchant as import('../game/frontierShop').MerchantType}},draft,reply);
+          await saveMerchantShop(saved);setDraft('');setNotice('');
         }catch(error){setNotice('Shopkeeper: '+String(error));}finally{setSaving(false);}
         return;
       }
