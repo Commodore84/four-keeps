@@ -2,6 +2,7 @@ import {WildernessTravelPanel} from './WildernessTravelPanel';
 import {rerollPendingCheckWithInspiration} from '../game/heroicInspiration';
 import {hasEarnedFeat} from '../game/featEngine';
 import {DeveloperFeatLab} from './DeveloperFeatLab';
+import {AnchamidaCoordinateEditor} from './AnchamidaCoordinateEditor';
 import {luckPoints,luckyRollMode,spendLucky} from '../game/rogueFeats';
 import {prepareOrdinaryWeaponAttack,stowCombatWeapon} from '../game/campaign';
 import {CombatDeploymentMap} from './CombatDeploymentMap';
@@ -2484,6 +2485,7 @@ export function App() {
           <p className="text-xs text-parchment/65">Wilderness travel is in playtest. Routes near Dasahi are testing fixtures; normal travel remains directed through the Dungeon Master.</p>
           <WildernessTravelPanel campaign={campaign} saving={saving} onChange={saveSubclassActor}/>
         </section>}
+        {activeView === 'development' && <AnchamidaCoordinateEditor />}
         {activeView === 'development' && <DeveloperFeatLab campaign={campaign??undefined} />}
         {activeView === 'development' && <section aria-label="Combat Lab" className="mb-3 rounded-xl border border-gold/35 bg-panel p-3 space-y-2">
           <h2 className="font-serif text-lg">Combat Lab</h2>
