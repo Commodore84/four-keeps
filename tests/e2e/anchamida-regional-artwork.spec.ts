@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 
 test.use({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
 
-test('three Anchamida regions open their own 1448x1086 bundled images on iPhone',async({page})=>{
+test('six Anchamida regions open their own 1448x1086 bundled images on iPhone',async({page})=>{
  await page.goto('/four-keeps/');
  await page.getByRole('button',{name:'Settings',exact:true}).click();
  const navigate=async(tab:string)=>{
@@ -22,6 +22,9 @@ test('three Anchamida regions open their own 1448x1086 bundled images on iPhone'
   ['Shadowsong Forest','shadowsong-forest.webp'],
   ['Southwest Coast','southwest-coast.webp'],
   ['Eastern Frontier','eastern-frontier.webp'],
+  ['Northern Foothills','northern-foothills.webp'],
+  ['Northeastern Bay','northeastern-bay.webp'],
+  ['Southern Wetlands','southern-wetlands.webp'],
  ] as const){
   await page.getByRole('button',{name:'Open '+name+' regional map'}).click();
   const region=page.getByTestId('frostmere-region');
