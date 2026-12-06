@@ -135,7 +135,7 @@ export function AnchamidaRegionMap({campaign}:{campaign:Campaign|null}){
     onClick={()=>setSelectedRegion(region.id)}>
      <span className="sr-only">{region.name}</span>
      {showRegions&&<span aria-hidden="true" className="region-discovery-marker" style={{transform:`translate(-50%,-50%) scale(${1/worldZoom})`}}>
-      <span className="region-discovery-icon"><MapPin size={18} strokeWidth={2.1}/></span>
+      <span className="region-discovery-icon"><MapPin size={12} strokeWidth={1.8}/></span>
       {worldZoom>=1.65&&<span className="region-discovery-name">{region.name}</span>}
      </span>}
     </button>)}
