@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import type {ChangeEvent,PointerEvent,WheelEvent} from 'react';
+import {ANCHAMIDA_WORLD_REGIONS,type WorldRegionId} from '../game/anchamidaWorldRegions';
 
 /** Development-only draft. These are percentages of the new landscape art,
  * not the legacy portrait locations and not campaign discovery state. */
@@ -89,10 +90,12 @@ function loadArtwork():Promise<Blob|null>{
 export function AnchamidaCoordinateEditor(){
  const [points,setPoints]=useState<DraftPoint[]>(readDraft);
  const [selection,setSelection]=useState(0);
- const [image,setImage]=useState<string|null>('/anchamida-review-art.webp');
+ const [image,setImage]=useState<string|null>('/four-keeps-world.webp');
  const [zoom,setZoom]=useState(1);
  const [pan,setPan]=useState({x:0,y:0});
  const [showPins,setShowPins]=useState(true);
+ const [showRegionFootprint,setShowRegionFootprint]=useState(false);
+ const [regionId,setRegionId]=useState<WorldRegionId>('frostmere-highlands');
  const [moveMode,setMoveMode]=useState(false);
  const [search,setSearch]=useState('');
  const [status,setStatus]=useState('');
@@ -192,6 +195,7 @@ export function AnchamidaCoordinateEditor(){
   </label>
   <div className="flex items-center justify-between gap-2">
    <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showPins} onChange={e=>setShowPins(e.target.checked)}/> Show pins</label>
+   <label className="flex items-center gap-2 text-sm"><input type="checkbox" aria-label="Show regional footprint" checked={showRegionFootprint} onChange={e=>setShowRegionFootprint(e.target.checked)}/> Region</label>
    <span className="text-xs tabular-nums text-parchment/65">{Math.round(zoom*100)}% Zoom</span>
    <div className="flex gap-1">
     <button type="button" aria-label="Zoom out map editor" onClick={()=>changeZoom(zoom-.5)} className="rounded border border-white/20 px-3 py-1">−</button>
@@ -205,6 +209,12 @@ export function AnchamidaCoordinateEditor(){
     onPointerUp={pointerUp} onPointerCancel={pointerUp} onWheel={scrollZoom}>
    {image?<div className="absolute inset-0" style={{transform:'translate('+pan.x+'px,'+pan.y+'px) scale('+zoom+')',transformOrigin:'center'}}>
     <img src={image} draggable={false} alt="Approved Anchamida map artwork" className="pointer-events-none absolute inset-0 h-full w-full select-none object-contain"/>
+    {showRegionFootprint&&ANCHAMIDA_WORLD_REGIONS.filter(r=>r.id===regionId).map(r=>
+     <div key={r.id} data-testid="developer-regional-footprint" aria-label={r.name+' footprint'}
+      className="pointer-events-none absolute z-20 border-2 border-dashed border-gold/90 bg-gold/10"
+      style={{left:r.bounds.left+'%',top:r.bounds.top+'%',width:r.bounds.width+'%',height:r.bounds.height+'%'}}>
+      <span className="absolute -top-6 left-0 whitespace-nowrap rounded bg-ink/90 px-1 py-0.5 text-[10px] text-gold">{r.name}</span>
+     </div>)}
     {showPins&&points.map((p,i)=><button key={p.id} type="button" aria-label={'Select '+p.name}
       onPointerDown={e=>e.stopPropagation()} onClick={()=>setSelection(i)}
       className={'absolute flex h-[22px] min-w-[22px] items-center justify-center rounded-full border text-[10px] font-bold tabular-nums shadow-md '+(selection===i?'z-30 border-gold bg-gold text-ink':'z-10 border-white/80 bg-ink/85 text-white')}
@@ -212,6 +222,15 @@ export function AnchamidaCoordinateEditor(){
       {i+1}</button>)}
     </div>:<div className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-parchment/70">Map artwork unavailable. Choose the approved map image above to review coordinates.</div>}
   </div>
+  {showRegionFootprint&&<div className="rounded-lg border border-gold/25 p-2" aria-label="Regional footprint planner">
+   <label className="block text-sm">Proposed regional footprint
+    <select aria-label="Select regional footprint" className="mt-1 w-full rounded border border-white/20 bg-ink p-2 text-parchment" value={regionId}
+     onChange={e=>setRegionId(e.target.value as WorldRegionId)}>
+     {ANCHAMIDA_WORLD_REGIONS.map(region=><option key={region.id} value={region.id}>{region.name}{region.artwork?' — Map Ready':' — Planned'}</option>)}
+    </select>
+   </label>
+   <p className="mt-1 text-xs text-parchment/70">12 proposed overlapping 4:3 areas; only Frostmere currently has approved artwork. This overlay is Developer-only.</p>
+  </div>}
   <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={moveMode} onChange={e=>setMoveMode(e.target.checked)}/> Move selected pin by tapping map</label>
   <div className="rounded-lg border border-white/15 p-3 space-y-3" aria-label="Selected map location">
    <label className="block text-sm">Selected location
