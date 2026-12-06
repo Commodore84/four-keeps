@@ -23,7 +23,7 @@ test('region markers toggle and zoom labels without changing region hit areas',a
  await expect(world.locator('.region-discovery-marker')).toHaveCount(0);
  await toggle.click();
  await expect(toggle).toHaveAttribute('aria-pressed','true');
- await expect(world.locator('.region-discovery-marker')).toHaveCount(7);
+ await expect(world.locator('.region-discovery-marker')).toHaveCount(12);
  await expect(world.locator('.region-discovery-name')).toHaveCount(0);
  await toggle.click();
  await expect(toggle).toHaveAttribute('aria-pressed','false');
@@ -39,7 +39,7 @@ test('region markers toggle and zoom labels without changing region hit areas',a
  await page.keyboard.down('Control');
  for(let i=0;i<5;i++)await page.mouse.wheel(0,-90);
  await page.keyboard.up('Control');
- await expect(world.locator('.region-discovery-name')).toHaveCount(7);
+ await expect(world.locator('.region-discovery-name')).toHaveCount(12);
  await expect(world.locator('.region-discovery-name').first()).toContainText('Frostmere Highlands');
  await page.screenshot({path:'test-results/anchamida-region-discovery-iphone.png'});
 });

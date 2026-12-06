@@ -2,7 +2,8 @@ import {test,expect} from '@playwright/test';
 
 test.use({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
 
-test('six Anchamida regions open their own 1448x1086 bundled images on iPhone',async({page})=>{
+test('all eleven other Anchamida regions open their own 1448x1086 bundled images on iPhone',async({page})=>{
+ test.setTimeout(120000);
  await page.goto('/four-keeps/');
  await page.getByRole('button',{name:'Settings',exact:true}).click();
  const navigate=async(tab:string)=>{
@@ -25,8 +26,13 @@ test('six Anchamida regions open their own 1448x1086 bundled images on iPhone',a
   ['Northern Foothills','northern-foothills.webp'],
   ['Northeastern Bay','northeastern-bay.webp'],
   ['Southern Wetlands','southern-wetlands.webp'],
+  ['Thalen Riverlands','thalen-riverlands.webp'],
+  ['Eastern Desert','eastern-desert.webp'],
+  ['Southern Uplands','southern-uplands.webp'],
+  ['Southeastern Coast','southeastern-coast.webp'],
+  ['Ember Isle','ember-isle.webp'],
  ] as const){
-  await page.getByRole('button',{name:'Open '+name+' regional map'}).click();
+  await page.getByRole('button',{name:'Open '+name+' regional map'}).click({timeout:9000});
   const region=page.getByTestId('frostmere-region');
   await expect(region).toBeVisible();
   const img=region.locator('img');

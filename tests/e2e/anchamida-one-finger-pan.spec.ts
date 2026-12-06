@@ -20,14 +20,14 @@ test('iPhone single-finger drag pans the zoomed map without activating regional 
  await expect(world).toBeVisible();
  await expect(page.getByRole('button',{name:'Show Map Details'})).toHaveAttribute('aria-pressed','false');
  await page.getByRole('button',{name:'Show Map Details'}).click();
- await expect(world.locator('.region-discovery-marker')).toHaveCount(7);
+ await expect(world.locator('.region-discovery-marker')).toHaveCount(12);
  await expect(world.locator('.region-discovery-icon').first()).toHaveCSS('width','20px');
  await world.scrollIntoViewIfNeeded();
  await world.hover();
  await page.keyboard.down('Control');
  for(let i=0;i<6;i++)await page.mouse.wheel(0,-100);
  await page.keyboard.up('Control');
- await expect.poll(()=>world.locator('.region-discovery-name').count()).toBe(7);
+ await expect.poll(()=>world.locator('.region-discovery-name').count()).toBe(12);
  const before=await page.getByTestId('world-map-camera').getAttribute('style');
  const rect=await world.boundingBox();expect(rect).toBeTruthy();
  const x=rect!.x+rect!.width*.45,y=rect!.y+rect!.height*.56;
@@ -37,7 +37,7 @@ test('iPhone single-finger drag pans the zoomed map without activating regional 
  await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
  await expect.poll(()=>page.getByTestId('world-map-camera').getAttribute('style')).not.toBe(before);
  await expect(page.getByTestId('frostmere-region')).toHaveCount(0);
- await expect(world.locator('.region-discovery-marker')).toHaveCount(7);
+ await expect(world.locator('.region-discovery-marker')).toHaveCount(12);
  const beforePinch=await page.getByTestId('world-map-camera').getAttribute('style');
  await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x-55,y,id:2},{x:x+55,y,id:3}]});
  for(let i=1;i<=5;i++)await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x-55+i*6,y,id:2},{x:x+55-i*6,y,id:3}]});

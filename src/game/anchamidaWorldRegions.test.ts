@@ -14,7 +14,7 @@ describe('Four Keeps regional footprint registry',()=>{
   }
  });
  it('only opens map assets that have actually been approved',()=>{
-  expect(selectableWorldRegions().map(r=>r.id)).toEqual(['frostmere-highlands','northern-foothills','northeastern-bay','shadowsong-forest','eastern-frontier','southern-wetlands','southwest-coast']);
+  expect(selectableWorldRegions().map(r=>r.id)).toEqual(['frostmere-highlands','northern-foothills','northeastern-bay','shadowsong-forest','thalen-riverlands','eastern-frontier','eastern-desert','southern-wetlands','southern-uplands','southwest-coast','southeastern-coast','ember-isle']);
   expect(worldRegionById('frostmere-highlands').artwork).toBe('/frostmere-highlands.webp?v=1448-20261206');
   expect(worldRegionById('shadowsong-forest').artwork).toBe('/shadowsong-forest.webp?v=1448-20261206');
   expect(worldRegionById('southwest-coast').artwork).toBe('/southwest-coast.webp?v=1448-20261206');
@@ -22,6 +22,11 @@ describe('Four Keeps regional footprint registry',()=>{
   expect(worldRegionById('northern-foothills').artwork).toBe('/northern-foothills.webp?v=1448-20261206');
   expect(worldRegionById('northeastern-bay').artwork).toBe('/northeastern-bay.webp?v=1448-20261206');
   expect(worldRegionById('southern-wetlands').artwork).toBe('/southern-wetlands.webp?v=1448-20261206');
+  expect(worldRegionById('thalen-riverlands').artwork).toBe('/thalen-riverlands.webp?v=1448-20261206');
+  expect(worldRegionById('eastern-desert').artwork).toBe('/eastern-desert.webp?v=1448-20261206');
+  expect(worldRegionById('southern-uplands').artwork).toBe('/southern-uplands.webp?v=1448-20261206');
+  expect(worldRegionById('southeastern-coast').artwork).toBe('/southeastern-coast.webp?v=1448-20261206');
+  expect(worldRegionById('ember-isle').artwork).toBe('/ember-isle.webp?v=1448-20261206');
  });
  it('aligns Ancolo and its northern alpine lake with Frostmere',()=>{
   const r=worldRegionById('frostmere-highlands');

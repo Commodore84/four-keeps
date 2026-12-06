@@ -3,7 +3,7 @@ import {Eye,EyeOff,MapPin} from 'lucide-react';
 import type {MouseEvent,PointerEvent,ReactNode,TouchEvent,WheelEvent} from 'react';
 import type {Campaign} from '../game/campaign';
 import {visibleAnchamidaLocations} from '../game/anchamida';
-import {selectableWorldRegions,worldRegionById,type WorldRegionId} from '../game/anchamidaWorldRegions';
+import {regionContains,selectableWorldRegions,worldRegionById,type WorldRegionId} from '../game/anchamidaWorldRegions';
 import './dualMap.css';
 
 type Point={x:number;y:number};
@@ -14,7 +14,7 @@ export function boundedMapCamera(camera:Camera,width:number,height:number):Camer
  const limitX=width*(zoom-1)/2,limitY=height*(zoom-1)/2;
  return {zoom,x:limitX===0?0:clamp(camera.x||0,-limitX,limitX),y:limitY===0?0:clamp(camera.y||0,-limitY,limitY)};
 }
-function MapPane({name,src,children,onZoomChange}:{name:string;src:string;children?:ReactNode;onZoomChange?:(zoom:number)=>void}){
+function MapPane({name,src,children,onZoomChange,onMapTap}:{name:string;src:string;children?:ReactNode;onZoomChange?:(zoom:number)=>void;onMapTap?:(point:Point)=>void}){
  const ref=useRef<HTMLDivElement>(null);
  const pointers=useRef(new Map<number,Point>());
  const start=useRef<{camera:Camera;distance:number;mid:Point}|null>(null);
@@ -90,7 +90,16 @@ function MapPane({name,src,children,onZoomChange}:{name:string;src:string;childr
   drag.current=touches.length===1?{origin:touches[0],camera:current.current}:null;
  };
  const preventDragClick=(e:MouseEvent<HTMLDivElement>)=>{
-  if(dragged.current){e.preventDefault();e.stopPropagation();dragged.current=false}
+  if(dragged.current){e.preventDefault();e.stopPropagation();dragged.current=false;return}
+  // Resolve overlapping geographic footprints by nearest center, not DOM stacking.
+  // Native keyboard activation (detail===0) still uses the individual button handler.
+  if(!onMapTap||e.detail===0)return;
+  const image=e.currentTarget.querySelector('img');
+  const rect=image?.getBoundingClientRect();
+  if(!rect||!rect.width||!rect.height)return;
+  const point={x:(e.clientX-rect.left)/rect.width*100,y:(e.clientY-rect.top)/rect.height*100};
+  e.stopPropagation();
+  if(point.x>=0&&point.x<=100&&point.y>=0&&point.y<=100)onMapTap(point);
  };
  const wheel=(e:WheelEvent<HTMLDivElement>)=>{if(!e.ctrlKey)return;e.preventDefault();setCamera(c=>bound({...c,zoom:c.zoom+(e.deltaY<0?.15:-.15)}))};
  return <div ref={ref} role="group" aria-label={name} data-testid={name==='Anchamida world map'?'world-map-pane':'detail-map-pane'}
@@ -109,6 +118,14 @@ export function AnchamidaRegionMap({campaign}:{campaign:Campaign|null}){
  const [selectedRegion,setSelectedRegion]=useState<WorldRegionId|null>(null);
  const [showRegions,setShowRegions]=useState(false);
  const [worldZoom,setWorldZoom]=useState(1);
+ const handleWorldTap=(point:Point)=>{
+  const nearest=selectableWorldRegions().filter(region=>regionContains(region,point.x,point.y)).sort((a,b)=>{
+   const ax=a.bounds.left+a.bounds.width/2-point.x,ay=a.bounds.top+a.bounds.height/2-point.y;
+   const bx=b.bounds.left+b.bounds.width/2-point.x,by=b.bounds.top+b.bounds.height/2-point.y;
+   return ax*ax+ay*ay-bx*bx-by*by;
+  })[0];
+  if(nearest)setSelectedRegion(nearest.id);
+ };
  const selected=selectedRegion?worldRegionById(selectedRegion):null;
  const open=Boolean(selected);
  const detailRef=useRef<HTMLDivElement>(null);
@@ -127,10 +144,10 @@ export function AnchamidaRegionMap({campaign}:{campaign:Campaign|null}){
     <span>Details</span>
    </button>
   </div>
-  <MapPane name="Anchamida world map" src={assets.world} onZoomChange={setWorldZoom}>
+  <MapPane name="Anchamida world map" src={assets.world} onZoomChange={setWorldZoom} onMapTap={handleWorldTap}>
    {selectableWorldRegions().map(region=><button key={region.id} type="button"
     aria-label={'Open '+region.name+' regional map'} aria-pressed={selectedRegion===region.id}
-    style={{position:'absolute',left:region.bounds.left+'%',top:region.bounds.top+'%',width:region.bounds.width+'%',height:region.bounds.height+'%'}}
+    style={{position:'absolute',left:(region.bounds.left+region.bounds.width/2-5)+'%',top:(region.bounds.top+region.bounds.height/2-6)+'%',width:'10%',height:'12%'}}
     className="absolute z-20 rounded-lg border-0 bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold"
     onClick={()=>setSelectedRegion(region.id)}>
      <span className="sr-only">{region.name}</span>
