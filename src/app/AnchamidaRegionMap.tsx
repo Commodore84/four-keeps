@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {Eye,EyeOff,MapPin} from 'lucide-react';
-import type {PointerEvent,ReactNode,WheelEvent} from 'react';
+import type {MouseEvent,PointerEvent,ReactNode,WheelEvent} from 'react';
 import type {Campaign} from '../game/campaign';
 import {visibleAnchamidaLocations} from '../game/anchamida';
 import {selectableWorldRegions,worldRegionById,type WorldRegionId} from '../game/anchamidaWorldRegions';
@@ -18,18 +18,54 @@ function MapPane({name,src,children,onZoomChange}:{name:string;src:string;childr
  const ref=useRef<HTMLDivElement>(null);
  const pointers=useRef(new Map<number,Point>());
  const start=useRef<{camera:Camera;distance:number;mid:Point}|null>(null);
+ const drag=useRef<{origin:Point;camera:Camera}|null>(null);
+ const dragged=useRef(false);
  const [camera,setCamera]=useState<Camera>({zoom:1,x:0,y:0});
  const current=useRef(camera);current.current=camera;
  useEffect(()=>{onZoomChange?.(camera.zoom)},[camera.zoom,onZoomChange]);
  const bound=(c:Camera)=>{const r=ref.current?.getBoundingClientRect();return boundedMapCamera(c,r?.width??0,r?.height??0)};
  useEffect(()=>{if(!ref.current)return;const observer=new ResizeObserver(()=>setCamera(c=>boundedMapCamera(c,ref.current?.clientWidth??0,ref.current?.clientHeight??0)));observer.observe(ref.current);return()=>observer.disconnect()},[]);
- const down=(e:PointerEvent<HTMLDivElement>)=>{if(e.pointerType!=='touch')return;pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.current.size===2){const [a,b]=[...pointers.current.values()];start.current={camera:current.current,distance:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y)),mid:{x:(a.x+b.x)/2,y:(a.y+b.y)/2}}}};
- const move=(e:PointerEvent<HTMLDivElement>)=>{if(!pointers.current.has(e.pointerId))return;pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.current.size!==2||!start.current)return;const [a,b]=[...pointers.current.values()];const s=start.current;setCamera(bound({zoom:s.camera.zoom*Math.hypot(a.x-b.x,a.y-b.y)/s.distance,x:s.camera.x+(a.x+b.x)/2-s.mid.x,y:s.camera.y+(a.y+b.y)/2-s.mid.y}))};
- const up=(e:PointerEvent<HTMLDivElement>)=>{pointers.current.delete(e.pointerId);start.current=null};
+ const down=(e:PointerEvent<HTMLDivElement>)=>{
+  if(e.pointerType!=='touch'&&e.pointerType!=='pen')return;
+  if(pointers.current.size===0){dragged.current=false;drag.current={origin:{x:e.clientX,y:e.clientY},camera:current.current}}
+  pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pointers.current.size===2){
+   const [a,b]=[...pointers.current.values()];
+   start.current={camera:current.current,distance:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y)),mid:{x:(a.x+b.x)/2,y:(a.y+b.y)/2}};
+   drag.current=null;
+  }
+ };
+ const move=(e:PointerEvent<HTMLDivElement>)=>{
+  if(!pointers.current.has(e.pointerId))return;
+  pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pointers.current.size===1&&drag.current){
+   const dx=e.clientX-drag.current.origin.x,dy=e.clientY-drag.current.origin.y;
+   if(Math.hypot(dx,dy)>7)dragged.current=true;
+   if(dragged.current)setCamera(bound({...drag.current.camera,x:drag.current.camera.x+dx,y:drag.current.camera.y+dy}));
+   return;
+  }
+  if(pointers.current.size===2&&start.current){
+   const [a,b]=[...pointers.current.values()],s=start.current;
+   if(Math.abs(Math.hypot(a.x-b.x,a.y-b.y)-s.distance)>6)dragged.current=true;
+   setCamera(bound({zoom:s.camera.zoom*Math.hypot(a.x-b.x,a.y-b.y)/s.distance,x:s.camera.x+(a.x+b.x)/2-s.mid.x,y:s.camera.y+(a.y+b.y)/2-s.mid.y}));
+  }
+ };
+ const up=(e:PointerEvent<HTMLDivElement>)=>{
+  if(!pointers.current.has(e.pointerId))return;
+  pointers.current.delete(e.pointerId);
+  start.current=null;
+  if(pointers.current.size===1){
+   const [point]=[...pointers.current.values()];
+   drag.current={origin:point,camera:current.current};
+  }else drag.current=null;
+ };
+ const preventDragClick=(e:MouseEvent<HTMLDivElement>)=>{
+  if(dragged.current){e.preventDefault();e.stopPropagation();dragged.current=false}
+ };
  const wheel=(e:WheelEvent<HTMLDivElement>)=>{if(!e.ctrlKey)return;e.preventDefault();setCamera(c=>bound({...c,zoom:c.zoom+(e.deltaY<0?.15:-.15)}))};
  return <div ref={ref} role="group" aria-label={name} data-testid={name==='Anchamida world map'?'world-map-pane':'detail-map-pane'}
   className="relative aspect-[4/3] w-full overflow-hidden rounded-xl border border-gold/40 bg-[#244958]"
-  style={{touchAction:'pan-y'}} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onWheel={wheel}>
+  style={{touchAction:'none'}} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onClickCapture={preventDragClick} onWheel={wheel}>
   <div className="absolute inset-0" data-testid={name==='Anchamida world map'?'world-map-camera':'detail-map-camera'}
    style={{transform:`translate(${camera.x}px,${camera.y}px) scale(${camera.zoom})`,transformOrigin:'center'}}>
    <img src={src} alt={name} draggable={false} className="absolute inset-0 h-full w-full select-none object-cover"/>
@@ -58,7 +94,7 @@ export function AnchamidaRegionMap({campaign}:{campaign:Campaign|null}){
     aria-pressed={showRegions} onClick={()=>setShowRegions(value=>!value)}
     className={`absolute right-0 top-0 flex h-9 items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors ${showRegions?'border-gold/50 bg-gold/10 text-gold':'border-gold/20 text-muted-foreground'}`}>
     {showRegions?<Eye aria-hidden="true" size={15}/>:<EyeOff aria-hidden="true" size={15}/>}
-    <span>Regions</span>
+    <span>Regions ({selectableWorldRegions().length})</span>
    </button>
   </div>
   <MapPane name="Anchamida world map" src={assets.world} onZoomChange={setWorldZoom}>
