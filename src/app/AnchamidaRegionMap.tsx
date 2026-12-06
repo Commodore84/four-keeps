@@ -34,7 +34,8 @@ function MapPane({name,src,children}:{name:string;src:string;children?:ReactNode
   </div>
  </div>;
 }
-const frostmere={x:40.649,y:21.053};
+/** World-map hit area around alpine lake; independent of painted city markers. */
+export const FROSTMERE_REGION={left:30,top:11,width:22,height:20} as const;
 export function AnchamidaRegionMap({campaign}:{campaign:Campaign|null}){
  const [open,setOpen]=useState(false);
  const [selected,setSelected]=useState<string|null>(null);
@@ -64,12 +65,12 @@ export function AnchamidaRegionMap({campaign}:{campaign:Campaign|null}){
   <h2 className="text-center font-serif text-[22px] font-semibold">Anchamida</h2>
   <MapPane name="Anchamida world map" src={assets.world}>
    <button type="button" aria-label="Open Frostmere Highlands regional map" aria-pressed={open}
-    style={{position:'absolute',left:frostmere.x+'%',top:frostmere.y+'%',transform:'translate(-50%,-50%)'}}
-    className="z-20 flex h-8 w-8 items-center justify-center rounded-full border border-white/70 bg-ink/60 text-gold shadow"
-    onClick={()=>{setOpen(true);setSelected('Ancolo')}}>⌂</button>
+    style={{position:'absolute',left:FROSTMERE_REGION.left+'%',top:FROSTMERE_REGION.top+'%',width:FROSTMERE_REGION.width+'%',height:FROSTMERE_REGION.height+'%'}}
+    className="absolute z-20 rounded-lg border-0 bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold"
+    onClick={()=>{setOpen(true);setSelected('Ancolo')}}><span className="sr-only">Frostmere Highlands</span></button>
   </MapPane>
   <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-   <span className="text-sm text-parchment/80">Select the northern alpine lake to inspect Frostmere.</span>
+   <span className="text-sm text-parchment/80">Tap the northern alpine lake area to open Frostmere Highlands.</span>
    {open&&<button type="button" className="text-sm text-gold underline" onClick={()=>setOpen(false)}>Close Region</button>}
   </div>
   {open&&<div data-testid="frostmere-region" className="space-y-2">
