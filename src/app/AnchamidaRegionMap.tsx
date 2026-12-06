@@ -1,142 +1,65 @@
 import {useEffect,useRef,useState} from 'react';
-import './dualMap.css';
 import type {PointerEvent,ReactNode,WheelEvent} from 'react';
 import type {Campaign} from '../game/campaign';
-import {visibleAnchamidaLocations,anchamidaDMConstraints} from '../game/anchamida';
-import {visibleDynamicSites} from '../game/anchamidaDynamic';
+import {visibleAnchamidaLocations} from '../game/anchamida';
+import './dualMap.css';
 
-const MAX_ZOOM=2.5;
+type Point={x:number;y:number};
+type Camera={zoom:number;x:number;y:number};
 const clamp=(n:number,min:number,max:number)=>Math.min(max,Math.max(min,n));
-type MapCamera={zoom:number;x:number;y:number};
-type TouchPoint={x:number;y:number};
-type Gesture={center:TouchPoint;distance:number;camera:MapCamera};
-
-/** Keep each camera within its own 4:3 image and avoid exposed empty edges. */
-export function boundedMapCamera(next:MapCamera,width:number,height:number):MapCamera {
- const zoom=clamp(Number.isFinite(next.zoom)?next.zoom:1,1,MAX_ZOOM);
- const boundX=Math.max(0,width)*(zoom-1)/2;
- const boundY=Math.max(0,height)*(zoom-1)/2;
- return {zoom,x:boundX===0?0:clamp(Number.isFinite(next.x)?next.x:0,-boundX,boundX),
-  y:boundY===0?0:clamp(Number.isFinite(next.y)?next.y:0,-boundY,boundY)};
+export function boundedMapCamera(camera:Camera,width:number,height:number):Camera{
+ const zoom=clamp(Number.isFinite(camera.zoom)?camera.zoom:1,1,2.5);
+ const limitX=width*(zoom-1)/2,limitY=height*(zoom-1)/2;
+ return {zoom,x:limitX===0?0:clamp(camera.x||0,-limitX,limitX),y:limitY===0?0:clamp(camera.y||0,-limitY,limitY)};
 }
-
-/** The two map panes are independent; neither reads or changes travel/game state. */
-function MapPane({name,art,children}:{name:string;art:string;children?:ReactNode}){
- const [camera,setCamera]=useState<MapCamera>({zoom:1,x:0,y:0});
- const element=useRef<HTMLDivElement>(null);
- const touches=useRef(new Map<number,TouchPoint>());
- const start=useRef<Gesture|null>(null);
- const cameraRef=useRef(camera);
- cameraRef.current=camera;
- const bounded=(next:MapCamera):MapCamera=>{
-  const frame=element.current?.getBoundingClientRect();
-  return boundedMapCamera(next,frame?.width??0,frame?.height??0);
- };
- useEffect(()=>{
-  const frame=element.current;
-  if(!frame)return;
-  const resize=new ResizeObserver(()=>setCamera(previous=>bounded(previous)));
-  resize.observe(frame);
-  return ()=>resize.disconnect();
- },[]);
- const update=(e:PointerEvent<HTMLDivElement>)=>{
-  if(!touches.current.has(e.pointerId))return;
-  touches.current.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  const values=[...touches.current.values()];
-  if(values.length!==2||!start.current)return;
-  const center={x:(values[0].x+values[1].x)/2,y:(values[0].y+values[1].y)/2};
-  const distance=Math.hypot(values[0].x-values[1].x,values[0].y-values[1].y);
-  const origin=start.current;
-  const zoom=clamp(origin.camera.zoom*distance/origin.distance,1,MAX_ZOOM);
-  setCamera(bounded({zoom,x:origin.camera.x+center.x-origin.center.x,y:origin.camera.y+center.y-origin.center.y}));
- };
- const wheel=(e:WheelEvent<HTMLDivElement>)=>{
-  if(!e.ctrlKey)return;
-  e.preventDefault();
-  setCamera(old=>bounded({...old,zoom:old.zoom+(e.deltaY<0?.12:-.12)}));
- };
- const onDown=(e:PointerEvent<HTMLDivElement>)=>{
-  if(e.pointerType!=='touch')return;
-  touches.current.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  const values=[...touches.current.values()];
-  if(values.length===2){
-   const center={x:(values[0].x+values[1].x)/2,y:(values[0].y+values[1].y)/2};
-   start.current={center,distance:Math.max(1,Math.hypot(values[0].x-values[1].x,values[0].y-values[1].y)),camera:cameraRef.current};
-  }
- };
- const onEnd=(e:PointerEvent<HTMLDivElement>)=>{
-  touches.current.delete(e.pointerId);
-  start.current=null;
- };
- return <div ref={element} role="group" aria-label={name} data-testid={name==='Anchamida world map'?'world-map-pane':'detail-map-pane'}
-  className="relative aspect-[4/3] w-full shrink-0 overflow-hidden rounded-xl border border-gold/40 bg-[#244958]"
-  style={{touchAction:'pan-y'}} onPointerDown={onDown} onPointerMove={update}
-  onPointerUp={onEnd} onPointerCancel={onEnd} onWheel={wheel}>
+function MapPane({name,src,children}:{name:string;src:string;children?:ReactNode}){
+ const ref=useRef<HTMLDivElement>(null);
+ const pointers=useRef(new Map<number,Point>());
+ const start=useRef<{camera:Camera;distance:number;mid:Point}|null>(null);
+ const [camera,setCamera]=useState<Camera>({zoom:1,x:0,y:0});
+ const current=useRef(camera);current.current=camera;
+ const bound=(c:Camera)=>{const r=ref.current?.getBoundingClientRect();return boundedMapCamera(c,r?.width??0,r?.height??0)};
+ useEffect(()=>{if(!ref.current)return;const observer=new ResizeObserver(()=>setCamera(c=>boundedMapCamera(c,ref.current?.clientWidth??0,ref.current?.clientHeight??0)));observer.observe(ref.current);return()=>observer.disconnect()},[]);
+ const down=(e:PointerEvent<HTMLDivElement>)=>{if(e.pointerType!=='touch')return;pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.current.size===2){const [a,b]=[...pointers.current.values()];start.current={camera:current.current,distance:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y)),mid:{x:(a.x+b.x)/2,y:(a.y+b.y)/2}}}};
+ const move=(e:PointerEvent<HTMLDivElement>)=>{if(!pointers.current.has(e.pointerId))return;pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.current.size!==2||!start.current)return;const [a,b]=[...pointers.current.values()];const s=start.current;setCamera(bound({zoom:s.camera.zoom*Math.hypot(a.x-b.x,a.y-b.y)/s.distance,x:s.camera.x+(a.x+b.x)/2-s.mid.x,y:s.camera.y+(a.y+b.y)/2-s.mid.y}))};
+ const up=(e:PointerEvent<HTMLDivElement>)=>{pointers.current.delete(e.pointerId);start.current=null};
+ const wheel=(e:WheelEvent<HTMLDivElement>)=>{if(!e.ctrlKey)return;e.preventDefault();setCamera(c=>bound({...c,zoom:c.zoom+(e.deltaY<0?.15:-.15)}))};
+ return <div ref={ref} role="group" aria-label={name} data-testid={name==='Anchamida world map'?'world-map-pane':'detail-map-pane'}
+  className="relative aspect-[4/3] w-full overflow-hidden rounded-xl border border-gold/40 bg-[#244958]"
+  style={{touchAction:'pan-y'}} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onWheel={wheel}>
   <div className="absolute inset-0" data-testid={name==='Anchamida world map'?'world-map-camera':'detail-map-camera'}
-   style={{transform:'translate('+camera.x+'px,'+camera.y+'px) scale('+camera.zoom+')',transformOrigin:'center'}}>
-   <img draggable={false} src={art} alt={name+' placeholder artwork'} className="absolute inset-0 h-full w-full select-none"/>
+   style={{transform:`translate(${camera.x}px,${camera.y}px) scale(${camera.zoom})`,transformOrigin:'center'}}>
+   <img src={src} alt={name} draggable={false} className="absolute inset-0 h-full w-full select-none object-cover"/>
    {children}
   </div>
  </div>;
 }
-
-const supportedDetail='city-dasahi';
-const districts=[
- {id:'harbor',name:'Harbor',x:48,y:73,detail:'Dasahi’s bustling waterfront and trading docks.'},
- {id:'market',name:'Market',x:46,y:49,detail:'The city’s busy merchant quarter.'},
- {id:'citadel',name:'Citadel',x:58,y:29,detail:'The fortified center overlooking Dasahi.'}
-] as const;
-const dotStyle=(x:number,y:number)=>({left:x+'%',top:y+'%',transform:'translate(-50%,-50%)'});
+/** World-map hit area around the northern alpine lake, independent of painted city markers. */
+export const FROSTMERE_REGION={left:30,top:11,width:22,height:20} as const;
 export function AnchamidaRegionMap({campaign}:{campaign:Campaign|null}){
- const known=visibleAnchamidaLocations(campaign?.mapDiscovered??[]);
- const dynamic=visibleDynamicSites(campaign,Date.now());
+ const [open,setOpen]=useState(false);
  const [selected,setSelected]=useState<string|null>(null);
- const [detailOpen,setDetailOpen]=useState(false);
- const [selectedDistrict,setSelectedDistrict]=useState<string|null>(null);
- const staticSite=known.find(p=>p.id===selected);
- const dynamicSite=dynamic.find(p=>p.id===selected);
- const identity=staticSite?campaign?.mapPoiIdentities?.[staticSite.id]:undefined;
- const current=[...known,...dynamic].find(p=>p.name.toLowerCase()===(campaign?.location??'').trim().toLowerCase());
- const displayName=dynamicSite?.name||identity?.name||staticSite?.name||'Anchamida';
- const description=dynamicSite?.description||identity?.description||(staticSite?anchamidaDMConstraints(staticSite).terrain:null);
- const choose=(id:string)=>{
-  if(selected===id){if(id===supportedDetail)setDetailOpen(true);return;}
-  setSelected(id);setSelectedDistrict(null);setDetailOpen(false);
- };
- const detail=detailOpen&&selected===supportedDetail;
- return <section aria-label="Anchamida regional map" className="w-full space-y-2">
-  <h2 className="font-serif text-[22px] font-semibold text-center">Anchamida</h2>
-  <MapPane name="Anchamida world map" art="/anchamida-world-layout-placeholder.svg">
-   {known.map(p=><button key={p.id} type="button" title={p.name||'Discovered location'} aria-label={p.name||'Discovered location'}
-    aria-pressed={selected===p.id} style={dotStyle(p.x,p.y)}
-    className={'absolute z-10 flex h-7 w-7 items-center justify-center rounded-full border-2 text-xs shadow '+(selected===p.id?'border-gold bg-ink text-gold':'border-white/80 bg-ink/75 text-parchment')}
-    onClick={()=>choose(p.id)}><span aria-hidden="true">{p.type==='city'?'⌂':'•'}</span></button>)}
-   {dynamic.map(p=><button key={p.id} type="button" aria-label={p.name} title={p.name} style={dotStyle(p.x,p.y)}
-    className="absolute z-10 h-6 w-6 rounded-full border-2 border-white bg-emerald-800 text-white" onClick={()=>choose(p.id)}>•</button>)}
-   {current&&<span aria-label={'Current player location: '+current.name} role="img"
-    style={dotStyle(current.x,current.y)} className="pointer-events-none absolute z-20 h-3 w-3 rounded-full bg-sky-400 ring-2 ring-white"/>}
+ const known=visibleAnchamidaLocations(campaign?.mapDiscovered??[]);
+ const assets={world:'/four-keeps-world.webp',region:'/frostmere-highlands.webp'};
+ return <section aria-label="Anchamida regional map" className="w-full space-y-2 pb-4">
+  <h2 className="text-center font-serif text-[22px] font-semibold">Anchamida</h2>
+  <MapPane name="Anchamida world map" src={assets.world}>
+   <button type="button" aria-label="Open Frostmere Highlands regional map" aria-pressed={open}
+    style={{position:'absolute',left:FROSTMERE_REGION.left+'%',top:FROSTMERE_REGION.top+'%',width:FROSTMERE_REGION.width+'%',height:FROSTMERE_REGION.height+'%'}}
+    className="absolute z-20 rounded-lg border-0 bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold"
+    onClick={()=>{setOpen(true);setSelected('Ancolo')}}><span className="sr-only">Frostmere Highlands</span></button>
   </MapPane>
-  {selected&&<div aria-label="Selected world location" className="px-1 text-sm">
-   {selected===supportedDetail&&!detail
-    ?<button type="button" aria-label="Open Dasahi detailed map" className="font-semibold text-gold underline decoration-gold/40 underline-offset-4" onClick={()=>setDetailOpen(true)}>{displayName}</button>
-    :<span className="font-semibold text-parchment">{displayName}</span>}
-   <span className="ml-2 text-xs text-parchment/60">{selected===supportedDetail?'Major City':staticSite?'Discovered Location':'Mapped Location'}</span>
-   {description&&<p className="text-xs text-parchment/70">{description}</p>}
-   {selected===supportedDetail&&!detail&&<p className="text-xs text-parchment/60">Tap the city name to view its detailed map.</p>}
-  </div>}
-  {detail&&<>
-   <h3 className="text-center text-[18px] font-semibold">Dasahi</h3>
-   <MapPane name="Dasahi city map" art="/dasahi-city-layout-placeholder.svg">
-    {districts.map(p=><button key={p.id} type="button" aria-label={p.name} title={p.name}
-     aria-pressed={selectedDistrict===p.id} style={dotStyle(p.x,p.y)}
-     className={'absolute z-10 h-7 w-7 rounded-full border-2 '+(selectedDistrict===p.id?'border-gold bg-ink text-gold':'border-white bg-ink/80 text-white')}
-     onClick={()=>setSelectedDistrict(p.id)}>•</button>)}
+  <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+   <span className="text-sm text-parchment/80">Tap the northern alpine lake area to open Frostmere Highlands.</span>
+   {open&&<button type="button" className="text-sm text-gold underline" onClick={()=>setOpen(false)}>Close Region</button>}
+  </div>
+  {open&&<div data-testid="frostmere-region" className="space-y-2">
+   <h3 className="text-center text-[18px] font-semibold">Frostmere Highlands</h3>
+   <MapPane name="Frostmere regional map" src={assets.region}>
+    <button type="button" aria-label="Select Ancolo" style={{left:'40%',top:'42%',transform:'translate(-50%,-50%)'}} className="absolute z-10 h-7 w-7 rounded-full border border-white/70 bg-ink/70 text-gold" onClick={()=>setSelected('Ancolo')}>⌂</button>
    </MapPane>
-   {selectedDistrict&&<p aria-label="Selected city location" className="px-1 text-xs text-parchment/70">
-    <strong className="text-parchment">{districts.find(p=>p.id===selectedDistrict)?.name}</strong>
-    {' — '+districts.find(p=>p.id===selectedDistrict)?.detail}
-   </p>}
-  </>}
+   <p className="text-xs text-parchment/70">{selected==='Ancolo'?'Ancolo — alpine city overlooking Frostmere Lake.':'Frostmere Lake, mountain passes, and alpine foothills.'}</p>
+  </div>}
+  <span className="sr-only">{known.length} discovered places available in world data.</span>
  </section>;
 }
-
