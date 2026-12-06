@@ -26,18 +26,17 @@ test('iPhone world map opens Frostmere as a second 4:3 map',async({page})=>{
  const ratios=await Promise.all([world,region].map(el=>el.boundingBox()));
  for(const rect of ratios){expect(rect).not.toBeNull();expect((rect!.width/rect!.height)).toBeCloseTo(4/3,1)}
  await page.screenshot({path:'screenshots/frostmere-iphone.png',fullPage:true});
- const details=page.locator('details').filter({hasText:'Prototype Artwork'});
- await details.locator('summary').click();
- await page.getByLabel('Load World Map Artwork').setInputFiles('public/four-keeps-approved.webp');
- await page.getByLabel('Load Frostmere Artwork').setInputFiles('public/forest-ruins-test.svg');
- await expect(world.locator('img')).toHaveAttribute('src',/^blob:/);
- await expect(region.locator('img')).toHaveAttribute('src',/^blob:/);
+ await expect(world.locator('img')).toHaveAttribute('src','/four-keeps-world.webp');
+ await expect(region.locator('img')).toHaveAttribute('src','/frostmere-highlands.webp');
+ await expect.poll(()=>world.locator('img').evaluate((img:HTMLImageElement)=>img.naturalWidth)).toBe(320);
+ await expect.poll(()=>region.locator('img').evaluate((img:HTMLImageElement)=>img.naturalHeight)).toBe(240);
+ await expect(page.getByLabel('Load World Map Artwork')).toHaveCount(0);
  await page.getByRole('button',{name:'Close Region'}).click();await expect(region).toHaveCount(0);
  await page.reload();
  await page.getByRole('button',{name:'Campaigns',exact:true}).click();
  await page.getByRole('button',{name:'Continue Adventure'}).click();
  await navigate('Map');
- await expect(page.getByTestId('world-map-pane').locator('img')).toHaveAttribute('src',/^blob:/);
+ await expect(page.getByTestId('world-map-pane').locator('img')).toHaveAttribute('src','/four-keeps-world.webp');
  await page.getByRole('button',{name:'Open Frostmere Highlands regional map'}).click();
- await expect(page.getByTestId('detail-map-pane').locator('img')).toHaveAttribute('src',/^blob:/);
+ await expect(page.getByTestId('detail-map-pane').locator('img')).toHaveAttribute('src','/frostmere-highlands.webp');
 });

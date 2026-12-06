@@ -34,33 +34,13 @@ function MapPane({name,src,children}:{name:string;src:string;children?:ReactNode
   </div>
  </div>;
 }
-/** World-map hit area around alpine lake; independent of painted city markers. */
+/** World-map hit area around the northern alpine lake, independent of painted city markers. */
 export const FROSTMERE_REGION={left:30,top:11,width:22,height:20} as const;
 export function AnchamidaRegionMap({campaign}:{campaign:Campaign|null}){
  const [open,setOpen]=useState(false);
  const [selected,setSelected]=useState<string|null>(null);
  const known=visibleAnchamidaLocations(campaign?.mapDiscovered??[]);
- const [assets,setAssets]=useState<{world:string;region:string}>({world:'/anchamida-region.webp',region:'/anchamida-region.webp'});
- const temporary=useRef<string[]>([]);
- useEffect(()=>{
-  const dbRequest=indexedDB.open('four-keeps-regional-preview-art-v1',1);
-  dbRequest.onupgradeneeded=()=>dbRequest.result.createObjectStore('art');
-  dbRequest.onsuccess=()=>{
-   const db=dbRequest.result;
-   for(const which of ['world','region'] as const){
-    const get=db.transaction('art','readonly').objectStore('art').get(which);
-    get.onsuccess=()=>{if(get.result instanceof Blob){const url=URL.createObjectURL(get.result);temporary.current.push(url);setAssets(a=>({...a,[which]:url}))}};
-   }
-  };
-  return ()=>{for(const url of temporary.current)URL.revokeObjectURL(url)};
- },[]);
- const upload=(which:'world'|'region',file?:File)=>{
-  if(!file)return;
-  const url=URL.createObjectURL(file);temporary.current.push(url);setAssets(a=>({...a,[which]:url}));
-  const request=indexedDB.open('four-keeps-regional-preview-art-v1',1);
-  request.onupgradeneeded=()=>request.result.createObjectStore('art');
-  request.onsuccess=()=>{const db=request.result;const transaction=db.transaction('art','readwrite');transaction.objectStore('art').put(file,which)};
- };
+ const assets={world:'/four-keeps-world.webp',region:'/frostmere-highlands.webp'};
  return <section aria-label="Anchamida regional map" className="w-full space-y-2 pb-4">
   <h2 className="text-center font-serif text-[22px] font-semibold">Anchamida</h2>
   <MapPane name="Anchamida world map" src={assets.world}>
@@ -80,12 +60,6 @@ export function AnchamidaRegionMap({campaign}:{campaign:Campaign|null}){
    </MapPane>
    <p className="text-xs text-parchment/70">{selected==='Ancolo'?'Ancolo — alpine city overlooking Frostmere Lake.':'Frostmere Lake, mountain passes, and alpine foothills.'}</p>
   </div>}
-  <details className="px-1 text-xs text-parchment/60">
-   <summary>Prototype Artwork</summary>
-   <p className="my-2">Load the approved world art and the new Frostmere regional art to test the exact visual pairing. Images are remembered by this browser; gameplay and campaign saves are unchanged.</p>
-   <label className="mb-2 block">World Image <input aria-label="Load World Map Artwork" type="file" accept="image/*" onChange={e=>upload('world',e.target.files?.[0])}/></label>
-   <label className="block">Frostmere Image <input aria-label="Load Frostmere Artwork" type="file" accept="image/*" onChange={e=>upload('region',e.target.files?.[0])}/></label>
-  </details>
   <span className="sr-only">{known.length} discovered places available in world data.</span>
  </section>;
 }
