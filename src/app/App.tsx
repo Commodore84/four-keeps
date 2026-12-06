@@ -478,7 +478,7 @@ const atlasSites = [
  {id:'crossroads',name:'Old Crossroads',x:49,y:48,description:'An ancient road junction.'},
  {id:'watchtower',name:'Weathered Watchtower',x:33,y:35,description:'A crumbling lookout near the western woodland.'},
 ] as const;
-function WorldMap({campaign}:{campaign:Campaign|null}) {
+export function WorldMap({campaign}:{campaign:Campaign|null}) {
  const [detail,setDetail]=useState<'world'|'frontier'>('world');
  const [zoom,setZoom]=useState(1);
  const [offset,setOffset]=useState({x:0,y:0});
