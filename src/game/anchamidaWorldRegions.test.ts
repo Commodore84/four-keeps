@@ -14,8 +14,11 @@ describe('Four Keeps regional footprint registry',()=>{
   }
  });
  it('only opens map assets that have actually been approved',()=>{
-  expect(selectableWorldRegions().map(r=>r.id)).toEqual(['frostmere-highlands']);
+  expect(selectableWorldRegions().map(r=>r.id)).toEqual(['frostmere-highlands','shadowsong-forest','eastern-frontier','southwest-coast']);
   expect(worldRegionById('frostmere-highlands').artwork).toBe('/frostmere-highlands.webp?v=1448-20261206');
+  expect(worldRegionById('shadowsong-forest').artwork).toBe('/shadowsong-forest.webp?v=1448-20261206');
+  expect(worldRegionById('southwest-coast').artwork).toBe('/southwest-coast.webp?v=1448-20261206');
+  expect(worldRegionById('eastern-frontier').artwork).toBe('/eastern-frontier.webp?v=1448-20261206');
  });
  it('aligns Ancolo and its northern alpine lake with Frostmere',()=>{
   const r=worldRegionById('frostmere-highlands');
