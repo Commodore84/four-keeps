@@ -13,7 +13,7 @@
  pointer-events:none; z-index:1;
 }
 .region-discovery-icon {
- display:grid; place-items:center; width:30px; height:30px;
+ display:grid; place-items:center; width:34px; height:34px;
  color:#fff1c6; background:rgba(20,27,30,.94);
  border:2px solid rgba(255,221,149,.98); border-radius:50%;
  box-shadow:0 0 0 3px rgba(239,208,146,.10),0 0 13px rgba(244,207,138,.48);

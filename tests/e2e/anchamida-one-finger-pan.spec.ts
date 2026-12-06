@@ -20,7 +20,7 @@ test('iPhone single-finger drag pans the zoomed map without activating regional 
  await expect(world).toBeVisible();
  await expect(page.getByRole('button',{name:'Show Regions'})).toContainText('Regions (4)');
  await expect(world.locator('.region-discovery-marker')).toHaveCount(4);
- await expect(world.locator('.region-discovery-icon').first()).toHaveCSS('width','30px');
+ await expect(world.locator('.region-discovery-icon').first()).toHaveCSS('width','34px');
  await world.scrollIntoViewIfNeeded();
  await world.hover();
  await page.keyboard.down('Control');
