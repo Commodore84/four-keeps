@@ -18,7 +18,7 @@ test('region markers toggle and zoom labels without changing region hit areas',a
  await navigate('Map');
  const toggle=page.getByRole('button',{name:'Show Map Details'});
  await expect(toggle).toHaveAttribute('aria-pressed','false');
- await expect(toggle).toContainText('Map Details');
+ await expect(toggle).toContainText('Details');
  const world=page.getByTestId('world-map-pane');
  await expect(world.locator('.region-discovery-marker')).toHaveCount(0);
  await toggle.click();

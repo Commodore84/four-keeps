@@ -124,7 +124,7 @@ export function AnchamidaRegionMap({campaign}:{campaign:Campaign|null}){
     aria-pressed={showRegions} onClick={()=>setShowRegions(value=>!value)}
     className={`absolute right-0 top-0 flex h-9 items-center gap-1 rounded-md border-2 px-2 text-xs font-semibold transition-colors ${showRegions?'border-gold/50 bg-gold/10 text-gold':'border-gold/20 text-muted-foreground'}`}>
     {showRegions?<Eye aria-hidden="true" size={15}/>:<EyeOff aria-hidden="true" size={15}/>}
-    <span>Map Details</span>
+    <span>Details</span>
    </button>
   </div>
   <MapPane name="Anchamida world map" src={assets.world} onZoomChange={setWorldZoom}>
