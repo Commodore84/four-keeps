@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import {Eye,EyeOff,MapPin} from 'lucide-react';
 import type {PointerEvent,ReactNode,WheelEvent} from 'react';
 import type {Campaign} from '../game/campaign';
 import {visibleAnchamidaLocations} from '../game/anchamida';
@@ -13,12 +14,13 @@ export function boundedMapCamera(camera:Camera,width:number,height:number):Camer
  const limitX=width*(zoom-1)/2,limitY=height*(zoom-1)/2;
  return {zoom,x:limitX===0?0:clamp(camera.x||0,-limitX,limitX),y:limitY===0?0:clamp(camera.y||0,-limitY,limitY)};
 }
-function MapPane({name,src,children}:{name:string;src:string;children?:ReactNode}){
+function MapPane({name,src,children,onZoomChange}:{name:string;src:string;children?:ReactNode;onZoomChange?:(zoom:number)=>void}){
  const ref=useRef<HTMLDivElement>(null);
  const pointers=useRef(new Map<number,Point>());
  const start=useRef<{camera:Camera;distance:number;mid:Point}|null>(null);
  const [camera,setCamera]=useState<Camera>({zoom:1,x:0,y:0});
  const current=useRef(camera);current.current=camera;
+ useEffect(()=>{onZoomChange?.(camera.zoom)},[camera.zoom,onZoomChange]);
  const bound=(c:Camera)=>{const r=ref.current?.getBoundingClientRect();return boundedMapCamera(c,r?.width??0,r?.height??0)};
  useEffect(()=>{if(!ref.current)return;const observer=new ResizeObserver(()=>setCamera(c=>boundedMapCamera(c,ref.current?.clientWidth??0,ref.current?.clientHeight??0)));observer.observe(ref.current);return()=>observer.disconnect()},[]);
  const down=(e:PointerEvent<HTMLDivElement>)=>{if(e.pointerType!=='touch')return;pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.current.size===2){const [a,b]=[...pointers.current.values()];start.current={camera:current.current,distance:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y)),mid:{x:(a.x+b.x)/2,y:(a.y+b.y)/2}}}};
@@ -39,6 +41,8 @@ function MapPane({name,src,children}:{name:string;src:string;children?:ReactNode
 export const FROSTMERE_REGION=worldRegionById('frostmere-highlands').bounds;
 export function AnchamidaRegionMap({campaign}:{campaign:Campaign|null}){
  const [selectedRegion,setSelectedRegion]=useState<WorldRegionId|null>(null);
+ const [showRegions,setShowRegions]=useState(true);
+ const [worldZoom,setWorldZoom]=useState(1);
  const selected=selectedRegion?worldRegionById(selectedRegion):null;
  const open=Boolean(selected);
  const detailRef=useRef<HTMLDivElement>(null);
@@ -48,13 +52,27 @@ export function AnchamidaRegionMap({campaign}:{campaign:Campaign|null}){
  const known=visibleAnchamidaLocations(campaign?.mapDiscovered??[]);
  const assets={world:'/four-keeps-world.webp?v=1448-20261206'};
  return <section aria-label="Anchamida regional map" className="w-full space-y-2 pb-4">
-  <h2 className="text-center font-serif text-[19px] font-semibold">Anchamida</h2>
-  <MapPane name="Anchamida world map" src={assets.world}>
+  <div className="relative flex min-h-9 items-center justify-center">
+   <h2 className="text-center font-serif text-[19px] font-semibold">Anchamida</h2>
+   <button type="button" aria-label="Show Regions" title="Show Regions"
+    aria-pressed={showRegions} onClick={()=>setShowRegions(value=>!value)}
+    className={`absolute right-0 top-0 flex h-9 items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors ${showRegions?'border-gold/50 bg-gold/10 text-gold':'border-gold/20 text-muted-foreground'}`}>
+    {showRegions?<Eye aria-hidden="true" size={15}/>:<EyeOff aria-hidden="true" size={15}/>}
+    <span>Regions</span>
+   </button>
+  </div>
+  <MapPane name="Anchamida world map" src={assets.world} onZoomChange={setWorldZoom}>
    {selectableWorldRegions().map(region=><button key={region.id} type="button"
     aria-label={'Open '+region.name+' regional map'} aria-pressed={selectedRegion===region.id}
     style={{position:'absolute',left:region.bounds.left+'%',top:region.bounds.top+'%',width:region.bounds.width+'%',height:region.bounds.height+'%'}}
     className="absolute z-20 rounded-lg border-0 bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold"
-    onClick={()=>setSelectedRegion(region.id)}><span className="sr-only">{region.name}</span></button>)}
+    onClick={()=>setSelectedRegion(region.id)}>
+     <span className="sr-only">{region.name}</span>
+     {showRegions&&<span aria-hidden="true" className="region-discovery-marker" style={{transform:`translate(-50%,-50%) scale(${1/worldZoom})`}}>
+      <span className="region-discovery-icon"><MapPin size={16} strokeWidth={1.8}/></span>
+      {worldZoom>=1.65&&<span className="region-discovery-name">{region.name}</span>}
+     </span>}
+    </button>)}
   </MapPane>
   {open&&<div ref={detailRef} data-testid="frostmere-region" className="space-y-2 scroll-mt-2">
    <div className="relative flex min-h-10 items-center justify-center px-12">
