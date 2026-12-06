@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import type {PointerEvent,ReactNode,WheelEvent} from 'react';
 import type {Campaign} from '../game/campaign';
 import {visibleAnchamidaLocations} from '../game/anchamida';
+import {selectableWorldRegions,worldRegionById,type WorldRegionId} from '../game/anchamidaWorldRegions';
 import './dualMap.css';
 
 type Point={x:number;y:number};
@@ -35,29 +36,32 @@ function MapPane({name,src,children}:{name:string;src:string;children?:ReactNode
  </div>;
 }
 /** World-map hit area around the northern alpine lake, independent of painted city markers. */
-export const FROSTMERE_REGION={left:30,top:11,width:22,height:20} as const;
+export const FROSTMERE_REGION=worldRegionById('frostmere-highlands').bounds;
 export function AnchamidaRegionMap({campaign}:{campaign:Campaign|null}){
- const [open,setOpen]=useState(false);
+ const [selectedRegion,setSelectedRegion]=useState<WorldRegionId|null>(null);
+ const selected=selectedRegion?worldRegionById(selectedRegion):null;
+ const open=Boolean(selected);
  const detailRef=useRef<HTMLDivElement>(null);
  useEffect(()=>{
   if(open)detailRef.current?.scrollIntoView({behavior:'smooth',block:'start'});
  },[open]);
  const known=visibleAnchamidaLocations(campaign?.mapDiscovered??[]);
- const assets={world:'/four-keeps-world.webp',region:'/frostmere-highlands.webp'};
+ const assets={world:'/four-keeps-world.webp'};
  return <section aria-label="Anchamida regional map" className="w-full space-y-2 pb-4">
   <h2 className="text-center font-serif text-[19px] font-semibold">Anchamida</h2>
   <MapPane name="Anchamida world map" src={assets.world}>
-   <button type="button" aria-label="Open Frostmere Highlands regional map" aria-pressed={open}
-    style={{position:'absolute',left:FROSTMERE_REGION.left+'%',top:FROSTMERE_REGION.top+'%',width:FROSTMERE_REGION.width+'%',height:FROSTMERE_REGION.height+'%'}}
+   {selectableWorldRegions().map(region=><button key={region.id} type="button"
+    aria-label={'Open '+region.name+' regional map'} aria-pressed={selectedRegion===region.id}
+    style={{position:'absolute',left:region.bounds.left+'%',top:region.bounds.top+'%',width:region.bounds.width+'%',height:region.bounds.height+'%'}}
     className="absolute z-20 rounded-lg border-0 bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold"
-    onClick={()=>setOpen(true)}><span className="sr-only">Frostmere Highlands</span></button>
+    onClick={()=>setSelectedRegion(region.id)}><span className="sr-only">{region.name}</span></button>)}
   </MapPane>
   {open&&<div ref={detailRef} data-testid="frostmere-region" className="space-y-2 scroll-mt-2">
    <div className="relative flex min-h-10 items-center justify-center px-12">
-    <h3 className="text-center font-serif text-[18px] font-semibold">Frostmere Highlands</h3>
-    <button type="button" aria-label="Close Region" title="Close Region" className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-md border border-gold/30 text-gold" onClick={()=>setOpen(false)}>×</button>
+    <h3 className="text-center font-serif text-[18px] font-semibold">{selected?.name}</h3>
+    <button type="button" aria-label="Close Region" title="Close Region" className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-md border border-gold/30 text-gold" onClick={()=>setSelectedRegion(null)}>×</button>
    </div>
-   <MapPane name="Frostmere regional map" src={assets.region}/>
+   {selected?.artwork&&<MapPane name={selected.name+' regional map'} src={selected.artwork}/>}
   </div>}
   <span className="sr-only">{known.length} discovered places available in world data.</span>
  </section>;
