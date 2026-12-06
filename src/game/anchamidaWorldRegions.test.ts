@@ -15,7 +15,7 @@ describe('Four Keeps regional footprint registry',()=>{
  });
  it('only opens map assets that have actually been approved',()=>{
   expect(selectableWorldRegions().map(r=>r.id)).toEqual(['frostmere-highlands']);
-  expect(worldRegionById('frostmere-highlands').artwork).toBe('/frostmere-highlands.webp');
+  expect(worldRegionById('frostmere-highlands').artwork).toBe('/frostmere-highlands.webp?v=1448-20261206');
  });
  it('aligns Ancolo and its northern alpine lake with Frostmere',()=>{
   const r=worldRegionById('frostmere-highlands');

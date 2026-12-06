@@ -46,7 +46,7 @@ export function AnchamidaRegionMap({campaign}:{campaign:Campaign|null}){
   if(open)detailRef.current?.scrollIntoView({behavior:'smooth',block:'start'});
  },[open]);
  const known=visibleAnchamidaLocations(campaign?.mapDiscovered??[]);
- const assets={world:'/four-keeps-world.webp'};
+ const assets={world:'/four-keeps-world.webp?v=1448-20261206'};
  return <section aria-label="Anchamida regional map" className="w-full space-y-2 pb-4">
   <h2 className="text-center font-serif text-[19px] font-semibold">Anchamida</h2>
   <MapPane name="Anchamida world map" src={assets.world}>

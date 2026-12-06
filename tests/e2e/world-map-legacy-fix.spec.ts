@@ -17,14 +17,14 @@ test('legacy adventure shows the bundled world map and opens Frostmere',async({p
  const world=page.getByTestId('world-map-pane');
  await expect(world).toBeVisible();
  const img=world.locator('img');
- await expect(img).toHaveAttribute('src','/four-keeps-world.webp');
- await expect.poll(()=>img.evaluate((el:HTMLImageElement)=>el.complete&&el.naturalWidth>0)).toBe(true);
+ await expect(img).toHaveAttribute('src','/four-keeps-world.webp?v=1448-20261206');
+ await expect.poll(()=>img.evaluate((el:HTMLImageElement)=>el.complete&&el.naturalWidth===1448&&el.naturalHeight===1086)).toBe(true);
  await page.getByRole('button',{name:'Open Frostmere Highlands regional map'}).click();
  const region=page.getByTestId('frostmere-region');
  await expect(region).toBeVisible();
  const regionalImg=region.locator('img');
- await expect(regionalImg).toHaveAttribute('src','/frostmere-highlands.webp');
- await expect.poll(()=>regionalImg.evaluate((el:HTMLImageElement)=>el.complete&&el.naturalWidth>0)).toBe(true);
+ await expect(regionalImg).toHaveAttribute('src','/frostmere-highlands.webp?v=1448-20261206');
+ await expect.poll(()=>regionalImg.evaluate((el:HTMLImageElement)=>el.complete&&el.naturalWidth===1448&&el.naturalHeight===1086)).toBe(true);
  await page.getByRole('button',{name:'Close Region'}).click();
  await expect(region).toHaveCount(0);
 });

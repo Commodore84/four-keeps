@@ -29,7 +29,7 @@ export type WorldRegion = {
 /** Planning draft: footprints may be refined without changing world-point GPS. */
 export const ANCHAMIDA_WORLD_REGIONS: readonly WorldRegion[] = [
   {id:'frostmere-highlands',name:'Frostmere Highlands',
-   bounds:{left:29,top:10,width:25,height:25},artwork:'/frostmere-highlands.webp',
+   bounds:{left:29,top:10,width:25,height:25},artwork:'/frostmere-highlands.webp?v=1448-20261206',
    landmarks:['Ancolo','Frostmere Lake','Frostmere Pass','Shattered Observatory']},
   {id:'northern-foothills',name:'Northern Foothills',
    bounds:{left:8,top:13,width:29,height:29},
