@@ -39,22 +39,25 @@ export const FROSTMERE_REGION={left:30,top:11,width:22,height:20} as const;
 export function AnchamidaRegionMap({campaign}:{campaign:Campaign|null}){
  const [open,setOpen]=useState(false);
  const [selected,setSelected]=useState<string|null>(null);
+ const detailRef=useRef<HTMLDivElement>(null);
+ useEffect(()=>{
+  if(open)detailRef.current?.scrollIntoView({behavior:'smooth',block:'start'});
+ },[open]);
  const known=visibleAnchamidaLocations(campaign?.mapDiscovered??[]);
  const assets={world:'/four-keeps-world.webp',region:'/frostmere-highlands.webp'};
  return <section aria-label="Anchamida regional map" className="w-full space-y-2 pb-4">
-  <h2 className="text-center font-serif text-[22px] font-semibold">Anchamida</h2>
+  <h2 className="text-center font-serif text-[19px] font-semibold">Anchamida</h2>
   <MapPane name="Anchamida world map" src={assets.world}>
    <button type="button" aria-label="Open Frostmere Highlands regional map" aria-pressed={open}
     style={{position:'absolute',left:FROSTMERE_REGION.left+'%',top:FROSTMERE_REGION.top+'%',width:FROSTMERE_REGION.width+'%',height:FROSTMERE_REGION.height+'%'}}
     className="absolute z-20 rounded-lg border-0 bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold"
     onClick={()=>{setOpen(true);setSelected('Ancolo')}}><span className="sr-only">Frostmere Highlands</span></button>
   </MapPane>
-  <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-   <span className="text-sm text-parchment/80">Tap the northern alpine lake area to open Frostmere Highlands.</span>
-   {open&&<button type="button" className="text-sm text-gold underline" onClick={()=>setOpen(false)}>Close Region</button>}
-  </div>
-  {open&&<div data-testid="frostmere-region" className="space-y-2">
-   <h3 className="text-center text-[18px] font-semibold">Frostmere Highlands</h3>
+  {open&&<div ref={detailRef} data-testid="frostmere-region" className="space-y-2 scroll-mt-2">
+   <div className="relative flex min-h-10 items-center justify-center px-12">
+    <h3 className="text-center font-serif text-[18px] font-semibold">Frostmere Highlands</h3>
+    <button type="button" aria-label="Close Region" title="Close Region" className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-md border border-gold/30 text-gold" onClick={()=>setOpen(false)}>×</button>
+   </div>
    <MapPane name="Frostmere regional map" src={assets.region}>
     <button type="button" aria-label="Select Ancolo" style={{left:'40%',top:'42%',transform:'translate(-50%,-50%)'}} className="absolute z-10 h-7 w-7 rounded-full border border-white/70 bg-ink/70 text-gold" onClick={()=>setSelected('Ancolo')}>⌂</button>
    </MapPane>
