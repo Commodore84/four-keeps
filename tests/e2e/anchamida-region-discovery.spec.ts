@@ -16,9 +16,13 @@ test('region markers toggle and zoom labels without changing region hit areas',a
  await section.getByLabel('Legacy campaign creation').getByLabel('New campaign name').fill('Discovery markers');
  await section.getByLabel('Legacy campaign creation').getByRole('button',{name:'New',exact:true}).click();
  await navigate('Map');
- const toggle=page.getByRole('button',{name:'Show Regions'});
- await expect(toggle).toHaveAttribute('aria-pressed','true');
+ const toggle=page.getByRole('button',{name:'Show Map Details'});
+ await expect(toggle).toHaveAttribute('aria-pressed','false');
+ await expect(toggle).toContainText('Map Details');
  const world=page.getByTestId('world-map-pane');
+ await expect(world.locator('.region-discovery-marker')).toHaveCount(0);
+ await toggle.click();
+ await expect(toggle).toHaveAttribute('aria-pressed','true');
  await expect(world.locator('.region-discovery-marker')).toHaveCount(4);
  await expect(world.locator('.region-discovery-name')).toHaveCount(0);
  await toggle.click();

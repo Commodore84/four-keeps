@@ -107,7 +107,7 @@ function MapPane({name,src,children,onZoomChange}:{name:string;src:string;childr
 export const FROSTMERE_REGION=worldRegionById('frostmere-highlands').bounds;
 export function AnchamidaRegionMap({campaign}:{campaign:Campaign|null}){
  const [selectedRegion,setSelectedRegion]=useState<WorldRegionId|null>(null);
- const [showRegions,setShowRegions]=useState(true);
+ const [showRegions,setShowRegions]=useState(false);
  const [worldZoom,setWorldZoom]=useState(1);
  const selected=selectedRegion?worldRegionById(selectedRegion):null;
  const open=Boolean(selected);
@@ -120,11 +120,11 @@ export function AnchamidaRegionMap({campaign}:{campaign:Campaign|null}){
  return <section aria-label="Anchamida regional map" className="w-full space-y-2 pb-4">
   <div className="relative flex min-h-9 items-center justify-center">
    <h2 className="text-center font-serif text-[19px] font-semibold">Anchamida</h2>
-   <button type="button" aria-label="Show Regions" title="Show Regions"
+   <button type="button" aria-label="Show Map Details" title="Show Map Details"
     aria-pressed={showRegions} onClick={()=>setShowRegions(value=>!value)}
     className={`absolute right-0 top-0 flex h-9 items-center gap-1 rounded-md border-2 px-2 text-xs font-semibold transition-colors ${showRegions?'border-gold/50 bg-gold/10 text-gold':'border-gold/20 text-muted-foreground'}`}>
     {showRegions?<Eye aria-hidden="true" size={15}/>:<EyeOff aria-hidden="true" size={15}/>}
-    <span>Regions ({selectableWorldRegions().length})</span>
+    <span>Map Details</span>
    </button>
   </div>
   <MapPane name="Anchamida world map" src={assets.world} onZoomChange={setWorldZoom}>

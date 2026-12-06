@@ -18,7 +18,8 @@ test('iPhone single-finger drag pans the zoomed map without activating regional 
  await navigate('Map');
  const world=page.getByTestId('world-map-pane');
  await expect(world).toBeVisible();
- await expect(page.getByRole('button',{name:'Show Regions'})).toContainText('Regions (4)');
+ await expect(page.getByRole('button',{name:'Show Map Details'})).toHaveAttribute('aria-pressed','false');
+ await page.getByRole('button',{name:'Show Map Details'}).click();
  await expect(world.locator('.region-discovery-marker')).toHaveCount(4);
  await expect(world.locator('.region-discovery-icon').first()).toHaveCSS('width','20px');
  await world.scrollIntoViewIfNeeded();
@@ -42,7 +43,7 @@ test('iPhone single-finger drag pans the zoomed map without activating regional 
  for(let i=1;i<=5;i++)await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x-55+i*6,y,id:2},{x:x+55-i*6,y,id:3}]});
  await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
  await expect.poll(()=>page.getByTestId('world-map-camera').getAttribute('style')).not.toBe(beforePinch);
- await page.getByRole('button',{name:'Show Regions'}).click();
+ await page.getByRole('button',{name:'Show Map Details'}).click();
  await expect(world.locator('.region-discovery-marker')).toHaveCount(0);
  await page.screenshot({path:'test-results/anchamida-one-finger-pan.png'});
 });
