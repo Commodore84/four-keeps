@@ -42,6 +42,14 @@ test('Table is a separate persistent out-of-character conversation with the same
  await page.getByRole('checkbox',{name:'AI Dungeon Master mode'}).check();
  await page.getByLabel('Game access code').fill('test-access-code-that-is-long');
  await navigate('Table');
+ // Table uses the same persistent bottom dock as Adventure, never a second
+ // floating chat form in the middle of the conversation.
+ const dock=page.getByLabel('Adventure message dock');
+ await expect(dock.getByRole('textbox',{name:'Talk to the table'})).toHaveCount(1);
+ await expect(page.getByRole('textbox',{name:'Talk to the table'})).toHaveCount(1);
+ await expect(page.getByRole('button',{name:'Send to Table'})).toHaveCount(1);
+ await expect(page.locator('#table-message')).toHaveCount(0);
+ await expect(dock.getByRole('textbox')).toHaveAttribute('placeholder','Talk to the table…');
  await page.getByRole('textbox',{name:'Talk to the table'}).fill('What should our approach be?');
  await page.getByRole('button',{name:'Send to Table'}).click();
  await expect(page.getByText('You can discuss the approach before taking action.')).toBeVisible();
@@ -51,6 +59,7 @@ test('Table is a separate persistent out-of-character conversation with the same
  await expect(page.getByText('You suggested scouting the entrance first.')).toBeVisible();
  await expect.poll(()=>calls).toBe(2);
  await navigate('Adventure');
+ await expect(page.getByRole('textbox',{name:'Message the Dungeon Master'})).toHaveCount(1);
  await navigate('Table');
  await expect(page.getByText('You can discuss the approach before taking action.')).toBeVisible();
  await page.reload();

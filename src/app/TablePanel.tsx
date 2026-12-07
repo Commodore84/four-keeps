@@ -1,5 +1,5 @@
-import {useEffect,useRef,useState,type FormEvent} from 'react';
-import {Send,Users} from 'lucide-react';
+import {forwardRef,useEffect,useImperativeHandle,useRef,useState} from 'react';
+import {Users} from 'lucide-react';
 import type {Campaign} from '../game/campaign';
 import {readTableConversation,saveTableConversation,sanitizeTableConversation,type TableConversation,type TableMessage} from '../game/tableConversation';
 
@@ -17,9 +17,10 @@ function rosterFor(campaign:Campaign){
 function createMessage(kind:TableMessage['kind'],speaker:string,text:string):TableMessage{
  return {id:crypto.randomUUID(),kind,speaker,text};
 }
-export function TablePanel({campaign,accessCode}:{campaign:Campaign|null;accessCode:string}){
+export type TablePanelHandle={send:(message:string)=>Promise<void>};
+type TablePanelProps={campaign:Campaign|null;accessCode:string;onDraftChange:(draft:string)=>void;onPendingChange:(pending:boolean)=>void};
+export const TablePanel=forwardRef<TablePanelHandle,TablePanelProps>(function TablePanel({campaign,accessCode,onDraftChange,onPendingChange},ref){
  const [conversation,setConversation]=useState<TableConversation>(()=>campaign?.id?readTableConversation(campaign.id):{messages:[],plan:''});
- const [draft,setDraft]=useState('');
  const [pending,setPending]=useState(false);
  const [error,setError]=useState('');
  const bottom=useRef<HTMLDivElement>(null);
@@ -28,11 +29,10 @@ export function TablePanel({campaign,accessCode}:{campaign:Campaign|null;accessC
  useEffect(()=>{if(campaignId)saveTableConversation(campaignId,conversation);},[campaignId,conversation]);
  useEffect(()=>{bottom.current?.scrollIntoView({block:'nearest'});},[conversation.messages.length]);
  const companions=campaign?rosterFor(campaign):[];
- async function submit(event:FormEvent<HTMLFormElement>){
-  event.preventDefault();
-  const message=draft.trim();
+ async function submit(rawMessage:string){
+  const message=rawMessage.trim();
   if(!campaignId||!campaign||!message||pending||busy.current)return;
-  busy.current=true;setPending(true);setDraft('');setError('');
+  busy.current=true;setPending(true);onPendingChange(true);onDraftChange('');setError('');
   const initial={...conversation,messages:[...conversation.messages,createMessage('user','You',message)]};
   setConversation(initial);
   try{
@@ -52,8 +52,9 @@ export function TablePanel({campaign,accessCode}:{campaign:Campaign|null;accessC
   }catch(cause){
    setConversation(initial);
    setError(cause instanceof Error?cause.message:'Table is unavailable.');
-  }finally{busy.current=false;setPending(false);}
+  }finally{busy.current=false;setPending(false);onPendingChange(false);}
  }
+ useImperativeHandle(ref,()=>({send:submit}));
  if(!campaign)return <section aria-label="Table" className="space-y-2"><h2 className="font-serif text-xl">Table</h2><p className="text-sm text-parchment/70">Start or open an adventure to talk with its DM and players.</p></section>;
  return <section aria-label="Table" className="flex min-h-[60vh] flex-col gap-3">
   <header className="space-y-1">
@@ -70,7 +71,7 @@ export function TablePanel({campaign,accessCode}:{campaign:Campaign|null;accessC
   </div>}
   <div aria-label="Table conversation" aria-live="polite" className="flex-1 space-y-3">
    {conversation.messages.length===0&&<p className="rounded-xl border border-white/10 bg-panel p-3 text-sm text-parchment/70">The DM is here. Ask a rules question, discuss an approach, or talk strategy with the other players.</p>}
-   {companions.length>0&&conversation.messages.every(m=>m.kind!=='player')&&<button type="button" disabled={pending} onClick={()=>setDraft('Could the other players introduce how they like to play their characters and what they hope to contribute to our group?')} className="rounded-lg border border-gold/30 px-3 py-2 text-sm text-gold disabled:opacity-40">Meet the Players</button>}
+   {companions.length>0&&conversation.messages.every(m=>m.kind!=='player')&&<button type="button" disabled={pending} onClick={()=>onDraftChange('Could the other players introduce how they like to play their characters and what they hope to contribute to our group?')} className="rounded-lg border border-gold/30 px-3 py-2 text-sm text-gold disabled:opacity-40">Meet the Players</button>}
    {conversation.messages.map(m=><article key={m.id} className={m.kind==='user'?'ml-5 rounded-xl bg-gold/10 p-3':'mr-3 rounded-xl border border-white/10 bg-panel p-3'}>
     <div className="mb-1 text-xs font-semibold text-gold">{m.speaker}</div>
     <p className="whitespace-pre-wrap text-sm text-parchment">{m.text}</p>
@@ -79,10 +80,6 @@ export function TablePanel({campaign,accessCode}:{campaign:Campaign|null;accessC
    <div ref={bottom}/>
   </div>
   {error&&<p role="alert" className="text-xs text-red-300">{error} Your message is still here; retry by sending again.</p>}
-  <form onSubmit={event=>void submit(event)} className="sticky bottom-0 flex items-end gap-2 rounded-lg bg-ink/95 py-2">
-    <label className="sr-only" htmlFor="table-message">Talk to the table</label>
-    <textarea id="table-message" aria-label="Talk to the table" rows={2} maxLength={1200} value={draft} disabled={pending} onChange={e=>setDraft(e.target.value)} placeholder="Talk to the table…" className="min-h-12 min-w-0 flex-1 resize-none rounded-xl border border-gold/30 bg-panel px-3 py-2 text-base text-parchment outline-none focus:border-gold"/>
-    <button type="submit" disabled={!draft.trim()||pending||!accessCode} aria-label="Send to Table" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gold text-ink disabled:opacity-40"><Send size={18}/></button>
-  </form>
+
  </section>;
-}
+});
