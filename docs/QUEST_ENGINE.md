@@ -20,4 +20,4 @@ This phase does not automatically grant quest items or custom XP. Quest evidence
 - iPhone browser: tests/e2e/quest-journal.spec.ts (persistence and Quests UI)
 - Tier 2 full exact-SHA CI, iPhone shards, TypeScript/build, and Vercel READY required before foundation promotion.
 
-This document describes the v42 candidate, not evidence of publication.
+Published in verified runtime commit `496daae524bd9176b02ad51d74433a1112570541` following successful exact-SHA GitHub CI run `47738550417` (all four iPhone shards) and READY Vercel deployment `dpl_S8r5aZwUspvHNpyF76y1i9aSVrkc`.
