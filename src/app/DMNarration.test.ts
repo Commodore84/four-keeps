@@ -103,3 +103,17 @@ describe('dockworker first introduction fallback',()=>{
   expect(narrationBlocks('"Are you there?"').every(b=>b.kind==='narration')).toBe(true);
  });
 });
+
+describe('known NPC dialogue across subsequent turns',()=>{
+ it('recognizes known Harl Mesk without a job-title introduction or structured model segments',()=>{
+  const text='Harl Mesk gives you a quick once-over, taking in the bow and the cautious stance. He nods, apparently satisfied.\n\n"Good," he says. "Then I’ll keep this plain. Something’s gotten into the warehouse and it’s chewing through grain sacks."\n\nHe jerks a thumb toward the warped door. "I need the vermin dealt with so my people can get back inside. Posted pay is five gold when the job’s done."';
+  const blocks=narrationBlocks(text,['Harl Mesk']);
+  expect(blocks.filter(b=>b.kind==='dialogue').map(b=>b.speaker)).toEqual(['Harl Mesk','Harl Mesk','Harl Mesk']);
+  expect(blocks.filter(b=>b.kind==='dialogue').map(b=>b.text)).toEqual(['"Good,"','"Then I’ll keep this plain. Something’s gotten into the warehouse and it’s chewing through grain sacks."','"I need the vermin dealt with so my people can get back inside. Posted pay is five gold when the job’s done."']);
+  expect(blocks.map(b=>b.text).join(' ').replace(/\s+/g,' ')).toBe(text.replace(/\s+/g,' '));
+ });
+ it('does not reveal a name that is only in engine world state',()=>{
+  const text='Harl Mesk nods. "Good. The door is there."';
+  expect(narrationBlocks(text,[]).some(block=>block.kind==='dialogue'&&block.speaker==='Harl Mesk')).toBe(false);
+ });
+});
