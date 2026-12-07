@@ -90,3 +90,18 @@ A deployment marked `BLOCKED` immediately, with no build events, has not reached
 6. Avoid wasteful repeated polling and duplicate CI runs. Check the status at meaningful stage boundaries; when a stage is still running, do not recreate or manually rerun its tests on another runner. Keep explicit final reports of source SHA, actual CI totals, screenshots for UI work, deployment state and remaining limitations.
 
 **Do not claim a promised duration.** Small UI fixes will often be shorter because work is tested in focused batches and Vitest is no longer duplicated, but CI runner load, true regressions and Vercel deployment times still vary. Never weaken the Tier 2 full release gate to hit an artificial time estimate; equally, do not apply it to every Tier 1 change.
+
+
+### Preview deployment configuration — required for live AI DM (2026-12-07)
+
+**Critical: A READY build does not prove that server environment variables are present.** The Vercel `four-keeps` project has `FOUR_KEEPS_ACCESS_CODE` and `OPENAI_API_KEY` separately configured for Production and for Preview **restricted to `feat/clean-app-shell`**. A Preview built from `fix/*`, `feat/v*/*` or `verify/*` may render the UI but `/api/dm` returns HTTP 503 `DM access is not configured yet.` because it lacks the branch-scoped access code. Reassigning aliases to that deployment does not add the environment variables.
+
+For live playtest deployment after a verified candidate:
+1. Run Tier 1/2 GitHub verification and obtain a successful exact-SHA gate. Fast-forward `feat/clean-app-shell` without rewriting history.
+2. **Build the exact verified runtime commit from `feat/clean-app-shell`** with a Preview target, using Git source `ref: feat/clean-app-shell` and the verified app SHA. This branch-scoped deployment receives the configured Preview DM environment variables. A documentation-only follow-up commit is not a new runtime.
+3. The Vercel project Ignored Build Step is now `if git log -1 --format=%B | grep -Fq '[deploy]'; then exit 1; else exit 0; fi`; do not re-add a blanket skip of `feat/clean-app-shell`. The candidate app commit must carry `[deploy]` for an intentional build.
+4. Confirm READY and verify the API configuration without disclosing or retrieving secret values: an unauthenticated `GET /api/dm` from a reachable domain must return **401 `Incorrect game access code.`**, not **503 `DM access is not configured yet.`**. This is *not* proof of a valid user access code, a configured AI provider, or a live AI response.
+5. Assign the two public app aliases only to the READY **foundation-branch** deployment; verify each alias points to the expected deployment ID. Note `four-keeps-playtest-commodore84.vercel.app` may require Vercel Authentication under the project's current `all_except_custom_domains` policy, while `four-keeps-sigma.vercel.app` is publicly reachable. Use the latter for unauthenticated checks.
+6. Never spread Preview secrets to all feature/PR branches solely to make a preview build work. Preserve server-side access-code authentication, existing production secrets, and the sandbox lifecycle policy.
+
+On 2026-12-07 this defect was corrected by rebuilding app runtime `1a9cc36ddcfe6ece915684194e405e6d6a2be2e7` from `feat/clean-app-shell`, producing READY deployment `dpl_7JidaXz1DjSXGmFHP9j2qRRrUgHm`. The publicly reachable `four-keeps-sigma.vercel.app/api/dm` returned HTTP 401 without a code, confirming server access-code configuration instead of the former 503.
