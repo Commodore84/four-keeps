@@ -40,8 +40,20 @@ export function narrationBlocks(text:string):NarrationBlock[]{
   if(named){latestSpeaker=named[1];blocks.push({kind:'dialogue',speaker:latestSpeaker,text:named[2]});continue;}
   // An explicit role acting as the subject makes later quotes in this same
   // response attributable without exposing an NPC's engine-only name.
-  const subject=normalized.match(/(?:^|[.!?]\s+)(?:The|A|An)\s+(merchant|shopkeeper|guard|innkeeper|bartender|foreman|captain|sailor|farmer|stranger|traveler|priest|healer|blacksmith|vendor|clerk|soldier|watchman|stablehand|fisherman|fisherwoman|dockworker)\s+(?:\w+\s+){0,2}(?:nods|says|asks|replies|speaks|leans|glances|looks|gestures|raises|smiles|frowns|turns|points|shakes|shrugs|laughs|grunts|answers|whispers|calls|murmurs|gives|sets|taps|folds|steps|motions|watches|offers)\b/iu);
-  if(subject)latestSpeaker=subject[1][0].toUpperCase()+subject[1].slice(1).toLowerCase();
+  // Allow descriptive modifiers and intervening clothing/location clauses. A
+  // dockworker in a stained work coat may turn to speak without a "says" tag.
+  // Restrict candidates to identifiable people; animals, signs and notes are
+  // not assigned dialogue captions by guessing at quotation marks.
+  const roles='merchant|shopkeeper|guard|innkeeper|bartender|foreman|captain|sailor|farmer|stranger|traveler|priest|healer|blacksmith|vendor|clerk|soldier|watchman|stablehand|fisherman|fisherwoman|dockworker|laborer|worker|keeper|apprentice|officer|scout|woman|man';
+  const actorPattern=new RegExp('(?:^|[.!?]\\s+)(?:The|A|An)\\s+(?:(?:[\\p{L}’\\x27-]+)\\s+){0,4}('+roles+')\\b','giu');
+  const actorMatches=[...normalized.matchAll(actorPattern)];
+  // The main subject of the earliest scene-setting sentence is the speaker
+  // only when there is an action or dialogue cue. Do not take the last
+  // incidental person mentioned ("arguing with two laborers") as speaker.
+  if(actorMatches.length && /\b(?:nods|says|asks|replies|speaks|leans|glances|looks|gestures|raises|smiles|frowns|turns|points|shakes|shrugs|laughs|grunts|answers|whispers|calls|murmurs|gives|sets|taps|folds|steps|motions|watches|offers|argues|arguing|approach)\b/iu.test(normalized)){
+   const role=actorMatches[0][1];
+   latestSpeaker=role[0].toUpperCase()+role.slice(1).toLowerCase();
+  }
   const attributed=/\b([A-Z][\p{L}'’-]*(?:\s+[A-Z][\p{L}'’-]*){0,2})\s+(?:says|asks|replies|shouts|whispers|calls|murmurs),?\s*([“"][^”"]+[”"])/gu;
   // Preserve the older explicit-speaker behavior, including paragraphs where
   // the attribution itself precedes the quotation.
