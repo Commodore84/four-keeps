@@ -6,10 +6,10 @@ export type QuestObjective={id:string;text:string;complete:boolean};
 export type CampaignQuest={
  id:string;title:string;kind:QuestKind;status:QuestStatus;summary:string;
  objectives:QuestObjective[];giver?:string;location?:string;mapSiteId?:string;
- promisedReward?:string;createdAt:string;updatedAt:string;
+ promisedReward?:string;rewardGp?:number;createdAt:string;updatedAt:string;
 };
 export type QuestAction=
- |{type:'discover';id:string;title:string;kind:QuestKind;summary:string;objectives:{id:string;text:string}[];giver?:string;location?:string;mapSiteId?:string;promisedReward?:string}
+ |{type:'discover';id:string;title:string;kind:QuestKind;summary:string;objectives:{id:string;text:string}[];giver?:string;location?:string;mapSiteId?:string;promisedReward?:string;rewardGp?:number}
  |{type:'accept'|'decline'|'fail'|'abandon';id:string}
  |{type:'objective';id:string;objectiveId:string}
  |{type:'complete';id:string};
@@ -23,7 +23,7 @@ function validAction(raw:unknown):raw is QuestAction {
   if(!validText(raw.title,90)||!validText(raw.summary,500)||!['main','side','companion'].includes(String(raw.kind)))return false;
   if(!Array.isArray(raw.objectives)||raw.objectives.length<1||raw.objectives.length>8||!raw.objectives.every(o=>isRecord(o)&&validText(o.id,64)&&slug.test(o.id)&&validText(o.text,180)))return false;
   if(new Set(raw.objectives.map(o=>o.id)).size!==raw.objectives.length)return false;
-  return ['giver','location','mapSiteId','promisedReward'].every(key=>raw[key]===undefined||validText(raw[key],key==='mapSiteId'?80:180));
+  return (raw.rewardGp===undefined||(Number.isSafeInteger(raw.rewardGp)&&Number(raw.rewardGp)>=0&&Number(raw.rewardGp)<=500&&validText(raw.giver,120)&&validText(raw.location,120)))&&['giver','location','mapSiteId','promisedReward'].every(key=>raw[key]===undefined||validText(raw[key],key==='mapSiteId'?80:180));
  }
  if(['accept','decline','fail','abandon','complete'].includes(raw.type))return Object.keys(raw).every(key=>key==='id'||key==='type');
  if(raw.type==='objective')return validText(raw.objectiveId,64)&&slug.test(raw.objectiveId)&&Object.keys(raw).every(key=>['id','type','objectiveId'].includes(key));
@@ -40,7 +40,7 @@ export function applyQuestActions(campaign:Campaign,raw:unknown,sourceActionId:s
    if(quest)continue;
    if(quests.length>=100)throw Error('Quest limit reached');
    const knownSite=action.mapSiteId&&((campaign.mapDiscovered??[]).includes(action.mapSiteId)||(campaign.mapDynamicSites??[]).some(s=>s.id===action.mapSiteId&&s.discovered));
-   quests.push({id:action.id,title:action.title,kind:action.kind,summary:action.summary,status:'discovered',objectives:action.objectives.map(o=>({...o,complete:false})),createdAt:now,updatedAt:now,...(action.giver?{giver:action.giver}:{}),...(action.location?{location:action.location}:{}),...(knownSite?{mapSiteId:action.mapSiteId}:{}),...(action.promisedReward?{promisedReward:action.promisedReward}:{})});
+   quests.push({id:action.id,title:action.title,kind:action.kind,summary:action.summary,status:'discovered',objectives:action.objectives.map(o=>({...o,complete:false})),createdAt:now,updatedAt:now,...(action.giver?{giver:action.giver}:{}),...(action.location?{location:action.location}:{}),...(knownSite?{mapSiteId:action.mapSiteId}:{}),...(action.promisedReward?{promisedReward:action.promisedReward}:{}),...(action.rewardGp?{rewardGp:action.rewardGp}:{})});
    continue;
   }
   if(!quest)throw Error('Unknown quest');
@@ -58,10 +58,12 @@ export function applyQuestActions(campaign:Campaign,raw:unknown,sourceActionId:s
   else throw Error('Invalid quest transition');
   quest.updatedAt=now;
  }
- return {...campaign,quests,appliedQuestActionIds:[...(campaign.appliedQuestActionIds??[]),sourceActionId].slice(-500)};
+ const completed=quests.filter(q=>q.status==='completed'&&!(campaign.quests??[]).some(old=>old.id===q.id&&old.status==='completed')&&q.rewardGp&&q.giver&&q.location);
+ const payments=completed.filter(q=>!(campaign.questPayouts??[]).some(x=>x.id==='quest-'+q.id)).map(q=>({id:'quest-'+q.id,questTitle:q.title,payer:q.giver!,amountGp:q.rewardGp!,location:q.location!,status:'available' as const}));
+ return {...campaign,questPayouts:payments.length?[...(campaign.questPayouts??[]),...payments]:campaign.questPayouts,quests,appliedQuestActionIds:[...(campaign.appliedQuestActionIds??[]),sourceActionId].slice(-500)};
 }
 export function questDmContext(campaign:Campaign){
- return (campaign.quests??[]).slice(-25).map(q=>({id:q.id,title:q.title,kind:q.kind,status:q.status,objectives:q.objectives,location:q.location,giver:q.giver,promisedReward:q.promisedReward}));
+ return (campaign.quests??[]).slice(-25).map(q=>({id:q.id,title:q.title,kind:q.kind,status:q.status,objectives:q.objectives,location:q.location,giver:q.giver,promisedReward:q.promisedReward,rewardGp:q.rewardGp}));
 }
 
 export function validQuestState(quests:unknown,actionIds:unknown):boolean{
@@ -70,7 +72,7 @@ export function validQuestState(quests:unknown,actionIds:unknown):boolean{
   ['main','side','companion'].includes(String(q.kind))&&['discovered','active','completed','failed','abandoned'].includes(String(q.status))&&
   validText(q.createdAt,40)&&validText(q.updatedAt,40)&&
   Array.isArray(q.objectives)&&q.objectives.length>0&&q.objectives.length<=8&&q.objectives.every(o=>isRecord(o)&&validText(o.id,64)&&slug.test(o.id)&&validText(o.text,180)&&typeof o.complete==='boolean')&&
-  ['giver','location','mapSiteId','promisedReward'].every(k=>q[k]===undefined||validText(q[k],180))
+  (q.rewardGp===undefined||(Number.isSafeInteger(q.rewardGp)&&Number(q.rewardGp)>=0&&Number(q.rewardGp)<=500))&&['giver','location','mapSiteId','promisedReward'].every(k=>q[k]===undefined||validText(q[k],180))
   )))return false;
  return actionIds===undefined||(Array.isArray(actionIds)&&actionIds.length<=500&&actionIds.every(a=>validText(a,120)));
 }

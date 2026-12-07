@@ -3,7 +3,7 @@ import type {ClassicAdventureOpponent} from './campaign';
 import {MONSTER_COMPENDIUM} from './monsterCompendium';
 import {SOLO_ROGUE_ENCOUNTERS,type SoloEncounterId} from './encounterDirector';
 
-export type QuestPayout={id:string;templateId:SoloEncounterId;payer:string;amountGp:number;location:string;status:'available'|'collected'};
+export type QuestPayout={id:string;payer:string;amountGp:number;location:string;status:'available'|'collected'} & ({templateId:SoloEncounterId;questTitle?:never}|{templateId?:never;questTitle:string});
 const oldVictoryMarker='The encounter is won. Exploration resumes; the DM may adjudicate recovered loot and rewards.';
 const originalStart='Encounter opened in the original practice-combat interface. ';
 type MonsterId=keyof typeof MONSTER_COMPENDIUM;
@@ -81,5 +81,5 @@ export function claimQuestPayment(campaign:Campaign,id:string,now=new Date().toI
  if(!Number.isSafeInteger(gold))throw Error('Gold balance exceeds safe range.');
  return {...campaign,inventoryLedger:{...ledger,currency:{...ledger.currency,GP:gold}},
   questPayouts:campaign.questPayouts!.map(payout=>payout.id===id?{...payout,status:'collected' as const}:payout),
-  journal:[...campaign.journal,{id:'quest-paid-'+id,kind:'system',text:payable.payer+' pays '+payable.amountGp+' GP for the completed '+SOLO_ROGUE_ENCOUNTERS[payable.templateId].name+' contract. Gold added to inventory.',createdAt:now}],updatedAt:now};
+  journal:[...campaign.journal,{id:'quest-paid-'+id,kind:'system',text:payable.payer+' pays '+payable.amountGp+' GP for the completed '+(payable.questTitle??SOLO_ROGUE_ENCOUNTERS[payable.templateId!].name)+' contract. Gold added to inventory.',createdAt:now}],updatedAt:now};
 }

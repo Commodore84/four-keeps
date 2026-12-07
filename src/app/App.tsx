@@ -476,7 +476,7 @@ function Journal({ campaign }: { campaign: Campaign | null }) {
           {entries.map(q=><details key={q.id} className="rounded-xl border border-white/15 bg-panel p-3"><summary className="cursor-pointer text-sm font-semibold">{q.title}<span className="block text-xs font-normal text-parchment/60">{q.kind==='main'?'Main Quest':q.kind==='side'?'Side Quest':'Companion Quest'}{q.location?' · '+q.location:''}</span></summary>
             <div className="mt-2 space-y-2 text-sm"><p>{q.summary}</p>{q.giver&&<p className="text-xs text-parchment/70">Contact: {q.giver}</p>}
             <ul className="space-y-1">{q.objectives.map(o=><li key={o.id} className="flex gap-2"><span aria-label={o.complete?'Completed':'Incomplete'}>{o.complete?'✓':'○'}</span><span className={o.complete?'line-through text-parchment/50':''}>{o.text}</span></li>)}</ul>
-            {q.promisedReward&&<p className="text-xs text-gold">Promised Reward: {q.promisedReward} (not automatically awarded)</p>}</div></details>)}</section>:null;
+            {q.promisedReward&&<p className="text-xs text-gold">Promised Reward: {q.promisedReward} {q.rewardGp?'· Claim payment after completion':'· Confirm collection during Adventure'}</p>}</div></details>)}</section>:null;
       })}
     </div>: section==='Adventures' ? <div className="space-y-2">
       {visible.length===0 && <p className="text-sm text-parchment/60">No matching recorded encounters yet.</p>}
@@ -2573,7 +2573,7 @@ export function App() {
                   Collect {payout.amountGp} GP
                 </button>
               </div>)}
-            <p className="text-xs text-parchment/65">XP has already been awarded. Extra gold or treasure requires separate discovery or agreement.</p>
+            <p className="text-xs text-parchment/65">Combat XP is awarded when earned. Other treasure requires separate discovery or agreement.</p>
           </div>}
         {activeView==='adventure' && campaign?.postCombatFollowUp && !campaign.combat &&
           <div className="mt-4 rounded-xl border border-gold/40 bg-panel p-4 space-y-2" role="status" aria-label="After combat">

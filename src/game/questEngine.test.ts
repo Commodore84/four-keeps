@@ -1,6 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {newCampaign} from './campaign';
 import {applyQuestActions,questDmContext} from './questEngine';
+import {claimQuestPayment} from './encounterRewardResolution';
 const discovered={type:'discover',id:'missing-caravan',title:'The Missing Caravan',kind:'side',summary:'Find the vanished caravan',objectives:[{id:'find-trail',text:'Find the trail'},{id:'report',text:'Report to merchant'}],promisedReward:'50 GP'};
 describe('quest lifecycle',()=>{
  it('creates discovered quest and preserves on saved JSON reload',()=>{
@@ -16,6 +17,14 @@ describe('quest lifecycle',()=>{
   expect(finished.quests?.[0].status).toBe('completed');
   expect(finished.inventoryLedger).toBeUndefined();
   expect(finished.xp).toBe(0);
+ });
+ it('posts a bounded quest payment after completion and credits only on collection',()=>{
+  let c=applyQuestActions(newCampaign('Test'),[{...discovered,rewardGp:50,giver:'Caravan Master',location:'Dasahi'},{type:'accept',id:'missing-caravan'},{type:'objective',id:'missing-caravan',objectiveId:'find-trail'},{type:'objective',id:'missing-caravan',objectiveId:'report'},{type:'complete',id:'missing-caravan'}],'turn-reward');
+  expect(c.questPayouts?.[0]).toMatchObject({id:'quest-missing-caravan',amountGp:50,status:'available'});
+  const paid=claimQuestPayment(c,'quest-missing-caravan');
+  expect(paid.inventoryLedger?.currency.GP).toBe(50);
+  expect(claimQuestPayment(paid,'quest-missing-caravan')).toBe(paid);
+  expect(applyQuestActions(c,[{type:'complete',id:'missing-caravan'}],'turn-reward')).toBe(c);
  });
  it('is idempotent on replay and fails atomically',()=>{
   const c=applyQuestActions(newCampaign('Test'),[discovered],'turn-1');
