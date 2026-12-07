@@ -1,3 +1,4 @@
+import {applyQuestActions,questDmContext} from '../game/questEngine';
 import {WildernessTravelPanel} from './WildernessTravelPanel';
 import {rerollPendingCheckWithInspiration} from '../game/heroicInspiration';
 import {hasEarnedFeat} from '../game/featEngine';
@@ -429,7 +430,7 @@ function Party({ campaign, onRoll, onSaveRoll, onAwardXP, onLevelUp, onLevelThre
 </section>;
 }
 function Journal({ campaign }: { campaign: Campaign | null }) {
-  const [section,setSection] = useState<'Adventures'|'People'|'Places'|'Bestiary'>('Adventures');
+  const [section,setSection] = useState<'Quests'|'Adventures'|'People'|'Places'|'Bestiary'>('Quests');
   const [searchOpen,setSearchOpen] = useState(false);
   const [query,setQuery] = useState('');
   const [kind,setKind] = useState('All');
@@ -444,12 +445,12 @@ function Journal({ campaign }: { campaign: Campaign | null }) {
   const places = (campaign?.world?.places ?? []).filter(p=>matches([p.name,p.description,...p.notes].join(' ')));
   const visible = events.filter(e=>(kind==='All'||e.kind===kind)&&matches([e.summary,e.recount,...e.tags].join(' ')));
   const levels=[...new Set(visible.map(e=>e.level))].sort((a,b)=>a-b);
-  const tabs = [{name:'Adventures',Icon:BookOpen},{name:'People',Icon:Users},{name:'Places',Icon:MapPin},{name:'Bestiary',Icon:BookOpen}] as const;
+  const tabs = [{name:'Quests',Icon:BookOpen},{name:'Adventures',Icon:BookOpen},{name:'People',Icon:Users},{name:'Places',Icon:MapPin},{name:'Bestiary',Icon:BookOpen}] as const;
   return <section className="flex min-h-0 flex-col gap-3">
     <div className="sticky top-0 z-20 space-y-2 bg-ink pb-2">
       <div className="flex items-center justify-between"><h2 className="flex items-center gap-2 font-serif text-xl"><BookOpen className="text-gold"/>Journal</h2>
         <button type="button" aria-label="Search and filter journal" aria-expanded={searchOpen} onClick={()=>setSearchOpen(v=>!v)} className="rounded-lg border border-white/15 p-2"><Search size={19}/></button></div>
-      <nav aria-label="Journal sections" className="grid grid-cols-4 gap-1.5">
+      <nav aria-label="Journal sections" className="grid grid-cols-5 gap-1">
         {tabs.map(({name,Icon})=><button key={name} type="button" aria-current={section===name?'page':undefined} onClick={()=>{setSection(name);setExpanded([]);setKind('All')}} className={`flex min-w-0 flex-col items-center justify-center gap-1 rounded-lg border px-1 py-2 text-xs ${section===name?'border-gold/60 bg-gold/15 text-gold':'border-white/15 bg-panel text-parchment'}`}><Icon size={19}/><span>{name}</span></button>)}
       </nav>
       {searchOpen && <div className="space-y-2 rounded-lg border border-white/15 bg-panel p-2">
@@ -467,7 +468,17 @@ function Journal({ campaign }: { campaign: Campaign | null }) {
           {facts.known.length>0?<ul className="mt-2 space-y-1">{facts.known.map(ability=><li key={ability.name} className="text-sm"><strong>{ability.name}.</strong> {ability.description}</li>)}</ul>:<p className="mt-2 text-sm text-parchment/60">Its abilities remain unknown.</p>}
         </article>:null;
       })}
-    </div> : section==='Adventures' ? <div className="space-y-2">
+    </div>  : section==='Quests' ? <div aria-label="Quest journal" className="space-y-2">
+      {(campaign.quests??[]).length===0&&<p className="text-sm text-parchment/60">No quests discovered. Conversations and exploration can reveal new leads.</p>}
+      {(['active','discovered','completed','failed','abandoned'] as const).map(status=>{
+        const entries=(campaign.quests??[]).filter(q=>q.status===status&&matches([q.title,q.summary,q.location??'',q.giver??''].join(' ')));
+        return entries.length?<section key={status} className="space-y-2"><h3 className="text-xs font-semibold uppercase tracking-widest text-gold">{status}</h3>
+          {entries.map(q=><details key={q.id} className="rounded-xl border border-white/15 bg-panel p-3"><summary className="cursor-pointer text-sm font-semibold">{q.title}<span className="block text-xs font-normal text-parchment/60">{q.kind==='main'?'Main Quest':q.kind==='side'?'Side Quest':'Companion Quest'}{q.location?' · '+q.location:''}</span></summary>
+            <div className="mt-2 space-y-2 text-sm"><p>{q.summary}</p>{q.giver&&<p className="text-xs text-parchment/70">Contact: {q.giver}</p>}
+            <ul className="space-y-1">{q.objectives.map(o=><li key={o.id} className="flex gap-2"><span aria-label={o.complete?'Completed':'Incomplete'}>{o.complete?'✓':'○'}</span><span className={o.complete?'line-through text-parchment/50':''}>{o.text}</span></li>)}</ul>
+            {q.promisedReward&&<p className="text-xs text-gold">Promised Reward: {q.promisedReward} (not automatically awarded)</p>}</div></details>)}</section>:null;
+      })}
+    </div>: section==='Adventures' ? <div className="space-y-2">
       {visible.length===0 && <p className="text-sm text-parchment/60">No matching recorded encounters yet.</p>}
       {levels.map(level=><div key={level} className="space-y-2"><h3 className="sticky top-32 z-10 bg-ink py-1 text-sm font-semibold text-gold">{level===0?'Earlier adventures':`Level ${level}`}</h3>{visible.filter(e=>e.level===level).map(e=>{const category=e.kind;const Icon=icons[category];const open=expanded.includes(e.id);const detail=e.recount;return <article key={e.id} className="overflow-hidden rounded-xl border border-white/15 bg-panel">
         <button type="button" aria-expanded={open} onClick={()=>setExpanded(old=>open?old.filter(id=>id!==e.id):[...old,e.id])} className="flex w-full items-start gap-3 p-3 text-left">
@@ -926,8 +937,8 @@ export function App() {
       const history = locked.journal.filter(entry => entry.kind === 'player' || entry.kind === 'dm').slice(-12)
         .map(entry => ({ role: entry.kind === 'player' ? 'user' : 'assistant', content: entry.text }));
       const response = await requestDm({ method:'POST', headers:{ 'Content-Type':'application/json','x-four-keeps-access':accessCode },
-        body:JSON.stringify({ checkToken:pending.token, dice, luckyUsed:usingLucky, character:locked.character ?? prototypeNighthawk, gameState:{ questPayouts:locked.questPayouts??[],magicWishlist:magicWishlistNames(locked.id),scene:adventureMemory(locked).scene,...campaignPlayerContext(locked),partyAllies:partyAdventureContext(locked).members,partyInteractions:partyInteractionBrief(locked), familiar:locked.familiar ?? null, elapsedMinutes:locked.elapsedMinutes ?? 0, concentration:locked.concentration??null, spellEffects:(locked.spellEffects??[]).slice(-12), recentEvents:locked.journal.filter(e=>e.kind==='system').slice(-8).map(e=>e.text) }, history, worldFacts:locked.worldFacts ?? [], world:locked.world ?? emptyWorld() }) });
-      const result: { narration?:string; newFacts?:string[]; worldUpdates?:unknown; combatStart?:{enemyName:string;templateId?:string;battlefield?:unknown}|null;checkResult?:{skill:string;tool?:string;npcId?:string;mode:'normal'|'advantage'|'disadvantage';luckyUsed?:boolean;dice:number[];kept:number;modifier:number;total:number;success:boolean}; error?:string; sceneAction?:unknown } = await response.json();
+        body:JSON.stringify({ checkToken:pending.token, dice, luckyUsed:usingLucky, character:locked.character ?? prototypeNighthawk, gameState:{ questPayouts:locked.questPayouts??[],quests:questDmContext(locked),magicWishlist:magicWishlistNames(locked.id),scene:adventureMemory(locked).scene,...campaignPlayerContext(locked),partyAllies:partyAdventureContext(locked).members,partyInteractions:partyInteractionBrief(locked), familiar:locked.familiar ?? null, elapsedMinutes:locked.elapsedMinutes ?? 0, concentration:locked.concentration??null, spellEffects:(locked.spellEffects??[]).slice(-12), recentEvents:locked.journal.filter(e=>e.kind==='system').slice(-8).map(e=>e.text) }, history, worldFacts:locked.worldFacts ?? [], world:locked.world ?? emptyWorld() }) });
+      const result: { narration?:string; newFacts?:string[]; worldUpdates?:unknown; combatStart?:{enemyName:string;templateId?:string;battlefield?:unknown}|null;checkResult?:{skill:string;tool?:string;npcId?:string;mode:'normal'|'advantage'|'disadvantage';luckyUsed?:boolean;dice:number[];kept:number;modifier:number;total:number;success:boolean}; error?:string; sceneAction?:unknown;questActions?:unknown } = await response.json();
       if (!response.ok || !result.narration || !result.checkResult) throw new Error(result.error || 'Check resolution failed');
       const r = result.checkResult;
       if((locked.pendingSceneCheck?.npcId??null)!==(r.npcId??null))
@@ -938,8 +949,11 @@ export function App() {
       const rollText = actor+' · '+r.skill+(r.tool?' with '+r.tool:'')+': '+(r.dice.length === 1 ? String(r.dice[0]) : r.dice.join(' / ')+' ('+(r.luckyUsed?'Lucky ':'')+r.mode+': '+r.kept+')')+' '+(r.modifier >= 0 ? '+' : '−')+Math.abs(r.modifier)+' = '+r.total+'.';
       const narrated = addExchange(locked, rollText, result.narration, new Date().toISOString(), result.newFacts ?? [], result.worldUpdates);
       const resolvedScene=resolveSceneCheck(narrated,pending.token,r.success);
+      let questResolved=resolvedScene;
+      try{questResolved=applyQuestActions(resolvedScene,result.questActions,'check-'+pending.token);}
+      catch(error){console.warn('Rejected invalid check-result quest actions',error);}
       const verified=locked.pendingMerchantNegotiation?.checkToken===pending.token
-        ? resolveMerchantNegotiation(resolvedScene,pending.token,r.success,r.total) : resolvedScene;
+        ? resolveMerchantNegotiation(questResolved,pending.token,r.success,r.total) : questResolved;
       const validCombat=!!result.combatStart&&!!locked.characterIdentity&&locked.adventureSession?.status==='exploring';
       const next=validCombat?proposeAdventureEncounter(verified,result.combatStart!.enemyName,
         'check-'+pending.token,undefined,result.combatStart!.battlefield,result.combatStart!.templateId):verified;
@@ -1393,13 +1407,13 @@ export function App() {
       const memory=adventureMemory(prepared);
       const history=memory.recentConversation;
       const response = await requestDm({ method: 'POST', headers: { 'Content-Type': 'application/json', 'x-four-keeps-access': accessCode },
-        body: JSON.stringify({ message:aiSession?prepared.pendingAdventureAction!.message:message, clarification:prepared.pendingClarification??null, actionId, character:statsWithTemporaryEffects(current) ?? prototypeNighthawk, gameState:{ questPayouts:current.questPayouts??[],magicWishlist:magicWishlistNames(current.id),magicSaleInventory:(current.inventoryLedger?.gear??[]).filter(item=>item.quantity>0).slice(0,40).map(item=>({name:item.name,quantity:item.quantity})), ...campaignPlayerContext(current), lucky:luckPoints(current), adventureSession:current.adventureSession??null, scene:memory.scene, merchant:frontierMerchantContext(current), partyAllies:partyAdventureContext(current).members,partyInteractions:partyInteractionBrief(current), tableStrategy:readTablePlan(current.id), characterIdentity:current.characterIdentity??null, location:current.location, combat:current.combat??null,
+        body: JSON.stringify({ message:aiSession?prepared.pendingAdventureAction!.message:message, clarification:prepared.pendingClarification??null, actionId, character:statsWithTemporaryEffects(current) ?? prototypeNighthawk, gameState:{ questPayouts:current.questPayouts??[],quests:questDmContext(current),magicWishlist:magicWishlistNames(current.id),magicSaleInventory:(current.inventoryLedger?.gear??[]).filter(item=>item.quantity>0).slice(0,40).map(item=>({name:item.name,quantity:item.quantity})), ...campaignPlayerContext(current), lucky:luckPoints(current), adventureSession:current.adventureSession??null, scene:memory.scene, merchant:frontierMerchantContext(current), partyAllies:partyAdventureContext(current).members,partyInteractions:partyInteractionBrief(current), tableStrategy:readTablePlan(current.id), characterIdentity:current.characterIdentity??null, location:current.location, combat:current.combat??null,
  bastion:current.bastion?{name:current.bastion.name,region:current.bastion.region,biome:current.bastion.biome,
  status:current.bastion.status,description:current.bastion.description,visited:current.bastion.visited,
  defenders:current.bastion.defenders,facilities:current.bastion.facilities.map(f=>({name:f.name,kind:f.kind,size:f.size,zone:f.zone})).slice(0,30),
  orders:current.bastion.orders.slice(-6).map(o=>({type:o.type,request:o.request,status:o.status})),
  pendingEvents:current.bastion.events.slice(-4).map(e=>({name:e.name,roll:e.roll,turn:e.turn}))}:null, familiar:current.familiar ?? null, elapsedMinutes:current.elapsedMinutes ?? 0, concentration:current.concentration??null, spellEffects:(current.spellEffects??[]).slice(-12), recentEvents:current.journal.filter(e=>e.kind==='system').slice(-8).map(e=>e.text) }, history, worldFacts: memory.establishedFacts, world: current.world ?? emptyWorld(), anchamida:current.characterBuild?{predefined:anchamidaLocations.map(s=>({id:s.id,name:s.name,x:s.x,y:s.y,notes:s.notes})),discovered:current.mapDiscovered??[],dynamic:current.mapDynamicSites??[]}:null, adventureMemory:memory }) });
-      const result: { timeAdvanceMinutes?:number; narration?: string; newFacts?: string[]; worldUpdates?: unknown; checkRequest?: { skill:string; tool?:string; mode:'normal'|'advantage'|'disadvantage'; reason:string; token:string;sceneCheck?:unknown } | null; combatStart?:{enemyName:string;battlefield?:unknown;templateId?:string}|null; npcRecruitmentOffer?:{name:string;classId:string;willing:true}|null; magicSaleOffer?:{buyer:string;questId:string;itemName:string;quantity:number;proceedsCp:number}|null; merchantDiscount?:{itemId:string;percent:number}|null; clarificationRequest?:{question:string}|null; travelDestination?:string|null; mapActions?:unknown; sceneAction?:unknown; error?: string } = await response.json();
+      const result: { timeAdvanceMinutes?:number; narration?: string; newFacts?: string[]; worldUpdates?: unknown; questActions?:unknown; checkRequest?: { skill:string; tool?:string; mode:'normal'|'advantage'|'disadvantage'; reason:string; token:string;sceneCheck?:unknown } | null; combatStart?:{enemyName:string;battlefield?:unknown;templateId?:string}|null; npcRecruitmentOffer?:{name:string;classId:string;willing:true}|null; magicSaleOffer?:{buyer:string;questId:string;itemName:string;quantity:number;proceedsCp:number}|null; merchantDiscount?:{itemId:string;percent:number}|null; clarificationRequest?:{question:string}|null; travelDestination?:string|null; mapActions?:unknown; sceneAction?:unknown; error?: string } = await response.json();
       if (!response.ok || !result.narration) throw new Error(result.error || 'DM request failed');
       // Inventory is structured data for the opt-in storefront, never generated DM prose.
       const rawMerchantNarration=result.narration;
@@ -1457,6 +1471,10 @@ export function App() {
       if(current.characterBuild && !result.clarificationRequest && !result.checkRequest) {
         try {mapped=applyAnchamidaActions(next,result.mapActions);}
         catch(error) {console.warn('Rejected invalid DM map action batch',error);}
+      }
+      if(!result.checkRequest&&!result.clarificationRequest&&!result.combatStart&&!result.travelDestination&&!guarded.inventoryDump) {
+        try{mapped=applyQuestActions(mapped,result.questActions,actionId??mapped.journal[mapped.journal.length-1].id);}
+        catch(error){console.warn('Rejected invalid quest action batch',error);}
       }
       mapped=applyDmSceneAction(mapped,result.sceneAction,new Date().toISOString(),prepared.pendingAdventureAction?.message??message);
       if(sceneCheck)mapped={...mapped,pendingSceneCheck:sceneCheck};
