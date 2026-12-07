@@ -25,33 +25,59 @@ export function readableNarrationParagraphs(text:string,maxWords=65):string[]{
 }
 
 export function narrationBlocks(text:string):NarrationBlock[]{
- const paragraphs=readableNarrationParagraphs(text);
  const blocks:NarrationBlock[]=[];
  let latestSpeaker:string|undefined;
- for(const paragraph of paragraphs){
-  const normalized=paragraph.replace(/\s*\n\s*/g,' ').replace(/[ \t]+/g,' ').trim();
-  const named=normalized.match(/^([A-Z][\p{L}'’-]*(?:\s+[A-Z][\p{L}'’-]*){0,3}):\s*([“"].+[”"])$/u);
-  if(named){latestSpeaker=named[1];blocks.push({kind:'dialogue',speaker:latestSpeaker,text:named[2]});continue;}
-  const attributed=/\b([A-Z][\p{L}'’-]*(?:\s+[A-Z][\p{L}'’-]*){0,2})\s+(?:says|asks|replies|shouts|whispers|calls|murmurs),?\s*([“"][^”"]+[”"])/gu;
-  let offset=0;
-  for(const match of normalized.matchAll(attributed)){
-   const at=match.index??0;
-   if(/^(?:Someone|Somebody|Nobody|Everyone|Anybody|Voice|A|The)$/i.test(match[1]))continue;
-   if(at>offset&&normalized.slice(offset,at).trim())blocks.push({kind:'narration',text:normalized.slice(offset,at).trim()});
-   blocks.push({kind:'narration',text:match[0].slice(0,match[0].length-match[2].length).trim()});
-   latestSpeaker=match[1];blocks.push({kind:'dialogue',speaker:latestSpeaker,text:match[2]});
-   offset=at+match[0].length;
+ const appendNarration=(value:string)=>{
+  for(const paragraph of readableNarrationParagraphs(value)){
+   if(paragraph.trim())blocks.push({kind:'narration',text:paragraph.trim()});
   }
-  const remaining=normalized.slice(offset).trim();
-  if(!remaining)continue;
-  // Legacy prose can alternate an action beat with a standalone quotation:
-  // "He raises one finger. “First, the warehouse...”". Only use the last
-  // explicitly attributed speaker; never guess an otherwise unknown voice.
-  const trailing=latestSpeaker&&remaining.match(/^(.+?[.!?])\s+([“"][^”"]+[”"])$/u);
-  if(trailing){
-   blocks.push({kind:'narration',text:trailing[1]});
-   blocks.push({kind:'dialogue',speaker:latestSpeaker,text:trailing[2]});
-  }else blocks.push({kind:'narration',text:remaining});
+ };
+ // Parse the original paragraphs first: splitting at a word count can break a long
+ // quotation in half and prevent the speech fallback from recognizing it.
+ for(const raw of text.replace(/\r\n?/g,'\n').trim().split(/\n\s*\n+/).filter(Boolean)){
+  const normalized=raw.replace(/\s*\n\s*/g,' ').replace(/[ \t]+/g,' ').trim();
+  const named=normalized.match(/^([A-Z][\p{L}'’-]*(?:\s+[A-Z][\p{L}'’-]*){0,3}):\s*([“"][\s\S]+[”"])$/u);
+  if(named){latestSpeaker=named[1];blocks.push({kind:'dialogue',speaker:latestSpeaker,text:named[2]});continue;}
+  // An explicit role acting as the subject makes later quotes in this same
+  // response attributable without exposing an NPC's engine-only name.
+  const subject=normalized.match(/(?:^|[.!?]\s+)(?:The|A|An)\s+(merchant|shopkeeper|guard|innkeeper|bartender|foreman|captain|sailor|farmer|stranger|traveler|priest|healer|blacksmith|vendor|clerk|soldier|watchman|stablehand|fisherman|fisherwoman|dockworker)\s+(?:\w+\s+){0,2}(?:nods|says|asks|replies|speaks|leans|glances|looks|gestures|raises|smiles|frowns|turns|points|shakes|shrugs|laughs|grunts|answers|whispers|calls|murmurs|gives|sets|taps|folds|steps|motions|watches|offers)\b/iu);
+  if(subject)latestSpeaker=subject[1][0].toUpperCase()+subject[1].slice(1).toLowerCase();
+  const attributed=/\b([A-Z][\p{L}'’-]*(?:\s+[A-Z][\p{L}'’-]*){0,2})\s+(?:says|asks|replies|shouts|whispers|calls|murmurs),?\s*([“"][^”"]+[”"])/gu;
+  // Preserve the older explicit-speaker behavior, including paragraphs where
+  // the attribution itself precedes the quotation.
+  const matches=[...normalized.matchAll(attributed)].filter(m=>!/^(?:Someone|Somebody|Nobody|Everyone|Anybody|Voice|A|The)$/i.test(m[1]));
+  if(matches.length){
+   let offset=0;
+   for(const match of matches){
+    const at=match.index??0;
+    appendNarration(normalized.slice(offset,at));
+    appendNarration(match[0].slice(0,match[0].length-match[2].length));
+    latestSpeaker=match[1];
+    blocks.push({kind:'dialogue',speaker:latestSpeaker,text:match[2]});
+    offset=at+match[0].length;
+   }
+   const remaining=normalized.slice(offset).trim();
+   const trailing=latestSpeaker&&remaining.match(/^(.+?[.!?])\s+([“"][^”"]+[”"])$/u);
+   if(trailing){appendNarration(trailing[1]);blocks.push({kind:'dialogue',speaker:latestSpeaker,text:trailing[2]});}
+   else appendNarration(remaining);
+   continue;
+  }
+  // Live DM responses may omit narrationSegments and use natural prose:
+  // "The merchant nods." then '"Indeed," he says. "Follow the docks."'
+  // Keep the speaker across consecutive paragraphs within THIS response only.
+  // Do not turn unattributed quotations into speech without an identified actor.
+  if(latestSpeaker){
+   const quotes=/[“"][^”"]+[”"]/gu;
+   let offset=0;
+   for(const match of normalized.matchAll(quotes)){
+    const at=match.index??0;
+    appendNarration(normalized.slice(offset,at));
+    blocks.push({kind:'dialogue',speaker:latestSpeaker,text:match[0]});
+    offset=at+match[0].length;
+   }
+   if(offset){appendNarration(normalized.slice(offset));continue;}
+  }
+  appendNarration(normalized);
  }
  return blocks;
 }
