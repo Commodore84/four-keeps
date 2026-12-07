@@ -1403,7 +1403,7 @@ test('iPhone adventure preserves reading position and message composer across Pl
  const before=await page.evaluate(()=>window.scrollY);
  await navigate(page,'Player');
  await navigate(page,'Map');
- await expect(page.getByRole('img',{name:'Current player location: Dasahi'})).toBeVisible();
+ await expect(page.getByTestId('world-map-pane').getByRole('img',{name:'Anchamida world map'})).toBeVisible();
  await navigate(page,'Adventure');
  await expect(page.getByLabel('Message the Dungeon Master')).toBeVisible();
  const after=await page.evaluate(()=>window.scrollY);
@@ -1425,12 +1425,12 @@ test('iPhone compact adventure header uses system wordmark and map shows saved p
  const heading=header.getByRole('heading',{name:'Four Keeps'});
  expect(await heading.evaluate(el=>getComputedStyle(el).fontFamily)).toContain('system-ui');
  await navigate(page,'Map');
- await expect(page.getByRole('img',{name:'Current player location: Dasahi'})).toBeVisible();
+ await expect(page.getByTestId('world-map-pane').getByRole('img',{name:'Anchamida world map'})).toBeVisible();
  await page.reload();
  await page.getByRole('button',{name:'Campaigns',exact:true}).click();
  await page.getByRole('button',{name:'Continue Adventure'}).click();
  await navigate(page,'Map');
- await expect(page.getByRole('img',{name:'Current player location: Dasahi'})).toBeVisible();
+ await expect(page.getByTestId('world-map-pane').getByRole('img',{name:'Anchamida world map'})).toBeVisible();
 });
 
 

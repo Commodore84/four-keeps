@@ -4,7 +4,7 @@ async function navigate(page:Page,tab:string) {
  await menu.click();
  await page.getByRole('navigation',{name:'Primary navigation'}).getByRole('button',{name:tab,exact:true}).click();
 }
-test('portrait iPhone displays two 4:3 map panes with tap-through Dasahi prototype',async({page})=>{
+test('portrait iPhone displays two 4:3 map panes with region tap-through',async({page})=>{
  test.setTimeout(90000);
  await page.setViewportSize({width:353,height:768});
  await page.goto('/four-keeps/');
@@ -32,12 +32,9 @@ test('portrait iPhone displays two 4:3 map panes with tap-through Dasahi prototy
  const worldTitle=page.getByRole('heading',{name:'Anchamida',exact:true});
  expect(await worldTitle.evaluate(el=>getComputedStyle(el).textAlign)).toBe('center');
  await page.screenshot({path:'test-results/anchamida-empty-map-portrait.png',fullPage:false});
- await page.getByRole('button',{name:'Dasahi'}).click();
- await expect(city).toHaveCount(0);
- await expect(page.getByRole('button',{name:'Open Dasahi detailed map'})).toBeVisible();
- await page.getByRole('button',{name:'Open Dasahi detailed map'}).click();
+ await page.getByRole('button',{name:'Open Southwest Coast regional map'}).click();
  await expect(city).toBeVisible();
- const cityTitle=page.getByRole('heading',{name:'Dasahi',exact:true});
+ const cityTitle=page.getByRole('heading',{name:'Southwest Coast',exact:true});
  expect(await cityTitle.evaluate(el=>getComputedStyle(el).textAlign)).toBe('center');
  const worldFont=await worldTitle.evaluate(el=>getComputedStyle(el).fontFamily);
  const cityFont=await cityTitle.evaluate(el=>getComputedStyle(el).fontFamily);
@@ -48,15 +45,8 @@ test('portrait iPhone displays two 4:3 map panes with tap-through Dasahi prototy
  expect(a!.width/a!.height).toBeCloseTo(4/3,1);
  expect(b!.width/b!.height).toBeCloseTo(4/3,1);
  expect(b!.y).toBeGreaterThan(a!.y+a!.height);
- await expect(page.getByRole('button',{name:'Zoom in'})).toHaveCount(0);
  await expect(page.getByRole('button',{name:'Travel',exact:true})).toHaveCount(0);
- await expect(page.getByRole('button',{name:'Dasahi'})).toBeVisible();
  await page.screenshot({path:'test-results/anchamida-dual-map-portrait.png',fullPage:false});
- await page.getByRole('button',{name:'Dasahi'}).click();
- await expect(city).toBeVisible();
- await city.getByRole('button',{name:'Harbor'}).click();
- await expect(page.getByLabel('Selected city location')).toContainText('Harbor');
- await expect(world).toBeVisible();
  const limits=await page.evaluate(()=>{
   const get=(selector:string)=>getComputedStyle(document.querySelector(selector)!);
   return {

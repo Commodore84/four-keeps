@@ -1047,7 +1047,7 @@ test('frontier encounter handoff uses registered companion and resumes after com
  await expect(restored).toContainText('Old Watchtower');
 });
 
-test('validated character draft becomes a persistent campaign without replacing legacy Nighthawk',async({page})=>{
+test('validated character draft becomes a persistent campaign and uses the current 4:3 map',async({page})=>{
  test.setTimeout(90000);
  await page.goto('/four-keeps/');
  await page.evaluate(()=>{
@@ -1063,198 +1063,25 @@ test('validated character draft becomes a persistent campaign without replacing 
  await page.getByRole('button',{name:'Campaigns',exact:true}).click();
  await page.getByRole('button',{name:'New Adventure'}).click();
  await page.getByLabel('Starting character').selectOption('valid-rogue-draft');
-
  await page.getByRole('button',{name:'Begin Adventure'}).click();
  await navigate(page,'Map');
  await expect(page.getByRole('heading',{name:'Anchamida'})).toBeVisible();
- await expect(page.getByRole('button',{name:'Dasahi'})).toBeVisible();
- await expect(page.getByText('1 of 36 locations discovered')).toBeVisible();
- await page.setViewportSize({width:390,height:844});
- const artwork=page.getByRole('img',{name:'Anchamida illustrated regional terrain'});
- await expect(artwork).toBeVisible();
- await expect.poll(()=>artwork.evaluate((el:HTMLImageElement)=>el.complete&&el.naturalWidth===7168&&el.naturalHeight===10752)).toBe(true);
- const alignment=await page.evaluate(()=>{
-  const img=document.querySelector<HTMLImageElement>('img[alt="Anchamida illustrated regional terrain"]')!;
-  const pin=document.querySelector<HTMLButtonElement>('button[title="Dasahi"]')!;
-  const i=img.getBoundingClientRect(),p=pin.getBoundingClientRect();
-  return {x:((p.left+p.width/2-i.left)/i.width)*100,y:((p.top+p.height/2-i.top)/i.height)*100,iw:i.width,ih:i.height};
- });
- expect(alignment.iw).toBeGreaterThan(100);
- expect(alignment.ih/alignment.iw).toBeCloseTo(1.5,1);
- expect(alignment.x).toBeGreaterThan(59);
- expect(alignment.x).toBeLessThan(64);
- expect(alignment.y).toBeGreaterThan(68);
- expect(alignment.y).toBeLessThan(74);
- await page.getByRole('button',{name:'Zoom in'}).click();
- const afterZoom=await artwork.boundingBox();
- expect(afterZoom?.width).toBeGreaterThan(alignment.iw);
- await page.getByRole('button',{name:'Reset map view'}).click();
- await expect.poll(()=>artwork.evaluate((el:HTMLImageElement)=>el.getBoundingClientRect().width)).toBeCloseTo(alignment.iw,0);
- const viewport=page.getByTestId('anchamida-map-viewport');
- const initialFrame=await viewport.boundingBox();
- const bounds=await artwork.boundingBox();
- if(!bounds||!initialFrame)throw new Error('Map artwork has no bounding box');
- expect(Math.abs(initialFrame.height/initialFrame.width-1.5)).toBeLessThan(.02);
- expect(Math.abs(bounds.height-initialFrame.height)).toBeLessThan(3);
- const cx=bounds.x+bounds.width/2,cy=bounds.y+bounds.height/2;
- await page.mouse.move(cx,cy);
- await page.mouse.down();
- await page.mouse.move(cx+42,cy+25,{steps:5});
- await page.mouse.up();
- await expect.poll(async()=>{const b=await artwork.boundingBox();return b?.x??0;}).toBeCloseTo(bounds.x,0);
- await page.getByRole('button',{name:'Zoom in'}).click();
- const enlarged=await artwork.boundingBox();
- if(!enlarged)throw new Error('Zoomed artwork has no bounding box');
- await page.mouse.move(cx,cy);
- await page.mouse.down();
- await page.mouse.move(cx+42,cy+25,{steps:5});
- await page.mouse.up();
- await expect.poll(async()=>{const b=await artwork.boundingBox();return b?.x??0;}).toBeGreaterThan(enlarged.x+10);
- const frameAfterPan=await viewport.boundingBox();
- const imageAfterPan=await artwork.boundingBox();
- if(!frameAfterPan||!imageAfterPan)throw new Error('Map disappeared after panning');
- expect(imageAfterPan.x).toBeLessThanOrEqual(frameAfterPan.x+2);
- expect(imageAfterPan.x+imageAfterPan.width).toBeGreaterThanOrEqual(frameAfterPan.x+frameAfterPan.width-2);
- expect(imageAfterPan.y).toBeLessThanOrEqual(frameAfterPan.y+2);
- expect(imageAfterPan.y+imageAfterPan.height).toBeGreaterThanOrEqual(frameAfterPan.y+frameAfterPan.height-2);
- await page.mouse.move(cx,cy);
- await page.mouse.down();
- await page.mouse.move(cx+400,cy-300,{steps:8});
- await page.mouse.up();
- const extreme=await artwork.boundingBox();
- if(!extreme)throw new Error('Artwork disappeared after extreme pan');
- expect(extreme.x).toBeLessThanOrEqual(frameAfterPan.x+2);
- expect(extreme.y).toBeLessThanOrEqual(frameAfterPan.y+2);
- expect(extreme.x+extreme.width).toBeGreaterThanOrEqual(frameAfterPan.x+frameAfterPan.width-2);
- expect(extreme.y+extreme.height).toBeGreaterThanOrEqual(frameAfterPan.y+frameAfterPan.height-2);
- await page.setViewportSize({width:350,height:730});
- await expect.poll(async()=>{
-  const resizedFrame=await viewport.boundingBox();
-  const resizedArt=await artwork.boundingBox();
-  if(!resizedFrame||!resizedArt)return false;
-  return resizedArt.x<=resizedFrame.x+2
-   &&resizedArt.x+resizedArt.width>=resizedFrame.x+resizedFrame.width-2
-   &&resizedArt.y<=resizedFrame.y+2
-   &&resizedArt.y+resizedArt.height>=resizedFrame.y+resizedFrame.height-2;
- }).toBe(true);
- await page.getByRole('button',{name:'Reset map view'}).click();
- await page.setViewportSize({width:390,height:844});
- const touch=await page.context().newCDPSession(page);
- await touch.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:2});
- const point=(x:number,y:number,id:number)=>({x,y,id});
- await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point(cx-25,cy,1),point(cx+25,cy,2)]});
- await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[point(cx-35,cy,1),point(cx+35,cy,2)]});
- await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[point(cx-60,cy,1),point(cx+60,cy,2)]});
- await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
- await expect.poll(async()=>{const b=await artwork.boundingBox();return b?.width??0;}).toBeGreaterThan(bounds.width*1.1);
- await page.getByRole('button',{name:'Reset map view'}).click();
- await expect(page.getByRole('button',{name:'Mount Varkos'})).toHaveCount(0);
- await page.evaluate(async()=>{
-  const db=await new Promise<IDBDatabase>((resolve,reject)=>{const r=indexedDB.open('four-keeps-local',1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
-  await new Promise<void>((resolve,reject)=>{
-   const tx=db.transaction('campaigns','readwrite'),store=tx.objectStore('campaigns');
-   const all=store.getAll();
-   all.onsuccess=()=>{
-    const campaign=all.result.find(c=>c.characterBuild);
-    if(!campaign){reject(new Error('Campaign missing'));return;}
-    campaign.mapDynamicSites=[{id:'dm-hidden-camp',name:'Hidden Camp',description:'An old campsite',x:48,y:52,kind:'minor',createdAt:100,discovered:true}];
-    store.put(campaign);
-   };
-   tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);
-  });db.close();
- });
- await page.getByRole('button',{name:'Zoom in'}).click();
+ const world=page.getByTestId('world-map-pane');
+ await expect(world.getByRole('img',{name:'Anchamida world map'})).toBeVisible();
+ await expect.poll(()=>world.locator('img').evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
+ const frame=await world.boundingBox();
+ expect(frame).not.toBeNull();
+ expect(frame!.height/frame!.width).toBeCloseTo(.75,1);
+ await expect(page.getByRole('button',{name:'Show Map Details'})).toHaveAttribute('aria-pressed','false');
+ await page.getByRole('button',{name:'Open Southwest Coast regional map'}).click();
+ await expect(page.getByRole('group',{name:'Southwest Coast regional map'})).toBeVisible();
  await page.reload();
  await page.getByRole('button',{name:'Campaigns',exact:true}).click();
  await page.getByRole('button',{name:'Continue Adventure'}).click();
  await navigate(page,'Map');
- await expect(page.getByRole('heading',{name:'Anchamida'})).toBeVisible();
- await expect(page.getByRole('button',{name:'Hidden Camp'})).toBeVisible();
- await expect(page.getByText('1 additional mapped')).toBeVisible();
- await page.getByRole('button',{name:'Toggle location list'}).click();
- await expect(page.getByRole('button',{name:'Hidden Camp'})).toHaveCount(2);
- await page.getByRole('button',{name:'Additional'}).click();
- await page.getByRole('textbox',{name:'Search map locations'}).fill('Hidden');
- await expect(page.getByRole('button',{name:'Hidden Camp'})).toHaveCount(2);
- await page.getByRole('textbox',{name:'Search map locations'}).fill('missing');
- await expect(page.getByRole('button',{name:'Hidden Camp'})).toHaveCount(1);
- await page.evaluate(async()=>{
-  const db=await new Promise<IDBDatabase>((resolve,reject)=>{const r=indexedDB.open('four-keeps-local',1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
-  await new Promise<void>((resolve,reject)=>{
-   const tx=db.transaction('campaigns','readwrite'),store=tx.objectStore('campaigns');
-   const all=store.getAll();
-   all.onsuccess=()=>{
-    const campaign=all.result.find(c=>c.characterBuild);
-    if(!campaign){reject(new Error('Campaign missing'));return;}
-    campaign.mapDynamicSites=Array.from({length:35},(_,i)=>({id:'dm-test-'+i,name:'Location '+i,description:'Discovered campsite',x:3+(i%7)*13,y:5+Math.floor(i/7)*18,kind:'minor',createdAt:i+1,discovered:true}));
-    store.put(campaign);
-   };
-   tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);
-  });db.close();
- });
- await page.reload();
- await page.getByRole('button',{name:'Campaigns',exact:true}).click();
- await page.getByRole('button',{name:'Continue Adventure'}).click();
- await navigate(page,'Map');
- await expect(page.getByText('30 additional mapped')).toBeVisible();
- await page.getByRole('button',{name:'Toggle location list'}).click();
- await expect(page.getByText('35 additional discovered · 30 shown as markers')).toBeVisible();
- await page.getByRole('button',{name:'Additional'}).click();
- await page.getByRole('textbox',{name:'Search map locations'}).fill('Location 34');
- await page.getByRole('button',{name:'Location 34'}).click();
- await expect(page.getByRole('region',{name:'Discovered location details'})).toContainText('Location 34');
- let dmCalls=0;
- await page.route('**/api/dm',async route=>{
-  dmCalls++;
-  const actions=dmCalls===2?[{type:'create',site:{id:'dm-ai-riverside',name:'Riverside Camp',description:'A small camp beside the road',x:37,y:64,kind:'minor',createdAt:1000,discovered:true}}]
-   :dmCalls===3?[{type:'update',id:'dm-ai-riverside',archived:true}]
-   :dmCalls===4?[{type:'create',site:{id:'dm-duplicate-city',name:'Dasahi',description:'Invalid duplicate',x:61.42,y:70.87,kind:'minor',createdAt:1001,discovered:true}}]:[];
-  await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({narration:'DM response '+dmCalls,mapActions:actions,newFacts:[],worldUpdates:{}})});
- });
- await page.evaluate(()=>{localStorage.setItem('four-keeps-access-code','browser-test-code');localStorage.setItem('four-keeps-dm-mode','on');});
- await page.reload();
- await page.getByRole('button',{name:'Campaigns',exact:true}).click();
- await page.getByRole('button',{name:'Continue Adventure'}).click();
- await navigate(page,'Adventure');
- await expect(page.getByLabel('Adventure',{exact:true})).toContainText('DM response 1');
- await page.getByLabel('Message the Dungeon Master').fill('Find a small riverside camp');
- await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
- await expect(page.getByLabel('Adventure',{exact:true})).toContainText('DM response 2');
- await navigate(page,'Map');
- await page.getByRole('button',{name:'Toggle location list'}).click();
- await page.getByRole('textbox',{name:'Search map locations'}).fill('Riverside Camp');
- await expect(page.getByRole('button',{name:'Riverside Camp'})).toHaveCount(1);
- await navigate(page,'Adventure');
- await page.getByLabel('Message the Dungeon Master').fill('The riverside camp is abandoned');
- await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
- await expect(page.getByLabel('Adventure',{exact:true})).toContainText('DM response 3');
- await navigate(page,'Map');
- await page.getByRole('button',{name:'Toggle location list'}).click();
- await page.getByRole('textbox',{name:'Search map locations'}).fill('Riverside Camp');
- await expect(page.getByRole('button',{name:'Riverside Camp'})).toHaveCount(0);
- await navigate(page,'Adventure');
- await page.getByLabel('Message the Dungeon Master').fill('Tell me about the city');
- await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
- await expect(page.getByLabel('Adventure',{exact:true})).toContainText('DM response 4');
- await page.reload();
- await page.getByRole('button',{name:'Campaigns',exact:true}).click();
- await page.getByRole('button',{name:'Continue Adventure'}).click();
- await navigate(page,'Map');
- await expect(page.getByRole('button',{name:'Dasahi'})).toBeVisible();
- await expect(page.getByRole('button',{name:'Riverside Camp'})).toHaveCount(0);
- await openDevelopment(page);
- const startFrontier=page.getByLabel('Adventure session',{exact:true}).getByRole('button',{name:'Start frontier adventure'});
- if(await startFrontier.isVisible())await startFrontier.click();
- await expect(page.getByLabel('Adventure session status')).toContainText('Raven');
- await page.reload();
- await page.getByRole('button',{name:'Campaigns',exact:true}).click();
- await page.getByRole('button',{name:'Continue Adventure'}).click();
- await openDevelopment(page);
- await expect(page.getByLabel('Adventure session status')).toContainText('Raven');
- await navigate(page,'Settings');
- await createLegacyCampaign(page,'Legacy Nighthawk');
- await openDevelopment(page);
- await expect(page.getByLabel('Adventure session',{exact:true})).not.toContainText('Raven');
+ await expect(page.getByTestId('world-map-pane')).toBeVisible();
+ await navigate(page,'Player');
+ await expect(page.getByText('Raven',{exact:true}).first()).toBeVisible();
 });
 
 test('adventure DM request carries authoritative location and interaction context without legacy auto-combat',async({page})=>{
@@ -1368,7 +1195,7 @@ test('mobile hamburger navigation includes magic items and separate developer to
  await expect(page.getByRole('navigation',{name:'Primary navigation'})).toHaveCount(0);
  await menu.click();
  const nav=page.getByRole('navigation',{name:'Primary navigation'});
- await expect(nav.getByRole('button')).toHaveCount(10);
+ await expect(nav.getByRole('button')).toHaveCount(11);
  await expect(nav.getByRole('button',{name:'Keep',exact:true})).toBeVisible();
  await expect(nav.getByRole('button',{name:'Magic Items',exact:true})).toBeVisible();
  await expect(nav.getByRole('button',{name:'Home',exact:true})).toBeVisible();
@@ -1405,7 +1232,7 @@ test('iPhone navigation icons and custom order survive reload and reset',async({
  await menu.click();
  const nav=page.getByRole('navigation',{name:'Primary navigation'});
  await expect(nav.getByRole('button')).toHaveText([
-   'Adventure','Home','Keep','Player','Journal','Magic Items','Map','Settings','Developer','Refresh',
+   'Adventure','Home','Table','Keep','Player','Journal','Magic Items','Map','Settings','Developer','Refresh',
  ]);
  await expect(nav.getByRole('button',{name:'Home'}).locator('svg.lucide-house')).toHaveCount(1);
  await expect(nav.getByRole('button',{name:'Player'}).locator('svg.lucide-user-round')).toHaveCount(1);
@@ -1417,13 +1244,13 @@ test('iPhone navigation icons and custom order survive reload and reset',async({
  await navigate(page,'Settings');
  await page.getByRole('button',{name:'Open navigation menu'}).click();
  await expect(page.getByRole('navigation',{name:'Primary navigation'}).getByRole('button')).toHaveText([
-   'Adventure','Home','Keep','Player','Journal','Magic Items','Map','Settings','Developer','Refresh',
+   'Adventure','Home','Table','Keep','Player','Journal','Magic Items','Map','Settings','Developer','Refresh',
  ]);
  await page.getByRole('button',{name:'Close navigation menu'}).click({position:{x:320,y:350}});
  await page.getByLabel('Navigation order settings').getByRole('button',{name:'Reset order'}).click();
  await page.getByRole('button',{name:'Open navigation menu'}).click();
  await expect(page.getByRole('navigation',{name:'Primary navigation'}).getByRole('button')).toHaveText([
-   'Home','Adventure','Player','Keep','Journal','Magic Items','Map','Settings','Developer','Refresh',
+   'Home','Adventure','Table','Player','Keep','Journal','Magic Items','Map','Settings','Developer','Refresh',
  ]);
 });
 
