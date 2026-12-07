@@ -71,4 +71,24 @@ test('iPhone Adventure separates narration and speech with only player-known NPC
  await page.getByRole('button',{name:/View full conversation history/}).click();
  await expect.poll(async()=> (await position()).bottom).toBeLessThan(8);
  await page.screenshot({path:'test-results/iphone-adventure-jump-to-latest.png',fullPage:false});
+ // Regression: the model may provide narration-only segments even while a
+ // previously introduced NPC speaks in quoted prose.
+ await page.evaluate(async()=>{
+  const db=await new Promise<IDBDatabase>((ok,bad)=>{const r=indexedDB.open('four-keeps-local');r.onsuccess=()=>ok(r.result);r.onerror=()=>bad(r.error)});
+  const rows=await new Promise<any[]>((ok,bad)=>{const r=db.transaction('campaigns','readonly').objectStore('campaigns').getAll();r.onsuccess=()=>ok(r.result);r.onerror=()=>bad(r.error)});
+  const c=rows.find(v=>v.title==='Known speakers test');if(!c)throw Error('Missing campaign');
+  const narration='Harl Mesk gives you a quick once-over, taking in the bow and the cautious stance. He nods, apparently satisfied.\n\n"Good," he says. "Then I’ll keep this plain. Something’s gotten into the warehouse."\n\nHe jerks a thumb toward the warped door. "Posted pay is five gold when the job’s done."';
+  c.journal=[{id:'harl-follow-up',kind:'dm',createdAt:new Date().toISOString(),text:narration,segments:[{kind:'narration',text:narration}]}];
+  c.knownNpcNames=['Harl Mesk'];
+  await new Promise<void>((ok,bad)=>{const tx=db.transaction('campaigns','readwrite');tx.objectStore('campaigns').put(c);tx.oncomplete=()=>ok();tx.onerror=()=>bad(tx.error)});
+  db.close();
+ });
+ await page.reload();
+ await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+ await page.getByRole('button',{name:'Continue Adventure'}).click();
+ const followup=page.getByLabel('Adventure').getByRole('article').last();
+ await followup.getByLabel('Dungeon Master narration').click();
+ await expect(followup.locator('blockquote').getByText('Harl Mesk',{exact:true})).toHaveCount(3);
+ await page.screenshot({path:'test-results/iphone-known-harl-dialogue.png',fullPage:false});
+
 });
