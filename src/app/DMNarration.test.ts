@@ -74,3 +74,16 @@ describe('phone-readable DM narration',()=>{
   expect(blocks).toEqual([{kind:'narration',text:'You step off the boat.'},{kind:'dialogue',speaker:'Mara',text:'“Welcome to my general store.”'}]);
  });
 });
+
+describe('ongoing merchant dialogue fallback',()=>{
+ it('keeps the merchant caption throughout a follow-up turn with inline speech and narrated gestures',()=>{
+  const text='The merchant nods once, approving without being sentimental about it.\n\n“Sensibly chosen,” he says. “Harl Mesk is down along the waterfront—same stretch of docks, just farther east.”\n\nHe gestures loosely toward the open door and the line of piers beyond. “You won’t need to leave Dasahi for it. Just follow the waterfront.”';
+  const blocks=narrationBlocks(text);
+  expect(blocks.filter(b=>b.kind==='dialogue').map(b=>b.speaker)).toEqual(['Merchant','Merchant','Merchant']);
+  expect(blocks.filter(b=>b.kind==='dialogue').map(b=>b.text)).toEqual(['“Sensibly chosen,”','“Harl Mesk is down along the waterfront—same stretch of docks, just farther east.”','“You won’t need to leave Dasahi for it. Just follow the waterfront.”']);
+  expect(blocks.map(b=>b.text).join(' ').replace(/\s+/g,' ')).toBe(text.replace(/\s+/g,' '));
+ });
+ it('does not invent a speaker for a quotation without actor context',()=>{
+  expect(narrationBlocks('A note reads “Meet me at dawn.”')).toEqual([{kind:'narration',text:'A note reads “Meet me at dawn.”'}]);
+ });
+});
