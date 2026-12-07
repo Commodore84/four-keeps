@@ -32,6 +32,15 @@ describe('paragraph and dialogue structure',()=>{
    {kind:'dialogue',speaker:'Guard',text:'"Move along."'}
   ]);
  });
+ it('continues a clearly identified merchant quotation across narration beats',()=>{
+  expect(narrationBlocks('Merchant: “Three jobs, if you like.”\n\nHe raises one finger. “First, the warehouse.”\n\nA second finger. “There is a bandit on the road.”')).toEqual([
+   {kind:'dialogue',speaker:'Merchant',text:'“Three jobs, if you like.”'},
+   {kind:'narration',text:'He raises one finger.'},
+   {kind:'dialogue',speaker:'Merchant',text:'“First, the warehouse.”'},
+   {kind:'narration',text:'A second finger.'},
+   {kind:'dialogue',speaker:'Merchant',text:'“There is a bandit on the road.”'}
+  ]);
+ });
  it('retains unattributed speech as narration and does not invent a speaker',()=>{
   expect(narrationBlocks('Someone calls, "Wait!"')).toEqual([{kind:'narration',text:'Someone calls, "Wait!"'}]);
  });

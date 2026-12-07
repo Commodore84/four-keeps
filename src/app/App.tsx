@@ -1,3 +1,4 @@
+import {attachDialogueSegments} from '../game/dialogueSegments';
 import {applyThreadActions,threadDmContext} from '../game/campaignThreads';
 import {applyQuestActions,questDmContext} from '../game/questEngine';
 import {WildernessTravelPanel} from './WildernessTravelPanel';
@@ -258,7 +259,7 @@ function Adventure({ campaign, fullHistory, onToggleHistory, onAdventureChange, 
 
     {turns.map((entry) => <article key={entry.id} className={entry.kind === 'player' ? 'ml-8 rounded-xl border border-gold/30 bg-gold/10 p-4' : 'mr-3 rounded-xl border border-white/10 bg-panel p-5'}>
       <p className="eyebrow">{entry.kind === 'player' ? (campaign?.characterIdentity?.name??'Nighthawk') : 'Dungeon Master'}</p>
-      {entry.kind==='dm'?<DMNarration key={entry.id} id={entry.id} text={sanitizeMerchantNarration(entry.text).text} speed={narrationSpeed} animate={!seen.includes(entry.id)} onComplete={()=>markSeen(entry.id)}/>:<p className="mt-2 whitespace-pre-wrap leading-7 text-parchment/90">{entry.text}</p>}
+      {entry.kind==='dm'?<DMNarration key={entry.id} id={entry.id} text={sanitizeMerchantNarration(entry.text).text} segments={entry.segments} speed={narrationSpeed} animate={!seen.includes(entry.id)} onComplete={()=>markSeen(entry.id)}/>:<p className="mt-2 whitespace-pre-wrap leading-7 text-parchment/90">{entry.text}</p>}
     </article>)}
     {campaign && merchantBrowseInvitationAvailable(campaign) && <div aria-label="Shop invitation" className="flex items-center justify-between gap-2 rounded-lg border border-gold/25 bg-panel/80 px-3 py-2"><span className="min-w-0 truncate text-xs text-parchment/70">{merchantStoreLabel(campaign)}</span><button type="button" disabled={saving} onClick={()=>void onShopOpen()} className="shrink-0 rounded-md bg-gold px-3 py-2 text-sm font-semibold text-ink">Browse Shop</button></div>}
     {campaign?.explorationScene?.visible && campaign.explorationScene.location===campaign.location && !campaign.combat && !campaign.adventureSession?.pendingEncounter && <ExplorationSceneMap scene={campaign.explorationScene} onInspect={onInspectScene}
@@ -443,7 +444,11 @@ function Journal({ campaign }: { campaign: Campaign | null }) {
   const [recallTurns,setRecallTurns]=useState<RecallTurn[]>([]);
   const icons = {Combat:Swords,Exploration:Compass,Decision:GitBranch,Conversation:MessageCircle,Event:Sparkles};
   const matches = (text:string) => text.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
-  const npcs = (campaign?.world?.npcs ?? []).filter(n=>matches([n.name,n.role,n.location,n.relationship,...n.notes].join(' ')));
+  const npcs = (campaign?.world?.npcs ?? []).filter(n=>
+    (campaign?.knownNpcNames===undefined||
+      campaign.knownNpcNames.some(name=>name.toLowerCase()===n.name.toLowerCase())||
+      (campaign.partyAllies??[]).some(a=>a.name.toLowerCase()===n.name.toLowerCase()))&&
+    matches([n.name,n.role,n.location,n.relationship,...n.notes].join(' ')));
   const places = (campaign?.world?.places ?? []).filter(p=>matches([p.name,p.description,...p.notes].join(' ')));
   const visible = events.filter(e=>(kind==='All'||e.kind===kind)&&matches([e.summary,e.recount,...e.tags].join(' ')));
   const levels=[...new Set(visible.map(e=>e.level))].sort((a,b)=>a-b);
@@ -944,7 +949,7 @@ export function App() {
         .map(entry => ({ role: entry.kind === 'player' ? 'user' : 'assistant', content: entry.text }));
       const response = await requestDm({ method:'POST', headers:{ 'Content-Type':'application/json','x-four-keeps-access':accessCode },
         body:JSON.stringify({ checkToken:pending.token, dice, luckyUsed:usingLucky, character:locked.character ?? prototypeNighthawk, gameState:{ questPayouts:locked.questPayouts??[],quests:questDmContext(locked),campaignThreads:threadDmContext(locked),magicWishlist:magicWishlistNames(locked.id),scene:adventureMemory(locked).scene,...campaignPlayerContext(locked),partyAllies:partyAdventureContext(locked).members,partyInteractions:partyInteractionBrief(locked), familiar:locked.familiar ?? null, elapsedMinutes:locked.elapsedMinutes ?? 0, concentration:locked.concentration??null, spellEffects:(locked.spellEffects??[]).slice(-12), recentEvents:locked.journal.filter(e=>e.kind==='system').slice(-8).map(e=>e.text) }, history, worldFacts:locked.worldFacts ?? [], world:locked.world ?? emptyWorld() }) });
-      const result: { narration?:string; newFacts?:string[]; worldUpdates?:unknown; combatStart?:{enemyName:string;templateId?:string;battlefield?:unknown}|null;checkResult?:{skill:string;tool?:string;npcId?:string;mode:'normal'|'advantage'|'disadvantage';luckyUsed?:boolean;dice:number[];kept:number;modifier:number;total:number;success:boolean}; error?:string; sceneAction?:unknown;questActions?:unknown;threadActions?:unknown } = await response.json();
+      const result: { narration?:string; narrationSegments?:unknown; newFacts?:string[]; worldUpdates?:unknown; combatStart?:{enemyName:string;templateId?:string;battlefield?:unknown}|null;checkResult?:{skill:string;tool?:string;npcId?:string;mode:'normal'|'advantage'|'disadvantage';luckyUsed?:boolean;dice:number[];kept:number;modifier:number;total:number;success:boolean}; error?:string; sceneAction?:unknown;questActions?:unknown;threadActions?:unknown } = await response.json();
       if (!response.ok || !result.narration || !result.checkResult) throw new Error(result.error || 'Check resolution failed');
       const r = result.checkResult;
       if((locked.pendingSceneCheck?.npcId??null)!==(r.npcId??null))
@@ -953,7 +958,7 @@ export function App() {
         ? locked.world?.npcs.find(n=>n.id===locked.pendingSceneCheck?.npcId)?.name??'NPC'
         : locked.characterIdentity?.name??'Nighthawk';
       const rollText = actor+' · '+r.skill+(r.tool?' with '+r.tool:'')+': '+(r.dice.length === 1 ? String(r.dice[0]) : r.dice.join(' / ')+' ('+(r.luckyUsed?'Lucky ':'')+r.mode+': '+r.kept+')')+' '+(r.modifier >= 0 ? '+' : '−')+Math.abs(r.modifier)+' = '+r.total+'.';
-      const narrated = addExchange(locked, rollText, result.narration, new Date().toISOString(), result.newFacts ?? [], result.worldUpdates);
+      const narrated = attachDialogueSegments(addExchange(locked, rollText, result.narration, new Date().toISOString(), result.newFacts ?? [], result.worldUpdates),result.narrationSegments,result.narration,locked.world,result.worldUpdates);
       const resolvedScene=resolveSceneCheck(narrated,pending.token,r.success);
       let questResolved=resolvedScene;
       try{questResolved=applyQuestActions(resolvedScene,result.questActions,'check-'+pending.token);questResolved=applyThreadActions(questResolved,result.threadActions,'check-'+pending.token);}
@@ -1365,9 +1370,9 @@ export function App() {
         gameState:{...campaignPlayerContext(started),partyAllies:partyAdventureContext(started).members,partyInteractions:partyInteractionBrief(started),adventureSession:started.adventureSession,characterIdentity:started.characterIdentity,location:started.location,scene:memory.scene},
         history,worldFacts:memory.establishedFacts,world:started.world??emptyWorld(),adventureMemory:memory
       })});
-      const result:{narration?:string;newFacts?:string[];worldUpdates?:unknown;mapActions?:unknown;sceneAction?:unknown;error?:string;code?:string;requestId?:string}=await response.json();
+      const result:{narration?:string;narrationSegments?:unknown;newFacts?:string[];worldUpdates?:unknown;mapActions?:unknown;sceneAction?:unknown;error?:string;code?:string;requestId?:string}=await response.json();
       if(!response.ok||!result.narration)throw Error((result.error||'The DM could not create the opening.')+(result.requestId?' (Reference '+result.requestId+')':''));
-      const opening=commitAdventureOpening(started,result.narration);
+      const opening=attachDialogueSegments(commitAdventureOpening(started,result.narration),result.narrationSegments,result.narration,started.world,result.worldUpdates);
       let mapped=opening;
       if(started.characterBuild) {
         try {mapped=applyAnchamidaActions(opening,result.mapActions);}
@@ -1419,7 +1424,7 @@ export function App() {
  defenders:current.bastion.defenders,facilities:current.bastion.facilities.map(f=>({name:f.name,kind:f.kind,size:f.size,zone:f.zone})).slice(0,30),
  orders:current.bastion.orders.slice(-6).map(o=>({type:o.type,request:o.request,status:o.status})),
  pendingEvents:current.bastion.events.slice(-4).map(e=>({name:e.name,roll:e.roll,turn:e.turn}))}:null, familiar:current.familiar ?? null, elapsedMinutes:current.elapsedMinutes ?? 0, concentration:current.concentration??null, spellEffects:(current.spellEffects??[]).slice(-12), recentEvents:current.journal.filter(e=>e.kind==='system').slice(-8).map(e=>e.text) }, history, worldFacts: memory.establishedFacts, world: current.world ?? emptyWorld(), anchamida:current.characterBuild?{predefined:anchamidaLocations.map(s=>({id:s.id,name:s.name,x:s.x,y:s.y,notes:s.notes})),discovered:current.mapDiscovered??[],dynamic:current.mapDynamicSites??[]}:null, adventureMemory:memory }) });
-      const result: { timeAdvanceMinutes?:number; narration?: string; newFacts?: string[]; worldUpdates?: unknown; questActions?:unknown; threadActions?:unknown; checkRequest?: { skill:string; tool?:string; mode:'normal'|'advantage'|'disadvantage'; reason:string; token:string;sceneCheck?:unknown } | null; combatStart?:{enemyName:string;battlefield?:unknown;templateId?:string}|null; npcRecruitmentOffer?:{name:string;classId:string;willing:true}|null; magicSaleOffer?:{buyer:string;questId:string;itemName:string;quantity:number;proceedsCp:number}|null; merchantDiscount?:{itemId:string;percent:number}|null; clarificationRequest?:{question:string}|null; travelDestination?:string|null; mapActions?:unknown; sceneAction?:unknown; error?: string } = await response.json();
+      const result: { timeAdvanceMinutes?:number; narration?: string; narrationSegments?:unknown;newFacts?: string[]; worldUpdates?: unknown; questActions?:unknown; threadActions?:unknown; checkRequest?: { skill:string; tool?:string; mode:'normal'|'advantage'|'disadvantage'; reason:string; token:string;sceneCheck?:unknown } | null; combatStart?:{enemyName:string;battlefield?:unknown;templateId?:string}|null; npcRecruitmentOffer?:{name:string;classId:string;willing:true}|null; magicSaleOffer?:{buyer:string;questId:string;itemName:string;quantity:number;proceedsCp:number}|null; merchantDiscount?:{itemId:string;percent:number}|null; clarificationRequest?:{question:string}|null; travelDestination?:string|null; mapActions?:unknown; sceneAction?:unknown; error?: string } = await response.json();
       if (!response.ok || !result.narration) throw new Error(result.error || 'DM request failed');
       // Inventory is structured data for the opt-in storefront, never generated DM prose.
       const rawMerchantNarration=result.narration;
@@ -1461,9 +1466,10 @@ export function App() {
       const sceneCheck=result.checkRequest?.sceneCheck?
         sceneCheckRequest(prepared,result.checkRequest.sceneCheck,result.checkRequest,prepared.pendingAdventureAction?.message??message):undefined;
       if(result.checkRequest?.sceneCheck&&!sceneCheck)throw Error('Scene investigation is out of reach or does not match the saved feature.');
-      const narrated = aiSession
+      const narrated = attachDialogueSegments(aiSession
         ? {...commitAdventureAction(prepared,actionId!,result.narration,new Date().toISOString(),result.newFacts??[],result.worldUpdates),pendingClarification:undefined,pendingCheck:result.checkRequest??undefined}
-        : addExchange(current, message, result.narration, new Date().toISOString(), result.newFacts ?? [], result.worldUpdates, result.checkRequest ?? undefined);
+        : addExchange(current, message, result.narration, new Date().toISOString(), result.newFacts ?? [], result.worldUpdates, result.checkRequest ?? undefined),
+        result.narrationSegments,result.narration,current.world,result.worldUpdates);
       const target=merchantNegotiationTarget(message);
       const negotiated = target && result.checkRequest && ['Persuasion','Deception','Intimidation'].includes(result.checkRequest.skill) && current.adventureSession?.site==='frontier' && current.adventureSession.status==='exploring'
         ? beginMerchantNegotiation(narrated,target,result.checkRequest.token,result.checkRequest.skill) : narrated;
@@ -1819,9 +1825,9 @@ export function App() {
         body:JSON.stringify({message:'Resolve the recorded combat action.',combatAdjudication:{kind:pending.kind,detail:pending.detail},character:current.character??prototypeNighthawk,
           gameState:{combat:current.combat??null,familiar:current.familiar??null,concentration:current.concentration??null,spellEffects:(current.spellEffects??[]).slice(-12),recentEvents:current.journal.filter(e=>e.kind==='system').slice(-8).map(e=>e.text)},
           history,worldFacts:current.worldFacts??[],world:current.world??emptyWorld()})});
-      const result:{narration?:string;newFacts?:string[];worldUpdates?:unknown;error?:string}=await response.json();
+      const result:{narration?:string;narrationSegments?:unknown;newFacts?:string[];worldUpdates?:unknown;error?:string}=await response.json();
       if(!response.ok||!result.narration)throw Error(result.error??'DM adjudication failed');
-      const updated=addExchange(current,pending.detail,result.narration,new Date().toISOString(),result.newFacts??[],result.worldUpdates);
+      const updated=attachDialogueSegments(addExchange(current,pending.detail,result.narration,new Date().toISOString(),result.newFacts??[],result.worldUpdates),result.narrationSegments,result.narration,current.world,result.worldUpdates);
       const next={...updated,combatAdjudication:undefined};
       await localCampaignStorage.save(next);setCampaign(next);setCampaigns(items=>items.map(entry=>entry.id===next.id?next:entry));
       setNotice('Combat consequences narrated and saved to the persistent world.');
@@ -2014,9 +2020,9 @@ export function App() {
           characterIdentity:current.characterIdentity??null,
           location:current.location,currentHitPoints:current.character?.currentHitPoints,
           maxHitPoints:current.character?.maxHitPoints}})});
-      const result:{narration?:string;error?:string}=await response.json();
+      const result:{narration?:string;narrationSegments?:unknown;error?:string}=await response.json();
       if(!response.ok||!result.narration?.trim())throw Error(result.error??'DM follow-up unavailable.');
-      const next=commitPostCombatFollowUp(current,pending.id,result.narration);
+      const next=attachDialogueSegments(commitPostCombatFollowUp(current,pending.id,result.narration),result.narrationSegments,result.narration,current.world,undefined);
       await localCampaignStorage.save(next);
       setCampaign(latest=>latest?.id===next.id?next:latest);
       setCampaigns(items=>items.map(item=>item.id===next.id?next:item));

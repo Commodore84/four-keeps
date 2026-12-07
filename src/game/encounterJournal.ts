@@ -34,7 +34,11 @@ export function answerRecall(campaign:Campaign,question:string,previous?:RecallT
  const fallback='I cannot find that in the recorded campaign history. That does not establish it never happened.';
  if(!queryTerms.length)return {question,terms:[],answer:'Ask about a person, place, or event to search recorded campaign history.'};
  const matches=(text:string)=>queryTerms.some(t=>text.toLowerCase().includes(t));
- const people=(campaign.world?.npcs??[]).filter(n=>matches([n.name,n.role,n.location,...n.notes].join(' '))).map(n=>[n.name,n.role,n.location,n.relationship,...n.notes].filter(Boolean).join(' · '));
+ const people=(campaign.world?.npcs??[]).filter(n=>
+  (campaign.knownNpcNames===undefined||
+   campaign.knownNpcNames.some(name=>name.toLowerCase()===n.name.toLowerCase())||
+   (campaign.partyAllies??[]).some(a=>a.name.toLowerCase()===n.name.toLowerCase()))&&
+  matches([n.name,n.role,n.location,...n.notes].join(' '))).map(n=>[n.name,n.role,n.location,n.relationship,...n.notes].filter(Boolean).join(' · '));
  const places=(campaign.world?.places??[]).filter(p=>matches([p.name,p.description,...p.notes].join(' '))).map(p=>[p.name,p.description,...p.notes].filter(Boolean).join(' · '));
  const events=legacyEncounters(campaign).filter(e=>matches(e.summary+' '+e.recount)).slice(-5).map(e=>e.recount);
  const found=[...people.slice(0,5),...places.slice(0,5),...events];

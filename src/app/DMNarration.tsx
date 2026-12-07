@@ -1,4 +1,5 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
+import type {DialogueSegment} from '../game/dialogueSegments';
 
 export type NarrationSpeed='slow'|'normal'|'fast'|'instant';
 export const narrationDelay:Record<NarrationSpeed,number>={slow:1020,normal:624,fast:312,instant:0};
@@ -25,24 +26,34 @@ export function readableNarrationParagraphs(text:string,maxWords=65):string[]{
 
 export function narrationBlocks(text:string):NarrationBlock[]{
  const paragraphs=readableNarrationParagraphs(text);
- return paragraphs.flatMap(paragraph=>{
+ const blocks:NarrationBlock[]=[];
+ let latestSpeaker:string|undefined;
+ for(const paragraph of paragraphs){
   const normalized=paragraph.replace(/\s*\n\s*/g,' ').replace(/[ \t]+/g,' ').trim();
   const named=normalized.match(/^([A-Z][\p{L}'’-]*(?:\s+[A-Z][\p{L}'’-]*){0,3}):\s*([“"].+[”"])$/u);
-  if(named)return [{kind:'dialogue' as const,speaker:named[1],text:named[2]}];
-  // Dialogue embedded in narration is split only when a speaker is explicitly attributed.
+  if(named){latestSpeaker=named[1];blocks.push({kind:'dialogue',speaker:latestSpeaker,text:named[2]});continue;}
   const attributed=/\b([A-Z][\p{L}'’-]*(?:\s+[A-Z][\p{L}'’-]*){0,2})\s+(?:says|asks|replies|shouts|whispers|calls|murmurs),?\s*([“"][^”"]+[”"])/gu;
-  const blocks:NarrationBlock[]=[];let offset=0;
+  let offset=0;
   for(const match of normalized.matchAll(attributed)){
    const at=match.index??0;
    if(/^(?:Someone|Somebody|Nobody|Everyone|Anybody|Voice|A|The)$/i.test(match[1]))continue;
    if(at>offset&&normalized.slice(offset,at).trim())blocks.push({kind:'narration',text:normalized.slice(offset,at).trim()});
    blocks.push({kind:'narration',text:match[0].slice(0,match[0].length-match[2].length).trim()});
-   blocks.push({kind:'dialogue',speaker:match[1],text:match[2]});
+   latestSpeaker=match[1];blocks.push({kind:'dialogue',speaker:latestSpeaker,text:match[2]});
    offset=at+match[0].length;
   }
-  if(offset<normalized.length)blocks.push({kind:'narration',text:normalized.slice(offset).trim()});
-  return blocks.length?blocks:[{kind:'narration' as const,text:normalized}];
- });
+  const remaining=normalized.slice(offset).trim();
+  if(!remaining)continue;
+  // Legacy prose can alternate an action beat with a standalone quotation:
+  // "He raises one finger. “First, the warehouse...”". Only use the last
+  // explicitly attributed speaker; never guess an otherwise unknown voice.
+  const trailing=latestSpeaker&&remaining.match(/^(.+?[.!?])\s+([“"][^”"]+[”"])$/u);
+  if(trailing){
+   blocks.push({kind:'narration',text:trailing[1]});
+   blocks.push({kind:'dialogue',speaker:latestSpeaker,text:trailing[2]});
+  }else blocks.push({kind:'narration',text:remaining});
+ }
+ return blocks;
 }
 
 /** Soft-wrap lines are measured against the rendered width; source text is never modified. */
@@ -63,8 +74,8 @@ export function narrationLines(text:string):string[]{
  return narrationBlocks(text).flatMap(block=>block.text.match(/\S+(?:\s+|$)/g)??[]);
 }
 
-export function DMNarration({id,text,speed,animate,onComplete}:{id:string;text:string;speed:NarrationSpeed;animate:boolean;onComplete:()=>void}){
- const blocks=useMemo(()=>narrationBlocks(text),[text]);
+export function DMNarration({id,text,segments,speed,animate,onComplete}:{id:string;text:string;segments?:DialogueSegment[];speed:NarrationSpeed;animate:boolean;onComplete:()=>void}){
+ const blocks=useMemo(()=>segments??narrationBlocks(text),[text,segments]);
  const container=useRef<HTMLDivElement>(null);
  const [layout,setLayout]=useState({width:0,font:'16px sans-serif'});
  const [visible,setVisible]=useState(animate&&speed!=='instant'?1:Number.POSITIVE_INFINITY);
