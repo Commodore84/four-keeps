@@ -87,3 +87,19 @@ describe('ongoing merchant dialogue fallback',()=>{
   expect(narrationBlocks('A note reads “Meet me at dawn.”')).toEqual([{kind:'narration',text:'A note reads “Meet me at dawn.”'}]);
  });
 });
+
+describe('dockworker first introduction fallback',()=>{
+ it('formats spoken words after a descriptive NPC scene and a self-introduction',()=>{
+  const text='Before long, one building stands out for all the wrong reasons: a broad warehouse with a warped sliding door. A harried dockworker in a stained work coat is arguing with two laborers beside a split crate, then turns at your approach.\n\nHis face has the look of a man who has recently discovered that rats can make a bad day worse.\n\n"You here for the vermin?" he asks, eyeing the bow with immediate interest. "If so, you want Harl Mesk. That’d be me."';
+  const blocks=narrationBlocks(text);
+  expect(blocks.filter(b=>b.kind==='dialogue')).toEqual([
+   {kind:'dialogue',speaker:'Dockworker',text:'"You here for the vermin?"'},
+   {kind:'dialogue',speaker:'Dockworker',text:'"If so, you want Harl Mesk. That’d be me."'}
+  ]);
+  expect(blocks.map(b=>b.text).join(' ').replace(/\s+/g,' ')).toBe(text.replace(/\s+/g,' '));
+ });
+ it('does not attribute a sign or unknown quotation to a previously met NPC across messages',()=>{
+  expect(narrationBlocks('A sign reads "Closed until morning."').every(b=>b.kind==='narration')).toBe(true);
+  expect(narrationBlocks('"Are you there?"').every(b=>b.kind==='narration')).toBe(true);
+ });
+});
