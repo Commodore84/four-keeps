@@ -701,6 +701,7 @@ export function App() {
     observer.observe(content);
     return ()=>observer.disconnect();
   },[adventureIsScrollable,campaign?.id]);
+
   const sceneCharacterId=campaign?.characterIdentity?.draftId??campaign?.characterBuild?.id??campaign?.id??'default';
   const sceneNarrationKey=campaign?.id??sceneCharacterId;
   useEffect(()=>{
