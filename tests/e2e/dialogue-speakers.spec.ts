@@ -44,4 +44,31 @@ test('iPhone Adventure separates narration and speech with only player-known NPC
  await page.getByRole('navigation',{name:'Journal sections'}).getByRole('button',{name:'People'}).click();
  await expect(page.locator('details > summary').filter({hasText:'Harl Mesk'})).toBeVisible();
  await expect(page.locator('details > summary').filter({hasText:'Secret Innkeeper'})).toHaveCount(0);
+ // Populate a longer saved journal to verify the initial iPhone viewport,
+ // history expansion, and one-tap navigation without a nested scroll view.
+ await page.evaluate(async()=>{
+   const db=await new Promise<IDBDatabase>((ok,bad)=>{const r=indexedDB.open('four-keeps-local');r.onsuccess=()=>ok(r.result);r.onerror=()=>bad(r.error)});
+   const rows=await new Promise<any[]>((ok,bad)=>{const r=db.transaction('campaigns','readonly').objectStore('campaigns').getAll();r.onsuccess=()=>ok(r.result);r.onerror=()=>bad(r.error)});
+   const c=rows.find(v=>v.title==='Known speakers test');if(!c)throw Error('Missing campaign');
+   c.journal=Array.from({length:22},(_,i)=>({id:'scroll-turn-'+i,kind:'dm',createdAt:new Date().toISOString(),text:'Conversation '+i+'. The waterfront and old buildings are visible beyond the marketplace. '.repeat(8)}));
+   await new Promise<void>((ok,bad)=>{const tx=db.transaction('campaigns','readwrite');tx.objectStore('campaigns').put(c);tx.oncomplete=()=>ok();tx.onerror=()=>bad(tx.error)});
+   db.close();
+ });
+ await page.reload();
+ await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+ await page.getByRole('button',{name:'Continue Adventure'}).click();
+ const scroll=page.locator('#main-content');
+ const position=()=>scroll.evaluate(el=>({top:el.scrollTop,bottom:el.scrollHeight-el.clientHeight-el.scrollTop}));
+ await expect.poll(async()=> (await position()).bottom).toBeLessThan(8);
+ await scroll.evaluate(el=>el.scrollTo({top:0,behavior:'instant'}));
+ await expect(page.getByRole('button',{name:'Jump to latest conversation'})).toBeVisible();
+ await page.getByRole('button',{name:'Jump to latest conversation'}).click();
+ await expect.poll(async()=> (await position()).bottom).toBeLessThan(8);
+ await scroll.evaluate(el=>el.scrollTo({top:0,behavior:'instant'}));
+ await page.getByRole('button',{name:'Scroll to top of conversation'}).click();
+ await expect.poll(async()=> (await position()).top).toBeLessThan(8);
+ await scroll.evaluate(el=>el.scrollTo({top:el.scrollHeight,behavior:'instant'}));
+ await page.getByRole('button',{name:/View full conversation history/}).click();
+ await expect.poll(async()=> (await position()).bottom).toBeLessThan(8);
+ await page.screenshot({path:'test-results/iphone-adventure-jump-to-latest.png',fullPage:false});
 });
