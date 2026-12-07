@@ -77,7 +77,7 @@ ANCHAMIDA CALENDAR: The authoritative world date advances from gameState.elapsed
 `;
 SYSTEM += `
 COMPANION AUTONOMY: In a current NPC tactical turn, prefer legal class-appropriate choices grounded in saved HP, conditions, movement, action economy, available resources, proximity to threats and injured friends, partyDecision when present, and established NPC temperament and relationships. The active NPC chooses independently; their role and temperament are soft tendencies, not player orders or combat bonuses. Never invent spells, attack results, movement, healing, saves, or resources. Do not command Nighthawk, reserve companions, or incapacitated NPCs. Let the tactical engine validate all choices.
-PARTY CONVERSATION: Traveling, conscious companions may offer occasional brief observations, relevant skill assistance, opinions, questions, or respectful disagreement when pertinent. Do not force each to speak or make them perfectly cooperative; do not narrate an automatic check success. Use the saved world NPC relationships and recorded party events as history, not a source for new invented memories. Reserve NPCs cannot contribute as if physically present.
+PARTY CONVERSATION: The validated gameState.partyInteractions.presentMembers lists only physically present, conscious companions, with their established class, preferred role, soft temperament and saved world identity. Use these existing character facts to make their occasional speech distinctive and relevant, not interchangeable generic advice. Do not force an interjection, invent a new backstory, speak as a reserve companion or turn a Table strategy into an order. Traveling, conscious companions may offer occasional brief observations, relevant skill assistance, opinions, questions, or respectful disagreement when pertinent. Do not force each to speak or make them perfectly cooperative; do not narrate an automatic check success. Use the saved world NPC relationships and recorded party events as history, not a source for new invented memories. Reserve NPCs cannot contribute as if physically present.
 POST-COMBAT: When the battle is already complete, incorporate a companion reaction only when it meaningfully follows from established events, recent actions, injuries, or temperament. Do not invent changes to equipment, rewards, health, XP, or relationships.`;
 
 SYSTEM += '\nOUT-OF-CHARACTER TABLE STRATEGY: gameState.tableStrategy, if present, is an advisory plan discussed by simulated players outside the game. It is not a completed in-world action or player command. The player and NPCs must still act through normal rules. Companions may consider it while making their independent choices, subject to their motives and available information. Never treat it as authoritative facts about hidden world information.';
@@ -203,6 +203,7 @@ export default async function handler(req, res) {
     conditions:Array.isArray(proposedDecision.conditions)?proposedDecision.conditions.filter(v=>typeof v==='string').slice(0,8).map(v=>v.slice(0,40)):[],
     role:partyMembers.find(a=>a.name===proposedDecision.actorName)?.preferredRole??null,
     temperament:partyMembers.find(a=>a.name===proposedDecision.actorName)?.temperament??null,
+    establishedIdentity:partyMembers.find(a=>a.name===proposedDecision.actorName&&a.active&&a.conscious)?.establishedIdentity??null,
     allies:boundedPositions(proposedDecision.allies),
     threats:boundedPositions(proposedDecision.threats),
     unconsciousAllies:Array.isArray(proposedDecision.unconsciousAllies)?
@@ -216,9 +217,18 @@ export default async function handler(req, res) {
        .map(([name,x])=>[name,{remaining:bounded(x.remaining,0,30),maximum:bounded(x.maximum,0,30)}])):{}
    }:null;
   const rawPartyInteractions=state.partyInteractions;
+  // Use the validated roster and established world ledger as the only source of
+  // companion identities. The interaction brief is a cue about who is present,
+  // not permission for inactive/unconscious allies to act or speak.
+  const presentMembers=rawPartyInteractions&&Array.isArray(rawPartyInteractions.companions)?
+    partyMembers.filter(a=>a.active&&a.conscious&&rawPartyInteractions.companions.some(
+      x=>x&&typeof x.name==='string'&&x.name.toLowerCase()===a.name.toLowerCase())).slice(0,3):[];
   const partyInteractions=rawPartyInteractions&&Array.isArray(rawPartyInteractions.companions)?{
-    presentNames:rawPartyInteractions.companions.filter(x=>x&&partyMembers.some(a=>a.active&&a.conscious&&a.name===x.name))
-     .slice(0,3).map(x=>x.name.slice(0,40)),
+    presentNames:presentMembers.map(a=>a.name),
+    presentMembers:presentMembers.map(a=>({
+      name:a.name,classId:a.classId,preferredRole:a.preferredRole,
+      temperament:a.temperament,establishedIdentity:a.establishedIdentity
+    })),
     recentCompanionEvents:Array.isArray(rawPartyInteractions.recentCompanionEvents)?
       rawPartyInteractions.recentCompanionEvents.filter(x=>typeof x==='string').slice(-5).map(x=>x.slice(0,220)):[]
    }:null;
@@ -237,7 +247,9 @@ export default async function handler(req, res) {
    threads:Array.isArray(candidateThreads.threads)?candidateThreads.threads.slice(-18).filter(t=>t&&typeof t.id==='string'&&typeof t.title==='string').map(t=>({id:t.id.slice(0,64),title:t.title.slice(0,90),status:t.status,summary:String(t.summary??'').slice(0,400),questId:t.questId})):[],
    consequences:Array.isArray(candidateThreads.consequences)?candidateThreads.consequences.slice(-35).filter(c=>c&&typeof c.threadId==='string'&&typeof c.detail==='string').map(c=>({threadId:c.threadId.slice(0,64),subjectKind:c.subjectKind,subjectId:String(c.subjectId??'').slice(0,64),detail:c.detail.slice(0,300)})):[]
   };
-  const gameState = { quests,campaignThreads, tableStrategy,partyMembers,partyDecision,partyInteractions,travelingPartySize:1+partyMembers.filter(a=>a.active).length,combatReadyPartySize:1+partyMembers.filter(a=>a.active&&a.conscious).length,availablePartySlots:Math.max(0,3-partyMembers.length),scene:mappedScene,tactical,equipment,questPayouts,magicSaleInventory,magicWishlist,merchant,playerBuild,resources,sharedEncounter,currentHitPoints:rawCharacter.currentHitPoints,maxHitPoints:rawCharacter.maxHitPoints,adventureContext,characterIdentity,combat:body.gameState?.combat??null, latestPendingSpell, concentration, spellEffects, level:Number.isInteger(rawCharacter.level)?rawCharacter.level:1, subclass:rawCharacter.subclass==='Arcane Trickster'?'Arcane Trickster':null, preparedSpells:spells, cantrips, spellSlots:safeSlots, familiar, elapsedMinutes:Number.isSafeInteger(state.elapsedMinutes)&&state.elapsedMinutes>=0?state.elapsedMinutes:0, recentEvents };
+  // Keep active party identity and decisions first: the legacy prompt bounds this JSON.
+  // Long quest/journal records must never crowd out autonomous companion context.
+  const gameState = { partyDecision,tableStrategy,partyMembers,partyInteractions,quests,campaignThreads,travelingPartySize:1+partyMembers.filter(a=>a.active).length,combatReadyPartySize:1+partyMembers.filter(a=>a.active&&a.conscious).length,availablePartySlots:Math.max(0,3-partyMembers.length),scene:mappedScene,tactical,equipment,questPayouts,magicSaleInventory,magicWishlist,merchant,playerBuild,resources,sharedEncounter,currentHitPoints:rawCharacter.currentHitPoints,maxHitPoints:rawCharacter.maxHitPoints,adventureContext,characterIdentity,combat:body.gameState?.combat??null, latestPendingSpell, concentration, spellEffects, level:Number.isInteger(rawCharacter.level)?rawCharacter.level:1, subclass:rawCharacter.subclass==='Arcane Trickster'?'Arcane Trickster':null, preparedSpells:spells, cantrips, spellSlots:safeSlots, familiar, elapsedMinutes:Number.isSafeInteger(state.elapsedMinutes)&&state.elapsedMinutes>=0?state.elapsedMinutes:0, recentEvents };
   const rawMap=body.gameState?.anchamida;
   if(characterIdentity&&rawMap&&typeof rawMap==='object'&&!Array.isArray(rawMap)){
     gameState.anchamida={

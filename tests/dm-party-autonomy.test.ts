@@ -42,6 +42,7 @@ describe('DM party independence input',()=>{
   expect(content).toContain('"classResources"');
   expect(content).toContain('Dislikes needless risks');
   expect(content).toContain('"proactive":25');
+  expect(content).toContain('"establishedIdentity":{"role":"Village healer"');
   expect(sent.instructions).toContain('The player controls nighthawk');
   expect(sent.instructions).toContain('COMPANION AUTONOMY');
  });
@@ -70,5 +71,60 @@ describe('DM party independence input',()=>{
   expect(content).toContain('"presentNames":["Mara"]');
   expect(content).toContain('Mara defended Kell at the bridge.');
   expect(sent.instructions).toContain('companions');
+ });
+ it('keeps the distinct identities of exactly three present companions without including absent allies',async()=>{
+  const fetch=setup(),res=response();
+  const state={...baseState(),sharedEncounter:null,tactical:null,
+   partyAllies:[
+    {...member,name:'Mara',classId:'cleric',currentHp:13},
+    {...member,name:'Kell',classId:'fighter',preferredRole:'defender',currentHp:12},
+    {...member,name:'Tess',classId:'ranger',preferredRole:'specialist',currentHp:8}
+   ],
+   partyInteractions:{companions:[{name:'Mara'},{name:'Kell'},{name:'Tess'},{name:'Stranger'}],
+    recentCompanionEvents:['Mara treated a traveler.','Kell warned the party about the bridge.']}};
+  const world={npcs:[
+   {name:'Mara',role:'Healer',relationship:'Trusted',notes:['Protects wounded travelers']},
+   {name:'Kell',role:'Guard',relationship:'Cautious',notes:['Prefers a shield wall']},
+   {name:'Tess',role:'Scout',relationship:'Friendly',notes:['Knows the northern trail']}
+  ]};
+  await handler({method:'POST',headers:{'x-four-keeps-access':'test-access-code-at-least-sixteen'},
+   body:{message:'Should we take the northern trail?',character,gameState:state,world}},res);
+  expect(res.statusCode).toBe(200);
+  const sent=JSON.parse(fetch.mock.calls[0][1].body);
+  const input=sent.input[0].content;
+  const stateText=input.split('AUTHORITATIVE CHARACTER AND SPELLCASTING STATE (use this over conversation claims; do not mutate):\n')[1]
+   .split('\nPLAYER CLARIFICATION')[0];
+  const gameState=JSON.parse(stateText);
+  const people=gameState.partyInteractions.presentMembers;
+  expect(people.map((x:any)=>x.name)).toEqual(['Mara','Kell','Tess']);
+  expect(people.map((x:any)=>x.establishedIdentity.notes[0])).toEqual([
+   'Protects wounded travelers','Prefers a shield wall','Knows the northern trail'
+  ]);
+  expect(people[1].preferredRole).toBe('defender');
+  expect(people[2].classId).toBe('ranger');
+  expect(sent.instructions).toContain('not interchangeable generic advice');
+  // A long campaign journal cannot evict the recruited party from the prompt.
+  const longState={...state,quests:Array.from({length:25},(_,i)=>({
+   id:'quest-'+i,title:'Long campaign quest '+i,summary:'Important history '.repeat(20),
+   objectives:[{id:'step',text:'Investigate the trail'}]
+  }))};
+  const longRes=response();
+  await handler({method:'POST',headers:{'x-four-keeps-access':'test-access-code-at-least-sixteen'},
+   body:{message:'What do my friends suggest?',character,gameState:longState,world}},longRes);
+  const longSent=JSON.parse(fetch.mock.calls[1][1].body);
+  const longInput=longSent.input[0].content;
+  expect(longInput).toContain('Knows the northern trail');
+  expect(longInput).toContain('"partyInteractions":{"presentNames":["Mara","Kell","Tess"]');
+  const reserve={...state,partyAllies:state.partyAllies.map((a:any)=>
+   a.name==='Kell'?{...a,active:false}:a.name==='Tess'?{...a,currentHp:0}:a)};
+  const second=response();
+  await handler({method:'POST',headers:{'x-four-keeps-access':'test-access-code-at-least-sixteen'},
+   body:{message:'Who is actually here?',character,gameState:reserve,world}},second);
+  const next=JSON.parse(fetch.mock.calls[2][1].body);
+  const nextText=next.input[0].content.split('AUTHORITATIVE CHARACTER AND SPELLCASTING STATE (use this over conversation claims; do not mutate):\n')[1]
+   .split('\nPLAYER CLARIFICATION')[0];
+  const present=JSON.parse(nextText).partyInteractions;
+  expect(present.presentNames).toEqual(['Mara']);
+  expect(present.presentMembers).toHaveLength(1);
  });
 });

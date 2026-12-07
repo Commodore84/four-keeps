@@ -5187,7 +5187,8 @@ test('iPhone Rogue recruits three companions naturally, plans at Table, and ente
  // An NPC should make a rules-validated independent choice, informed by
  // the Table strategy but never treated as a scripted player command.
  const panel=page.getByRole('region',{name:'Tactical battlefield'});
- if(await panel.getByRole('button',{name:'End turn'}).isVisible())await panel.getByRole('button',{name:'End turn'}).click();
+ await expect(panel.getByLabel('Combat initiative tracker')).toContainText('Nighthawk’s turn',{timeout:20000});
+ await panel.getByRole('button',{name:'End turn'}).click();
  await expect.poll(()=>tacticalTurns.length,{timeout:20000}).toBeGreaterThan(0);
  const companionIds=new Set(battle.partyAllies.map((a:any)=>a.id));
  await expect.poll(()=>new Set(tacticalTurns.filter(t=>companionIds.has(t.actor)).map(t=>t.actor)).size,{timeout:30000}).toBe(3);
