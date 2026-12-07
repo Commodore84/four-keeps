@@ -70,6 +70,7 @@ export function TablePanel({campaign,accessCode}:{campaign:Campaign|null;accessC
   </div>}
   <div aria-label="Table conversation" aria-live="polite" className="flex-1 space-y-3">
    {conversation.messages.length===0&&<p className="rounded-xl border border-white/10 bg-panel p-3 text-sm text-parchment/70">The DM is here. Ask a rules question, discuss an approach, or talk strategy with the other players.</p>}
+   {companions.length>0&&conversation.messages.every(m=>m.kind!=='player')&&<button type="button" disabled={pending} onClick={()=>setDraft('Could the other players introduce how they like to play their characters and what they hope to contribute to our group?')} className="rounded-lg border border-gold/30 px-3 py-2 text-sm text-gold disabled:opacity-40">Meet the Players</button>}
    {conversation.messages.map(m=><article key={m.id} className={m.kind==='user'?'ml-5 rounded-xl bg-gold/10 p-3':'mr-3 rounded-xl border border-white/10 bg-panel p-3'}>
     <div className="mb-1 text-xs font-semibold text-gold">{m.speaker}</div>
     <p className="whitespace-pre-wrap text-sm text-parchment">{m.text}</p>

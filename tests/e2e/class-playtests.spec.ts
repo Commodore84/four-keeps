@@ -4936,7 +4936,7 @@ test('iPhone narrative NPC invitations never recruit without the player pressing
   const body=route.request().postDataJSON();
   await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
    narration:body.opening?'A cleric named Mara stands by the old well.':'Mara has agreed to accompany you if invited.',
-   npcRecruitmentOffer:body.opening?null:{name:'Mara',classId:'cleric',willing:true},
+   npcRecruitmentOffer:body.opening?null:{name:'Mara',classId:'cleric',willing:true,reason:'Mara wants to protect the north road.'},
    newFacts:[],worldUpdates:{},combatStart:null
   })});
  });
@@ -4953,10 +4953,12 @@ test('iPhone narrative NPC invitations never recruit without the player pressing
  await page.getByLabel('Message the Dungeon Master').fill('I invite Mara after all.');
  await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
  await expect(page.getByLabel('NPC invitation')).toBeVisible();
+ await expect(page.getByLabel('NPC invitation').getByLabel('Reason for joining')).toContainText('protect the north road');
  await page.getByLabel('NPC invitation').getByRole('button',{name:'Invite to party'}).click();
  await expect.poll(async()=> (await saved(page))?.partyAllies?.length).toBe(1);
  expect((await saved(page)).partyAllies[0]).toMatchObject({name:'Mara',classId:'cleric',level:1,active:true});
  expect((await saved(page)).pendingNpcInvitation).toBeUndefined();
+ await expect.poll(async()=> (await saved(page)).journal.at(-1)?.text).toContain('Mara wants to protect the north road.');
  await page.screenshot({path:'test-results/iphone-npc-dialogue-invitation.png',fullPage:false});
 });
 

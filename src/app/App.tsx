@@ -236,6 +236,7 @@ function Adventure({ campaign, fullHistory, onToggleHistory, onAdventureChange, 
     {campaign?.pendingNpcInvitation&&<section aria-label="NPC invitation" className="rounded-xl border border-gold/40 bg-panel p-3 space-y-2">
       <p className="font-semibold text-gold">A companion offers to join</p>
       <p className="text-sm">{campaign.pendingNpcInvitation.name} · {campaign.pendingNpcInvitation.classId} · Level 1</p>
+      {campaign.pendingNpcInvitation.reason&&<p className="text-sm text-parchment/85" aria-label="Reason for joining">{campaign.pendingNpcInvitation.reason}</p>}
       <p className="text-xs text-parchment/70">The DM has confirmed willingness. You decide whether this character joins your party.</p>
       <div className="flex gap-2">
        <button type="button" className="rounded border border-gold px-3 py-2 text-gold disabled:opacity-40" disabled={saving}
