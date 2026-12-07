@@ -113,7 +113,19 @@ describe('known NPC dialogue across subsequent turns',()=>{
   expect(blocks.map(b=>b.text).join(' ').replace(/\s+/g,' ')).toBe(text.replace(/\s+/g,' '));
  });
  it('does not reveal a name that is only in engine world state',()=>{
-  const text='Harl Mesk nods. "Good. The door is there."';
+  const text='The man nods. "Good. The door is there."';
   expect(narrationBlocks(text,[]).some(block=>block.kind==='dialogue'&&block.speaker==='Harl Mesk')).toBe(false);
+ });
+});
+
+describe('historical save with visible speaker but missing known-name ledger',()=>{
+ it('renders already-visible Harl Mesk speech in the saved reply without modifying the journal',()=>{
+  const text='Harl Mesk gives you a quick once-over, taking in the bow, the cautious stance, and the fact that you arrived under your own power rather than being carried by panicked stevedores. He nods, apparently satisfied.\n\n"Good," he says. "Then I’ll keep this plain. Something’s gotten into the warehouse and it’s chewing through grain sacks and spooking the crew. Big rats, from the sound and the marks. We shut the place up as best we could after one of the lads got nipped, but the scratching hasn’t stopped."\n\nHe jerks a thumb toward the warped door. "I need the vermin dealt with so my people can get back inside. Posted pay is five gold when the job’s done. If you’re taking it, they’re in there."\n\nThe warehouse door stands a little crooked on its track with claw marks low on the boards.';
+  const blocks=narrationBlocks(text,[]);
+  expect(blocks.filter(block=>block.kind==='dialogue').map(block=>block.speaker)).toEqual(['Harl Mesk','Harl Mesk','Harl Mesk']);
+  expect(blocks.map(block=>block.text).join(' ').replace(/\s+/g,' ')).toBe(text.replace(/\s+/g,' '));
+ });
+ it('does not attribute a quoted notice to a proper name that is merely mentioned',()=>{
+  expect(narrationBlocks('The sign by Harl Mesk reads "No entry."')).toEqual([{kind:'narration',text:'The sign by Harl Mesk reads "No entry."'}]);
  });
 });
