@@ -1282,8 +1282,9 @@ test('fresh iPhone campaign Journal records encounters, people, places and read-
  await expect.poll(async()=>Boolean((await saved(page))?.encounterJournal?.some((e:any)=>e.playerAction?.includes('Mira')))).toBe(true);
  const before=JSON.stringify(await saved(page));
  await navigate(page,'Journal');
+ await page.getByRole('navigation',{name:'Journal sections'}).getByRole('button',{name:'Adventures'}).click();
  const nav=page.getByRole('navigation',{name:'Journal sections'});
- await expect(nav.getByRole('button')).toHaveCount(4);
+ await expect(nav.getByRole('button')).toHaveCount(5);
  await expect(nav.getByRole('button',{name:'Bestiary'})).toBeVisible();
  await expect(page.getByText('Level 1',{exact:true})).toBeVisible();
  const encounter=page.locator('article').filter({hasText:'Mira points toward the old bridge'}).first();
@@ -1301,6 +1302,7 @@ test('fresh iPhone campaign Journal records encounters, people, places and read-
  expect(calls).toBeGreaterThanOrEqual(2);
  await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();
  await navigate(page,'Journal');
+ await page.getByRole('navigation',{name:'Journal sections'}).getByRole('button',{name:'Adventures'}).click();
  await expect(page.locator('article').filter({hasText:'Mira points toward the old bridge'})).toHaveCount(1);
  await nav.getByRole('button',{name:'People'}).click();
  await expect(page.locator('details').filter({hasText:'Mira'}).last()).toBeVisible();

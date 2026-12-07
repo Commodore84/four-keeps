@@ -1494,17 +1494,17 @@ test('redesigned creator shows expanded sticky live summary and groups custom sk
  await expect(summary.getByRole('button',{name:/Relic Hunter.*Expand/})).toHaveAttribute('aria-expanded','false');
 });
 
-test('iPhone portrait journal keeps four equal-width section controls visible',async({page})=>{
+test('iPhone portrait journal keeps five equal-width section controls visible',async({page})=>{
  await page.setViewportSize({width:390,height:844});
  await page.goto('/four-keeps/');
  await createLegacyCampaign(page,'Mobile journal');
  await navigate(page,'Journal');
  const nav=page.getByRole('navigation',{name:'Journal sections'});
  const buttons=nav.getByRole('button');
- await expect(buttons).toHaveCount(4);
+ await expect(buttons).toHaveCount(5);
  const widths=await buttons.evaluateAll(items=>items.map(el=>Math.round(el.getBoundingClientRect().width)));
  expect(Math.max(...widths)-Math.min(...widths)).toBeLessThanOrEqual(1);
- await expect(nav.getByRole('button',{name:'Adventures'})).toHaveAttribute('aria-current','page');
+ await expect(nav.getByRole('button',{name:'Quests'})).toHaveAttribute('aria-current','page');
  await nav.getByRole('button',{name:'People'}).click();
  await expect(nav.getByRole('button',{name:'People'})).toHaveAttribute('aria-current','page');
  await nav.getByRole('button',{name:'Places'}).click();
