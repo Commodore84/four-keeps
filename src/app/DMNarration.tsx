@@ -40,6 +40,14 @@ export function narrationBlocks(text:string,knownSpeakers:readonly string[]=[]):
   const knownActor=knownSpeakers.find(name=>normalized.startsWith(name+' ')&&
    /^(?:gives|nods|looks|turns|asks|says|replies|speaks|gestures|raises|steps|points|frowns|smiles|shakes|shrugs|laughs|glances|jerks|offers|watches|answers)\b/iu.test(normalized.slice(name.length).trimStart()));
   if(knownActor)latestSpeaker=knownActor;
+  // Historical campaigns can lack a known-name ledger even when the DM
+  // explicitly names the character in narration. This name is already visible
+  // to the player in the SAME message; don't need to inspect private NPC state.
+  // Require a speaking scene later in this message before labeling quotations.
+  if(!latestSpeaker && /[“"][^”"]+[”"]/.test(text)){
+   const visibleNamedActor=normalized.match(/^([A-Z][\p{L}'’-]+(?:\s+[A-Z][\p{L}'’-]+){1,2})\s+(?:gives|nods|looks|turns|asks|says|replies|speaks|gestures|raises|steps|points|frowns|smiles|shakes|shrugs|laughs|glances|jerks|offers|watches|answers)\b/u);
+   if(visibleNamedActor)latestSpeaker=visibleNamedActor[1];
+  }
   const named=normalized.match(/^([A-Z][\p{L}'’-]*(?:\s+[A-Z][\p{L}'’-]*){0,3}):\s*([“"][\s\S]+[”"])$/u);
   if(named){latestSpeaker=named[1];blocks.push({kind:'dialogue',speaker:latestSpeaker,text:named[2]});continue;}
   // An explicit role acting as the subject makes later quotes in this same
