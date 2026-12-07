@@ -206,21 +206,10 @@ const tabs = [
 ] as const satisfies ReadonlyArray<{id:NavigationTabId;label:string;Icon:typeof House}>;
 
 function Adventure({ campaign, fullHistory, onToggleHistory, onAdventureChange, onTacticalDm, onInspectScene, onStartOpening, onRetryAction, onShopClose, onShopOpen, onShopPrepare, onShopRevise, onShopSettle, onShopDiscuss, saving, openingError, narrationSpeed, showDmRecommendations=true, development = false }: { campaign: Campaign | null; fullHistory: boolean; onToggleHistory: () => void; onAdventureChange:(next:Campaign,message:string)=>Promise<boolean>|boolean|void; onTacticalDm:(message?:string)=>Promise<void>; onInspectScene:(message:string)=>void; onStartOpening:()=>Promise<void>; onRetryAction:()=>Promise<void>; onShopClose:()=>Promise<void>; onShopOpen:()=>Promise<void>; onShopPrepare:(items:{itemId:string;quantity:number}[],merchant:import('../game/frontierShop').MerchantType)=>Promise<void>; onShopRevise:(items:{itemId:string;quantity:number}[])=>Promise<void>;onShopSettle:(confirmed:boolean)=>Promise<void>; onShopDiscuss:(items:{itemId:string;quantity:number}[],merchant:import('../game/frontierShop').MerchantType)=>Promise<void>; saving:boolean; openingError:string|null; narrationSpeed:NarrationSpeed;showDmRecommendations?:boolean; development?:boolean }) {
-  const endRef = useRef<HTMLDivElement>(null);
   const shopRef = useRef<HTMLDivElement>(null);
   useEffect(()=>{if(campaign?.merchantShopOpen && campaign.adventureSession?.site==='frontier' && campaign.adventureSession.status==='exploring')shopRef.current?.scrollIntoView({behavior:'instant',block:'start'});},[campaign?.merchantShopOpen,campaign?.adventureSession?.site,campaign?.adventureSession?.status]);
   const [seen,setSeen]=useState<string[]>(()=>{try{return JSON.parse(sessionStorage.getItem('four-keeps-narration-seen')||'[]')}catch{return []}});
   const markSeen=(id:string)=>setSeen(old=>{if(old.includes(id))return old;const next=[...old,id];sessionStorage.setItem('four-keeps-narration-seen',JSON.stringify(next));return next;});
-  const lastTurn = campaign?.journal.filter((entry) => entry.kind === 'player' || entry.kind === 'dm').at(-1)?.id;
-  const previousTurnRef = useRef(lastTurn);
-  useEffect(() => {
-    const previous = previousTurnRef.current;
-    previousTurnRef.current = lastTurn;
-    // Opening a saved adventure or returning from Map/Player must not hijack the reader's scroll.
-    if (previous && lastTurn && previous !== lastTurn && !campaign?.merchantShopOpen) {
-      endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-    }
-  }, [lastTurn, campaign?.merchantShopOpen]);
   const allTurns = campaign?.journal.filter((entry) => entry.kind === 'player' || entry.kind === 'dm') ?? [];
   const turns = fullHistory ? allTurns : allTurns.slice(-6);
   if(development)return <section className="space-y-4" aria-label="Classic adventure testing">{campaign&&<details className="rounded-xl border border-white/10 p-3" open><summary className="cursor-pointer text-sm text-gold">Classic adventure and encounter tools</summary><AdventureSessionPanel campaign={campaign} saving={saving} onChange={onAdventureChange}/></details>}</section>;
@@ -274,7 +263,6 @@ function Adventure({ campaign, fullHistory, onToggleHistory, onAdventureChange, 
       <div className="flex gap-2"><button type="button" disabled={saving||!!campaign.pendingCheck} onClick={()=>void onShopSettle(true)} className="rounded-lg bg-gold text-ink px-3 py-2">Confirm Purchase</button><button type="button" disabled={saving||!!campaign.pendingCheck} onClick={()=>void onShopSettle(false)} className="rounded-lg border px-3 py-2">Cancel Order</button></div>
     </section>}
     {campaign?.merchantShopOpen && campaign.adventureSession?.site==='frontier' && campaign.adventureSession.status==='exploring' && <div ref={shopRef}><MerchantShop showDmRecommendations={showDmRecommendations} campaign={campaign} saving={saving} onClose={onShopClose} onPrepare={onShopPrepare} onRevise={onShopRevise} onSettle={onShopSettle} onDiscuss={onShopDiscuss} onSupplyChange={onAdventureChange}/></div>}
-    <div ref={endRef}/>
   </section>;
 }
 function Party({ campaign, onRoll, onSaveRoll, onAwardXP, onLevelUp, onLevelThree, onReconcile, onUndoReconcile, onRestore, onCastSpell, onEndConcentration, onAdjustEquipment, onUpdateInventory, onSubclassChange, onUseConsumable, onUsePotion, saving, development = false }: { campaign: Campaign | null; onRoll: (skill: Skill, mode: RollMode) => void; onSaveRoll: (ability: typeof abilities[number], mode: RollMode) => void; onAwardXP: (amount: number, reason: string) => void; onLevelUp: (hpGain: number) => void; onLevelThree: (hpGain: number, cantrips: string[], spells: string[]) => void; onReconcile: () => void; onUndoReconcile: () => void; onRestore: () => void; onCastSpell: (spell: string, ritual: boolean, components: boolean, target: string) => void; onEndConcentration: () => void; onAdjustEquipment: (item:'daggers'|'arrows'|'caltrops'|'ballBearings',delta:number)=>void; onUpdateInventory:(ledger:NonNullable<Campaign['inventoryLedger']>)=>void; onSubclassChange:(next:Campaign,message:string)=>Promise<boolean>|boolean|void; onUseConsumable:(request:ConsumableRequest)=>Promise<boolean>; onUsePotion:(request:Omit<HealingPotionRequest,'rollDie'>)=>Promise<boolean>; saving: boolean; development?:boolean }) {
@@ -654,6 +642,65 @@ export function App() {
   const [hideToast, setHideToast] = useState<{hidden:boolean;detail:string}|null>(null);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [campaign, setCampaign] = useState<Campaign | null>(null);
+  const [adventureAwayFromBottom,setAdventureAwayFromBottom]=useState(false);
+  const adventureScrollReady=useRef<string|null>(null);
+  const adventureLastSeenTurn=useRef<string|null>(null);
+  const adventureShouldStick=useRef(true);
+  const historyScrollPending=useRef<boolean|null>(null);
+  const adventureLastTurn=campaign?.journal.filter(entry=>entry.kind==='player'||entry.kind==='dm').at(-1)?.id??null;
+  const adventureIsScrollable=portalScreen==='adventure'&&activeView==='adventure'&&!!campaign&&!campaign.merchantShopOpen&&campaign.combat?.status!=='initiative-set';
+  const scrollAdventureTo=(where:'top'|'bottom',behavior:ScrollBehavior='smooth')=>{
+    const el=mainScrollRef.current;
+    if(!el)return;
+    el.scrollTo({top:where==='top'?0:el.scrollHeight,behavior});
+    if(where==='bottom'){adventureShouldStick.current=true;setAdventureAwayFromBottom(false);}
+  };
+  const onAdventureScroll=()=>{
+    if(!adventureIsScrollable||historyScrollPending.current!==null)return;
+    const el=mainScrollRef.current;
+    if(!el)return;
+    const away=el.scrollHeight-el.clientHeight-el.scrollTop>72;
+    adventureShouldStick.current=!away;
+    setAdventureAwayFromBottom(away);
+  };
+  const toggleAdventureHistory=()=>{
+    const el=mainScrollRef.current;
+    historyScrollPending.current=!!el&&el.scrollHeight-el.clientHeight-el.scrollTop<=72;
+    setFullHistory(value=>!value);
+  };
+  useEffect(()=>{
+    if(!adventureIsScrollable)return;
+    const entering=adventureScrollReady.current!==campaign!.id;
+    const newTurn=adventureLastSeenTurn.current!==adventureLastTurn;
+    adventureScrollReady.current=campaign!.id;
+    adventureLastSeenTurn.current=adventureLastTurn;
+    const frame=requestAnimationFrame(()=>{
+      if(entering||(newTurn&&adventureShouldStick.current))scrollAdventureTo('bottom','instant');
+      else onAdventureScroll();
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[portalScreen,activeView,campaign?.id,adventureLastTurn,adventureIsScrollable]);
+  useEffect(()=>{
+    if(!adventureIsScrollable)return;
+    const frame=requestAnimationFrame(()=>{
+      if(historyScrollPending.current===true||adventureShouldStick.current)scrollAdventureTo('bottom','instant');
+      historyScrollPending.current=null;
+      onAdventureScroll();
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[fullHistory]);
+  // The DM may progressively reveal text after the first render. Keep the
+  // current view pinned only while the player is already reading the bottom.
+  useEffect(()=>{
+    if(!adventureIsScrollable)return;
+    const content=mainScrollRef.current?.querySelector('[aria-label="Adventure"]');
+    if(!content)return;
+    const observer=new ResizeObserver(()=>{
+      if(adventureShouldStick.current)scrollAdventureTo('bottom','instant');
+    });
+    observer.observe(content);
+    return ()=>observer.disconnect();
+  },[adventureIsScrollable,campaign?.id]);
   const sceneCharacterId=campaign?.characterIdentity?.draftId??campaign?.characterBuild?.id??campaign?.id??'default';
   const sceneNarrationKey=campaign?.id??sceneCharacterId;
   useEffect(()=>{
@@ -2243,7 +2290,7 @@ export function App() {
     catch(error){setNotice('Consumable rejected: '+String(error));return false}
     finally{setSaving(false)}
   }
-  const content = { table:<TablePanel key={campaign?.id??'none'} ref={tablePanelRef} campaign={campaign} accessCode={accessCode} onDraftChange={setTableDraft} onPendingChange={setTablePending}/>, 'magic-items': <MagicItemCompendium campaignId={campaign?.id??null} campaign={campaign} showDmRecommendations={dmEquipmentRecommendations}/>, bastion:<BastionPlace campaign={campaign} saving={saving} onChange={saveSubclassActor} onAdventure={message=>{if(message)setDraft(message);setActiveView('adventure');setNotice('');}}/>, adventure: campaign?.combat && campaign.combat.status!=='completed' ? null : <Adventure campaign={campaign} fullHistory={fullHistory} onToggleHistory={() => setFullHistory(value => !value)} onAdventureChange={saveSubclassActor} onTacticalDm={runTacticalDm} onInspectScene={text=>{setDraft(text);setNotice('');}} showDmRecommendations={dmEquipmentRecommendations} onStartOpening={startAiAdventure} onRetryAction={()=>sendToDM()} onShopClose={closeMerchantShop} onShopOpen={openMerchantShop} onShopPrepare={prepareShopPurchase} onShopRevise={reviseShopPurchase} onShopSettle={settleShopPurchase} onShopDiscuss={discussShopCart} saving={saving} openingError={openingError} narrationSpeed={narrationSpeed}/>, party: <Party campaign={campaign} saving={saving} onRoll={(skill,mode) => void saveSkillRoll(skill,mode)} onSaveRoll={(ability,mode) => void saveSavingThrow(ability,mode)} onAwardXP={(amount,reason) => void updateProgress('award',amount,reason)} onLevelUp={hp => void updateProgress('level',hp)} onLevelThree={(hp,cantrips,spells) => void updateProgress('level3',hp,'',cantrips,spells)} onReconcile={() => void updateProgress('reconcile')} onUndoReconcile={() => void updateProgress('undoReconcile')} onRestore={() => void updateProgress('restore')} onCastSpell={(spell,ritual,components,target)=>void castSpell(spell,ritual,components,target)} onEndConcentration={()=>void endConcentration()} onAdjustEquipment={(item,delta)=>void changeEquipment(item,delta)} onUpdateInventory={ledger=>void updateInventoryLedger(ledger)} onSubclassChange={saveSubclassActor} onUseConsumable={useConsumable} onUsePotion={usePotion}/> , journal: <Journal campaign={campaign}/>, map: <AnchamidaRegionMap campaign={campaign}/>, settings: <section className="space-y-4"><h2 className="font-serif text-2xl">Settings</h2><PartyTemperamentSettings campaign={campaign} saving={saving} onChange={saveSubclassActor}/><p className="text-sm text-parchment/60">Manage campaigns, backups, and Dungeon Master access below.</p></section>, development: campaign?.characterIdentity?<ImportedCharacterSheet campaign={campaign} saving={saving} onChange={saveSubclassActor} development/>:null };
+  const content = { table:<TablePanel key={campaign?.id??'none'} ref={tablePanelRef} campaign={campaign} accessCode={accessCode} onDraftChange={setTableDraft} onPendingChange={setTablePending}/>, 'magic-items': <MagicItemCompendium campaignId={campaign?.id??null} campaign={campaign} showDmRecommendations={dmEquipmentRecommendations}/>, bastion:<BastionPlace campaign={campaign} saving={saving} onChange={saveSubclassActor} onAdventure={message=>{if(message)setDraft(message);setActiveView('adventure');setNotice('');}}/>, adventure: campaign?.combat && campaign.combat.status!=='completed' ? null : <Adventure campaign={campaign} fullHistory={fullHistory} onToggleHistory={toggleAdventureHistory} onAdventureChange={saveSubclassActor} onTacticalDm={runTacticalDm} onInspectScene={text=>{setDraft(text);setNotice('');}} showDmRecommendations={dmEquipmentRecommendations} onStartOpening={startAiAdventure} onRetryAction={()=>sendToDM()} onShopClose={closeMerchantShop} onShopOpen={openMerchantShop} onShopPrepare={prepareShopPurchase} onShopRevise={reviseShopPurchase} onShopSettle={settleShopPurchase} onShopDiscuss={discussShopCart} saving={saving} openingError={openingError} narrationSpeed={narrationSpeed}/>, party: <Party campaign={campaign} saving={saving} onRoll={(skill,mode) => void saveSkillRoll(skill,mode)} onSaveRoll={(ability,mode) => void saveSavingThrow(ability,mode)} onAwardXP={(amount,reason) => void updateProgress('award',amount,reason)} onLevelUp={hp => void updateProgress('level',hp)} onLevelThree={(hp,cantrips,spells) => void updateProgress('level3',hp,'',cantrips,spells)} onReconcile={() => void updateProgress('reconcile')} onUndoReconcile={() => void updateProgress('undoReconcile')} onRestore={() => void updateProgress('restore')} onCastSpell={(spell,ritual,components,target)=>void castSpell(spell,ritual,components,target)} onEndConcentration={()=>void endConcentration()} onAdjustEquipment={(item,delta)=>void changeEquipment(item,delta)} onUpdateInventory={ledger=>void updateInventoryLedger(ledger)} onSubclassChange={saveSubclassActor} onUseConsumable={useConsumable} onUsePotion={usePotion}/> , journal: <Journal campaign={campaign}/>, map: <AnchamidaRegionMap campaign={campaign}/>, settings: <section className="space-y-4"><h2 className="font-serif text-2xl">Settings</h2><PartyTemperamentSettings campaign={campaign} saving={saving} onChange={saveSubclassActor}/><p className="text-sm text-parchment/60">Manage campaigns, backups, and Dungeon Master access below.</p></section>, development: campaign?.characterIdentity?<ImportedCharacterSheet campaign={campaign} saving={saving} onChange={saveSubclassActor} development/>:null };
   const sceneMode=activeView==='adventure'&&campaign?.combat?.status==='initiative-set';
   const sceneCombat=campaign?.combat;
   const sceneRound=sceneCombat?.round??0;
@@ -2363,6 +2410,7 @@ export function App() {
   return <div className="h-dvh overflow-hidden bg-ink text-parchment">
     <div className="mx-auto flex h-full w-full max-w-3xl flex-col overflow-hidden">
       <header className={sceneMode?'relative z-50 shrink-0 border-b border-white/10 bg-ink/95 px-3 pb-1.5 pt-[max(.45rem,env(safe-area-inset-top))] backdrop-blur':'relative z-50 shrink-0 border-b border-white/10 bg-ink/95 px-5 pb-4 pt-[max(1.2rem,env(safe-area-inset-top))] backdrop-blur'}>
+        {adventureIsScrollable&&<button type="button" aria-label="Scroll to top of conversation" onClick={()=>scrollAdventureTo('top')} className="absolute inset-x-0 top-0 z-10 h-5" title="Scroll to top"/>}
         <div className="relative top-[11px] flex min-h-[42px] items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2"><button type="button" aria-label="Open navigation menu" aria-expanded={navigationOpen} aria-controls="four-keeps-navigation" onClick={()=>setNavigationOpen(open=>!open)} className="shrink-0 rounded-lg border border-white/20 p-2 text-gold" title="Navigate"><img src="/four-keeps-emblem.svg" alt="" aria-hidden="true" className="h-[26px] w-[26px] object-contain" /></button><h1 className={sceneMode?"truncate text-base font-semibold tracking-tight text-parchment":"truncate text-xl font-semibold tracking-tight text-parchment"}>Four Keeps</h1>{campaign?.combatLab&&!sceneMode&&<span aria-label="Combat Lab session" className="ml-1 shrink-0 rounded border border-gold/35 px-1.5 py-0.5 text-[10px] font-semibold text-gold" title={'Test encounter · '+campaign.combatLab.seed}>TEST<span className="sr-only"> · Seed: {campaign.combatLab.seed}</span></span>}</div>
           {activeView==='adventure'&&campaign&&<AdventureCalendar elapsedMinutes={campaign.elapsedMinutes??0}/>}
@@ -2412,7 +2460,7 @@ export function App() {
       {hideToast&&<div role="status" aria-live="polite" className={`fixed left-4 right-4 top-28 z-50 mx-auto max-w-lg rounded-xl border-2 p-3 shadow-xl text-sm ${hideToast.hidden?'border-emerald-400 bg-emerald-950 text-emerald-100':'border-red-400 bg-red-950 text-red-100'}`}>
         <div className="flex items-start justify-between gap-3"><div><p className="font-bold">{hideToast.hidden?'Hide succeeded — Hidden':'Hide failed — Spotted'}</p><p className="mt-1 text-xs">{hideToast.detail}</p></div><button type="button" aria-label="Dismiss hide notification" onClick={()=>setHideToast(null)}>×</button></div>
       </div>}
-      <main ref={mainScrollRef} className={sceneMode?"relative min-h-0 flex-1 overflow-hidden p-0":activeView==='map'?"min-h-0 flex-1 overflow-hidden px-3 py-3":activeView==='adventure'&&campaign?.merchantShopOpen?"min-h-0 flex-1 overflow-hidden px-1 py-0":activeView==='magic-items'?"min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-0 pb-6 [-webkit-overflow-scrolling:touch]":"min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-6 pb-6 [-webkit-overflow-scrolling:touch]"} id="main-content">
+      <main ref={mainScrollRef} onScroll={onAdventureScroll} className={sceneMode?"relative min-h-0 flex-1 overflow-hidden p-0":activeView==='map'?"min-h-0 flex-1 overflow-hidden px-3 py-3":activeView==='adventure'&&campaign?.merchantShopOpen?"min-h-0 flex-1 overflow-hidden px-1 py-0":activeView==='magic-items'?"min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-0 pb-6 [-webkit-overflow-scrolling:touch]":"min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-6 pb-6 [-webkit-overflow-scrolling:touch]"} id="main-content">
 
         {sceneMode&&<div id="scene-map-host" className="absolute inset-0 z-0" aria-label="Battlefield scene"/>}
         {sceneMode&&sceneTargetName&&<div className="pointer-events-none absolute right-2 top-2 z-10 rounded-lg border border-white/30 bg-panel/85 px-2 py-1 text-[11px]" aria-label="Selected battlefield target">
@@ -3007,6 +3055,12 @@ export function App() {
           {activeView==='adventure'&&dmPendingRequests>0&&(!campaign?.characterIdentity||campaign.journal.some(entry=>entry.kind==='dm'))&&<div className="px-4 py-2"><DmActivityBar compact/></div>}
           {notice && <p role="status" className="px-4 py-2 text-xs text-gold">{notice}</p>}
           {saveStatus?.state==='failed'&&saveStatus.campaignId===campaign?.id&&<p role="alert" aria-label="Campaign save status" className="px-4 py-2 text-xs text-red-300">Save failed. Check the error message above; do not close this tab until resolved.</p>}
+        {adventureIsScrollable&&adventureAwayFromBottom&&!campaign?.combat&&
+          <div className="pointer-events-none relative z-20 h-0">
+            <button type="button" aria-label="Jump to latest conversation" title="Jump to latest" onClick={()=>scrollAdventureTo('bottom')} className="pointer-events-auto absolute bottom-2 right-6 flex h-11 w-11 items-center justify-center rounded-full border border-gold/45 bg-panel text-gold shadow-xl">
+              <ArrowDown size={21} aria-hidden="true"/>
+            </button>
+          </div>}
         {activeView !== "settings" && activeView !== "map" && activeView !== "bastion" && !(activeView==="adventure"&&(campaign?.combat||campaign?.merchantShopOpen)) && <form className={"flex items-end gap-2 bg-ink px-5 pt-1"} onSubmit={(event) => { event.preventDefault(); if(activeView==='table'){void tablePanelRef.current?.send(tableDraft);return;} void (campaign?.pendingClarification ? submitClarification() : dmMode ? submitAdventure() : saveNote()); }}>
           <label htmlFor="dm-input" className="sr-only">{activeView==='table'?'Talk to the table':'Message the Dungeon Master'}</label>
           <textarea id="dm-input" aria-label={activeView==='table'?'Talk to the table':'Message the Dungeon Master'} maxLength={activeView==='table'?1200:undefined} value={activeView==='table'?tableDraft:draft} onChange={(event) => { if(activeView==='table')setTableDraft(event.target.value);else setDraft(event.target.value);setNotice(''); }} rows={1} placeholder={activeView==='table'?'Talk to the table…':campaign ? (campaign.characterIdentity && !campaign.journal.some(entry=>entry.kind==='dm') ? 'Waiting for your opening scene…' : campaign.pendingClarification ? 'Reply to the Dungeon Master…' : dmMode ? 'What does Nighthawk do?' : 'Write a journal note…') : 'Create a campaign first'} disabled={activeView==='table'?(!campaign||tablePending):(!campaign || saving || !!campaign.pendingCheck || !!pendingAdventureSpell || !!pendingRest || (!!campaign.characterIdentity && !campaign.journal.some(entry=>entry.kind==='dm')))} className="max-h-28 min-h-11 min-w-0 flex-1 resize-none rounded-xl border border-white/20 bg-panel px-3 py-2 text-base leading-6 text-parchment placeholder:text-parchment/45 focus:border-gold focus:outline-none"/>
