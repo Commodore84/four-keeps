@@ -24,7 +24,7 @@ export function readableNarrationParagraphs(text:string,maxWords=65):string[]{
  return result;
 }
 
-export function narrationBlocks(text:string):NarrationBlock[]{
+export function narrationBlocks(text:string,knownSpeakers:readonly string[]=[]):NarrationBlock[]{
  const blocks:NarrationBlock[]=[];
  let latestSpeaker:string|undefined;
  const appendNarration=(value:string)=>{
@@ -36,6 +36,10 @@ export function narrationBlocks(text:string):NarrationBlock[]{
  // quotation in half and prevent the speech fallback from recognizing it.
  for(const raw of text.replace(/\r\n?/g,'\n').trim().split(/\n\s*\n+/).filter(Boolean)){
   const normalized=raw.replace(/\s*\n\s*/g,' ').replace(/[ \t]+/g,' ').trim();
+  // Only the player's established names can be used as named speaker captions.
+  const knownActor=knownSpeakers.find(name=>normalized.startsWith(name+' ')&&
+   /^(?:gives|nods|looks|turns|asks|says|replies|speaks|gestures|raises|steps|points|frowns|smiles|shakes|shrugs|laughs|glances|jerks|offers|watches|answers)\b/iu.test(normalized.slice(name.length).trimStart()));
+  if(knownActor)latestSpeaker=knownActor;
   const named=normalized.match(/^([A-Z][\p{L}'’-]*(?:\s+[A-Z][\p{L}'’-]*){0,3}):\s*([“"][\s\S]+[”"])$/u);
   if(named){latestSpeaker=named[1];blocks.push({kind:'dialogue',speaker:latestSpeaker,text:named[2]});continue;}
   // An explicit role acting as the subject makes later quotes in this same
@@ -112,8 +116,13 @@ export function narrationLines(text:string):string[]{
  return narrationBlocks(text).flatMap(block=>block.text.match(/\S+(?:\s+|$)/g)??[]);
 }
 
-export function DMNarration({id,text,segments,speed,animate,onComplete}:{id:string;text:string;segments?:DialogueSegment[];speed:NarrationSpeed;animate:boolean;onComplete:()=>void}){
- const blocks=useMemo(()=>segments??narrationBlocks(text),[text,segments]);
+export function DMNarration({id,text,segments,knownSpeakers=[],speed,animate,onComplete}:{id:string;text:string;segments?:DialogueSegment[];knownSpeakers?:readonly string[];speed:NarrationSpeed;animate:boolean;onComplete:()=>void}){
+ const blocks=useMemo(()=>{
+  if(segments?.some(segment=>segment.kind==='dialogue'))return segments;
+  const inferred=narrationBlocks(text,knownSpeakers);
+  // Narration-only provider output must not hide safely attributable speech.
+  return inferred.some(block=>block.kind==='dialogue')?inferred:(segments??inferred);
+ },[text,segments,knownSpeakers]);
  const container=useRef<HTMLDivElement>(null);
  const [layout,setLayout]=useState({width:0,font:'16px sans-serif'});
  const [visible,setVisible]=useState(animate&&speed!=='instant'?1:Number.POSITIVE_INFINITY);
