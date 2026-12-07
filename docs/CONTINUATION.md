@@ -450,3 +450,10 @@ User priority: **finish the regular weapons and equipment integration before mov
 - The named sandbox `four-keeps-m1-b2` was stopped; snapshot `snap_BXn75v9rby2Yn9kcrGrNSyEBSreE` preserved. No historical worktrees changed.
 - **Important:** A real-model party quality test was not possible in the sandbox: it has neither `OPENAI_API_KEY` nor the game access code. Automated tests mocked the provider and prove wiring/rules, not subjective AI personality quality. Do not claim a live-model playtest was done. Next priority is real in-game Rogue party playtesting using the authorized game UI, focusing on individual voices, unprompted exploration input and sensible autonomous tactics; fix observed issues without adding factions.
 - This documentation-only follow-up does not change the published runtime SHA.
+
+
+### Four Keeps v43 — Single Bottom Table Composer Released (2026-12-07)
+- Published runtime SHA `1a9cc36ddcfe6ece915684194e405e6d6a2be2e7`; exact-SHA GitHub release run `47846119613` passed full Vitest, TypeScript/build and all four iPhone Playwright shards with uploaded evidence. READY Vercel deployment `dpl_C1EXVDsC8JJuaSXYBPKba65ym4xA` assigned and independently verified on both `four-keeps-playtest-commodore84.vercel.app` and `four-keeps-sigma.vercel.app`.
+- Fixed duplicate inputs on the Table tab: removed TablePanel's interior textarea/form. The existing bottom Adventure message dock is now the sole Table composer when that tab is open, labelled "Talk to the table"; submits exclusively to /api/table. Independent Table and Adventure drafts, pending/disabling and existing conversation persistence remain. Meet the Players still prefills the bottom Table input, requiring deliberate Send. See `docs/SINGLE_TABLE_COMPOSER.md`.
+- Focused iPhone Table talk test and complete Rogue + 3 companions/Table/Adventure/combat test passed. Sandbox stopped with snapshot `snap_HcwD1AxAhMbzg80Jy94kZGXhv3xb`; preserve historical worktrees.
+- Next gameplay focus remains organic companion social behavior and actual live-DM four-person playtest, not factions. This doc-only follow-up does not change the runtime SHA.
