@@ -90,5 +90,22 @@ test('iPhone Adventure separates narration and speech with only player-known NPC
  await followup.getByLabel('Dungeon Master narration').click();
  await expect(followup.locator('blockquote').getByText('Harl Mesk',{exact:true})).toHaveCount(3);
  await page.screenshot({path:'test-results/iphone-known-harl-dialogue.png',fullPage:false});
+ // A historical reply may already show Harl's name while the campaign still
+ // lacks the newer known-name ledger. This must format after refresh too.
+ await page.evaluate(async()=>{
+  const db=await new Promise<IDBDatabase>((ok,bad)=>{const r=indexedDB.open('four-keeps-local');r.onsuccess=()=>ok(r.result);r.onerror=()=>bad(r.error)});
+  const rows=await new Promise<any[]>((ok,bad)=>{const r=db.transaction('campaigns','readonly').objectStore('campaigns').getAll();r.onsuccess=()=>ok(r.result);r.onerror=()=>bad(r.error)});
+  const c=rows.find(v=>v.title==='Known speakers test');if(!c)throw Error('Missing campaign');
+  c.knownNpcNames=[];
+  await new Promise<void>((ok,bad)=>{const tx=db.transaction('campaigns','readwrite');tx.objectStore('campaigns').put(c);tx.oncomplete=()=>ok();tx.onerror=()=>bad(tx.error)});
+  db.close();
+ });
+ await page.reload();
+ await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+ await page.getByRole('button',{name:'Continue Adventure'}).click();
+ const legacy=page.getByLabel('Adventure').getByRole('article').last();
+ await legacy.getByLabel('Dungeon Master narration').click();
+ await expect(legacy.locator('blockquote').getByText('Harl Mesk',{exact:true})).toHaveCount(3);
+
 
 });
