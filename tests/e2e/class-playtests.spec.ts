@@ -1,5 +1,5 @@
 import {test,expect,type Page} from '@playwright/test';
-async function navigate(page:Page,tab:'Adventure'|'Player'|'Journal'|'Map'|'Keep'|'Settings'|'Developer'){
+async function navigate(page:Page,tab:'Adventure'|'Player'|'Journal'|'Map'|'Keep'|'Settings'|'Developer'|'Table'){
  const menu=page.getByRole('button',{name:'Open navigation menu'});
  await menu.waitFor({state:'visible',timeout:2500}).catch(()=>{});
  if(await menu.count()===0){if(tab==='Settings'){await page.getByRole('button',{name:'Settings',exact:true}).click();return;}throw new Error('Navigation menu is unavailable on the portal screen');}
@@ -5079,4 +5079,121 @@ test('iPhone custom Combat Lab supports two companions and saves initial styles 
  expect(record.partyAllies.map((a:any)=>a.temperamentMode)).toEqual(['dm','custom']);
  expect(record.partyAllies[1].temperament.proactive).toBe(20);
  expect((await saved(page)).partyAllies??[]).toHaveLength(0);
+});
+
+
+test('iPhone Rogue recruits three companions naturally, plans at Table, and enters unified combat',async({page})=>{
+ test.setTimeout(150000);
+ await page.addInitScript(()=>{
+  localStorage.setItem('four-keeps-access-code','browser-test-code');
+  localStorage.setItem('four-keeps-dm-mode','on');
+ });
+ const recruits=[
+  {name:'Mara',classId:'cleric',reason:'Mara wants to protect travelers on the northern road.'},
+  {name:'Kell',classId:'fighter',reason:'Kell wants to investigate the missing caravan.'},
+  {name:'Tess',classId:'ranger',reason:'Tess knows the wilderness trail and wants to help.'}
+ ];
+ const adventureRequests:any[]=[];
+ const tacticalTurns:any[]=[];
+ await page.route('**/api/dm',async route=>{
+  const body=route.request().postDataJSON();
+  adventureRequests.push(body);
+  if(body.tacticalTurn){
+   const actor=body.gameState.tactical.active;
+   tacticalTurns.push({actor,request:body});
+   await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
+     narration:'The combatant chooses to protect the party.',tacticalActions:[
+       {kind:'action',actor,action:'Dodge'},{kind:'end',actor}
+     ]
+   })});
+   return;
+  }
+  const message=String(body.message??'');
+  const npc=recruits.find(a=>message.includes(a.name));
+  const isCombat=message.includes('ambushed');
+  await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
+   narration:body.opening?'You reach the Dasahi crossroads, where a caravan has disappeared.':
+    isCombat?'Bandits block the narrow road. Everyone draws their weapons.':
+    npc?npc.name+' offers to accompany you. '+npc.reason:
+    'Mara, Kell and Tess quietly consider the northern trail before setting out.',
+   npcRecruitmentOffer:body.opening||isCombat?null:npc?{...npc,willing:true}:null,
+   worldUpdates:npc?{npcs:[{name:npc.name,role:npc.classId,location:'Dasahi',
+     relationship:'Willing to travel',notes:[npc.reason]}]}:{},
+   combatStart:isCombat?{enemyName:'Roadside Bandits',templateId:'roadside-bandit'}:null,
+   newFacts:[]
+  })});
+ });
+ await createAndImport(page,'rogue');
+ await expect.poll(async()=> (await saved(page))?.journal?.some((e:any)=>e.id?.endsWith('-dm-opening'))).toBe(true);
+ for(const [index,npc] of recruits.entries()){
+  await page.getByLabel('Message the Dungeon Master').fill('Would '+npc.name+' join our party?');
+  await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
+  const invitation=page.getByLabel('NPC invitation');
+  await expect(invitation).toBeVisible();
+  await expect(invitation).toContainText(npc.reason);
+  expect((await saved(page)).partyAllies??[]).toHaveLength(index);
+  await invitation.getByRole('button',{name:'Invite to party'}).click();
+  await expect.poll(async()=> (await saved(page))?.partyAllies?.length).toBe(index+1);
+  await expect.poll(async()=> (await saved(page)).pendingNpcInvitation).toBeUndefined();
+ }
+ const together=await saved(page);
+ expect(together.partyAllies.map((a:any)=>a.name)).toEqual(['Mara','Kell','Tess']);
+ expect(together.world.npcs.map((n:any)=>n.name)).toEqual(expect.arrayContaining(['Mara','Kell','Tess']));
+ await page.reload();
+ await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+ await page.getByRole('button',{name:'Continue Adventure'}).click();
+ await expect.poll(async()=> (await saved(page))?.partyAllies?.filter((a:any)=>a.active).length).toBe(3);
+ await navigate(page,'Table');
+ const players=page.getByLabel('Players at the table');
+ for(const npc of recruits)await expect(players).toContainText(npc.name+"'s Player");
+ await expect(page.getByRole('button',{name:'Meet the Players'})).toBeVisible();
+ let tableCalls=0;
+ await page.route('**/api/table',async route=>{
+  tableCalls++;
+  const body=route.request().postDataJSON();
+  expect(body.companions.map((a:any)=>a.name)).toEqual(['Mara','Kell','Tess']);
+  for(const npc of recruits)expect(body.companions.find((a:any)=>a.name===npc.name).identity.notes).toContain(npc.reason);
+  const replies=tableCalls===1?
+   recruits.map(npc=>({speaker:npc.name+"'s Player",text:'I play '+npc.name+'. I can help on the road.'})):
+   [{speaker:"Mara's Player",text:'I would stay near anyone injured.'},
+    {speaker:"Kell's Player",text:'I will protect the front, but adjust if the road changes.'}];
+  await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
+   replies,plan:tableCalls===1?'':'Scout quietly, then protect the caravan'
+  })});
+ });
+ await page.getByRole('button',{name:'Meet the Players'}).click();
+ await expect(page.getByRole('textbox',{name:'Talk to the table'})).toContainText('introduce');
+ await page.getByRole('button',{name:'Send to Table'}).click();
+ await expect(page.getByText('I play Tess. I can help on the road.')).toBeVisible();
+ await page.getByRole('textbox',{name:'Talk to the table'}).fill('Should we scout the road before crossing?');
+ await page.getByRole('button',{name:'Send to Table'}).click();
+ await expect(page.getByText('Scout quietly, then protect the caravan')).toBeVisible();
+ await navigate(page,'Adventure');
+ await page.getByLabel('Message the Dungeon Master').fill('We follow the agreed plan toward the northern road.');
+ await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
+ await expect.poll(()=>adventureRequests.some(x=>String(x.message).includes('agreed plan'))).toBe(true);
+ const partyRequest=adventureRequests.find(x=>String(x.message).includes('agreed plan'));
+ expect(partyRequest.gameState.tableStrategy).toBe('Scout quietly, then protect the caravan');
+ expect(partyRequest.gameState.partyAllies.filter((a:any)=>a.active).map((a:any)=>a.name)).toEqual(['Mara','Kell','Tess']);
+ expect(partyRequest.gameState.partyInteractions.companions.map((a:any)=>a.name)).toEqual(['Mara','Kell','Tess']);
+ await page.getByLabel('Message the Dungeon Master').fill('We are ambushed by bandits on the roadside!');
+ await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
+ await expect(page.getByRole('button',{name:'Roll initiative and begin combat'})).toBeVisible();
+ await page.getByRole('button',{name:'Roll initiative and begin combat'}).click();
+ await expect.poll(async()=> (await saved(page))?.companionEncounter?.phaseThree?.scenario?.actors?.filter((a:any)=>a.side==='allies').length).toBe(3);
+ const battle=await saved(page);
+ for(const npc of recruits)expect(battle.companionEncounter.participants[battle.partyAllies.find((a:any)=>a.name===npc.name).id]).toBeDefined();
+ expect(battle.combat).toBeUndefined();
+ // An NPC should make a rules-validated independent choice, informed by
+ // the Table strategy but never treated as a scripted player command.
+ const panel=page.getByRole('region',{name:'Tactical battlefield'});
+ if(await panel.getByRole('button',{name:'End turn'}).isVisible())await panel.getByRole('button',{name:'End turn'}).click();
+ await expect.poll(()=>tacticalTurns.length,{timeout:20000}).toBeGreaterThan(0);
+ const companionIds=new Set(battle.partyAllies.map((a:any)=>a.id));
+ await expect.poll(()=>new Set(tacticalTurns.filter(t=>companionIds.has(t.actor)).map(t=>t.actor)).size,{timeout:30000}).toBe(3);
+ const companionDecision=tacticalTurns.find(t=>companionIds.has(t.actor));
+ expect(companionDecision).toBeDefined();
+ expect(companionDecision.request.gameState.tableStrategy).toBe('Scout quietly, then protect the caravan');
+ expect(companionDecision.request.gameState.partyDecision.actorId).toBe(companionDecision.actor);
+ await page.screenshot({path:'test-results/iphone-four-person-organic-party.png',fullPage:false});
 });
