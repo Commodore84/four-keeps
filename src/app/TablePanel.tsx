@@ -5,9 +5,14 @@ import {readTableConversation,saveTableConversation,sanitizeTableConversation,ty
 
 type TableReply={speaker:string;text:string};
 function rosterFor(campaign:Campaign){
- return (campaign.partyAllies??[]).filter(a=>a.active).slice(0,3).map(a=>({
-  name:a.name,classId:a.classId??a.profile,role:a.preferredRole??'any',temperament:a.temperament??null
- }));
+ return (campaign.partyAllies??[]).filter(a=>a.active).slice(0,3).map(a=>{
+  const known=campaign.world?.npcs.find(n=>n.name.toLowerCase()===a.name.toLowerCase());
+  return {
+    name:a.name,classId:a.classId??a.profile,role:a.preferredRole??'any',
+    temperament:a.temperamentMode==='custom'?a.temperament??null:null,
+    identity:known?{role:known.role,relationship:known.relationship,notes:known.notes.slice(0,4)}:null
+  };
+ });
 }
 function createMessage(kind:TableMessage['kind'],speaker:string,text:string):TableMessage{
  return {id:crypto.randomUUID(),kind,speaker,text};
