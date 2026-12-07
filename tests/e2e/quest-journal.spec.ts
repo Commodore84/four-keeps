@@ -20,6 +20,9 @@ test('quest journal shows saved objectives after reload on iPhone',async({page})
   const records=await new Promise<any[]>((ok,bad)=>{const r=db.transaction('campaigns','readonly').objectStore('campaigns').getAll();r.onsuccess=()=>ok(r.result);r.onerror=()=>bad(r.error)});
   const c=records.find(v=>v.title==='Quest journal proof');
   if(!c)throw Error('Campaign missing');
+  c.world={...(c.world??{npcs:[],places:[],clues:[],quests:[]}),npcs:[{id:'mira',name:'Mira',role:'Guard',location:'Dasahi',relationship:'friendly',notes:['Agreed to repair the bridge']}]};
+  c.campaignThreads=[{id:'bridge-accord',title:'Bridge Accord',summary:'The agreement with Mira',status:'open',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()}];
+  c.campaignConsequences=[{id:'promise',threadId:'bridge-accord',subjectKind:'npc',subjectId:'mira',detail:'Mira has agreed to repair the crossing',sourceActionId:'decision-1',createdAt:new Date().toISOString()}];
   c.quests=[{id:'missing-caravan',title:'The Missing Caravan',kind:'side',summary:'Investigate the road',status:'active',objectives:[{id:'trail',text:'Find the trail',complete:true},{id:'report',text:'Report the discovery',complete:false}],promisedReward:'50 GP',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()}];
   await new Promise<void>((ok,bad)=>{const tx=db.transaction('campaigns','readwrite');tx.objectStore('campaigns').put(c);tx.oncomplete=()=>ok();tx.onerror=()=>bad(tx.error)});
   db.close();
@@ -29,6 +32,9 @@ test('quest journal shows saved objectives after reload on iPhone',async({page})
  await page.getByRole('button',{name:'Continue Adventure'}).click();
  await navigate('Journal');
  await expect(page.getByRole('button',{name:'Quests',exact:true})).toBeVisible();
+ await page.getByText('Campaign Threads (1)').click();
+ await expect(page.getByText('Bridge Accord')).toBeVisible();
+ await expect(page.getByText('Mira has agreed to repair the crossing')).toBeVisible();
  await page.getByText('The Missing Caravan').click();
  await expect(page.getByText('Report the discovery')).toBeVisible();
  await expect(page.getByText('Promised Reward: 50 GP',{exact:false})).toBeVisible();
