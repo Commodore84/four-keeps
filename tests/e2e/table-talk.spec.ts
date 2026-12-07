@@ -1,0 +1,42 @@
+import {test,expect} from '@playwright/test';
+test.use({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+test('Table is a separate persistent out-of-character conversation with the same adventure',async({page})=>{
+ await page.goto('/four-keeps/');
+ await page.getByRole('button',{name:'Settings',exact:true}).click();
+ const navigate=async(label:string)=>{
+  const menu=page.getByRole('button',{name:'Open navigation menu'});
+  if(await menu.getAttribute('aria-expanded')!=='true')await menu.click();
+  await page.getByRole('navigation',{name:'Primary navigation'}).getByRole('button',{name:label,exact:true}).click();
+ };
+ await navigate('Developer');
+ const development=page.getByLabel('Development section');
+ if(!(await development.getByLabel('Legacy campaign creation').isVisible()))await development.locator('summary').first().click();
+ await development.getByLabel('Legacy campaign creation').getByLabel('New campaign name').fill('Table Talk Test');
+ await development.getByLabel('Legacy campaign creation').getByRole('button',{name:'New',exact:true}).click();
+ await navigate('Table');
+ await expect(page.getByRole('heading',{name:'Table',exact:true})).toBeVisible();
+ await expect(page.getByText('Out of character. Discuss strategy and rules without advancing the adventure.')).toBeVisible();
+ await expect(page.getByText('No companions yet.')).toBeVisible();
+ await page.route('**/api/table',async route=>{
+  const post=route.request().postDataJSON();
+  expect(post.message).toBe('What should our approach be?');
+  expect(post.companions).toHaveLength(0);
+  await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({replies:[{speaker:'DM',text:'You can discuss the approach before taking action.'}],plan:'Scout the entrance before advancing'})});
+ });
+ // Stub the locally configured access code in the app settings and let the page use it.
+ await navigate('Settings');
+ await page.getByRole('checkbox',{name:'AI Dungeon Master mode'}).check();
+ await page.getByLabel('Game access code').fill('test-access-code-that-is-long');
+ await navigate('Table');
+ await page.getByRole('textbox',{name:'Talk to the table'}).fill('What should our approach be?');
+ await page.getByRole('button',{name:'Send to Table'}).click();
+ await expect(page.getByText('You can discuss the approach before taking action.')).toBeVisible();
+ await expect(page.getByText('Scout the entrance before advancing')).toBeVisible();
+ await navigate('Adventure');
+ await navigate('Table');
+ await expect(page.getByText('You can discuss the approach before taking action.')).toBeVisible();
+ await page.reload();
+ await page.getByRole('button',{name:/Continue Adventure/}).click();
+ await navigate('Table');
+ await expect(page.getByText('Scout the entrance before advancing')).toBeVisible();
+});

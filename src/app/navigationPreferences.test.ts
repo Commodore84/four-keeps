@@ -14,6 +14,11 @@ describe('hamburger navigation preferences',()=>{
    expect(order).toContain('settings');
    expect(order).toContain('development');
  });
+ it('inserts Table after Adventure in an older saved hamburger order',()=>{
+   const old=['home','adventure','party','bastion','journal','magic-items','map','settings','development'];
+   const upgraded=sanitizeNavigationOrder(old);
+   expect(upgraded.slice(0,4)).toEqual(['home','adventure','table','party']);
+ });
  it('moves any tab, including Home, without losing entries',()=>{
    const first=moveNavigationItem(undefined,'home',1);
    expect(first.slice(0,2)).toEqual(['adventure','home']);
