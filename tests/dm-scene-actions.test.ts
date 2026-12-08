@@ -17,7 +17,7 @@ function setup(output:any){
  vi.stubEnv('FOUR_KEEPS_ACCESS_CODE','test-access-code-at-least-sixteen');
  vi.stubEnv('OPENAI_API_KEY','test-key-not-a-credential');
  const fetch=vi.fn(async()=>({ok:true,json:async()=>({status:'completed',
-  output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(output)}]}]})}));
+  output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({...output,narrationSegments:output.narrationSegments??[{kind:'narration',text:output.narration}]})}]}]})}));
  vi.stubGlobal('fetch',fetch);return fetch;
 }
 it('sends the saved scene to the DM and allows an explicit move only with player movement intent',async()=>{

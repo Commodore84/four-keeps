@@ -33,7 +33,7 @@ describe('opening request safe diagnostics',()=>{
  });
  it('classifies malformed provider response and permits a later retry',async()=>{
   let count=0;
-  setup(vi.fn(async()=>{count++;return count===1?{ok:true,json:async()=>{throw new SyntaxError('bad');}}:{ok:true,json:async()=>({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({narration:'Dasahi awakens at dawn.'})}]}]})};}));
+  setup(vi.fn(async()=>{count++;return count===1?{ok:true,json:async()=>{throw new SyntaxError('bad');}}:{ok:true,json:async()=>({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({narrationSegments:[{kind:'narration',text:'Dasahi awakens at dawn.'}]})}]}]})};}));
   const first=res(),second=res();await handler(request(),first);await handler(request(),second);
   expect(first.body.code).toBe('provider_invalid_json');expect(second.statusCode).toBe(200);expect(second.body.narration).toContain('Dasahi');
  });

@@ -14,7 +14,7 @@ function setup(npcRecruitmentOffer:any){
  vi.stubEnv('OPENAI_API_KEY','test-key-not-a-credential');
  const fetch=vi.fn(async()=>({ok:true,json:async()=>({status:'completed',
   output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({
-   narration:'Mara agrees to consider joining.',npcRecruitmentOffer})}]}]})}));
+   narration:'Mara agrees to consider joining.',narrationSegments:[{kind:'narration',text:'Mara agrees to consider joining.'}],npcRecruitmentOffer})}]}]})}));
  vi.stubGlobal('fetch',fetch);
  return fetch;
 }

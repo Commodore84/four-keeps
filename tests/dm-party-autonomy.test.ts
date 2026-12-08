@@ -13,7 +13,7 @@ function setup(){
  vi.stubEnv('OPENAI_API_KEY','test-key-not-a-credential');
  const fetch=vi.fn(async()=>({ok:true,json:async()=>({status:'completed',
   output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({
-   narration:'Mara acts on her own judgment.',tacticalActions:[{kind:'end',actor:'ally-23456'}]})}]}]})}));
+   narration:'Mara acts on her own judgment.',narrationSegments:[{kind:'narration',text:'Mara acts on her own judgment.'}],tacticalActions:[{kind:'end',actor:'ally-23456'}]})}]}]})}));
  vi.stubGlobal('fetch',fetch);return fetch;
 }
 const baseState=()=>({characterIdentity:{name:'Nighthawk',classId:'rogue'},partyAllies:[member],

@@ -4,7 +4,7 @@ afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals();});
 function response(){return {code:0,body:null as any,setHeader:vi.fn(),status(code:number){this.code=code;return this;},json(body:any){this.body=body;return this;}};}
 function setup(output:any,status='completed',partType='output_text'){
  vi.stubEnv('FOUR_KEEPS_ACCESS_CODE','test-access-code-at-least-sixteen');vi.stubEnv('OPENAI_API_KEY','test-key-not-a-credential');
- const fetch=vi.fn(async()=>({ok:true,json:async()=>({status,output:[{type:'message',content:[{type:partType,text:JSON.stringify(output)}]}]})}));vi.stubGlobal('fetch',fetch);return fetch;
+ const fetch=vi.fn(async()=>({ok:true,json:async()=>({status,output:[{type:'message',content:[{type:partType,text:JSON.stringify({...output,...(typeof output?.narration==='string'&&!output.narrationSegments?{narrationSegments:[{kind:'narration',text:output.narration}]}:{})})}]}]})}));vi.stubGlobal('fetch',fetch);return fetch;
 }
 const character={scores:{str:8,dex:16,con:14,int:14,wis:12,cha:10},proficiencyBonus:2,proficientSkills:['Stealth'],expertiseSkills:['Stealth'],resources:{'Second Wind':{maximum:2,used:1}},currentHitPoints:7,maxHitPoints:12};
 const req=(body:any)=>({method:'POST',headers:{'x-four-keeps-access':'test-access-code-at-least-sixteen'},body});
