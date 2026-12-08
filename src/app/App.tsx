@@ -47,7 +47,7 @@ import {MerchantShop} from './MerchantShop';
 import {MagicItemCompendium} from './MagicItemCompendium';
 import {magicWishlistNames} from '../game/magicWishlist';
 import {confirmCitySupplyOrder,isSupplierBrowseRequest} from '../game/merchantSupply';
-import {DMNarration,type NarrationSpeed} from './DMNarration';
+import {DMNarration,visibleSpeakerNames,type NarrationSpeed} from './DMNarration';
 import {AdventureCalendar} from './AdventureCalendar';
 import {DmActivityBar} from './DmActivityBar';
 import {advanceProvisionsClock} from '../game/provisionsClock';
@@ -248,7 +248,7 @@ function Adventure({ campaign, fullHistory, onToggleHistory, onAdventureChange, 
 
     {turns.map((entry) => <article key={entry.id} className={entry.kind === 'player' ? 'ml-8 rounded-xl border border-gold/30 bg-gold/10 p-4' : 'mr-3 rounded-xl border border-white/10 bg-panel p-5'}>
       <p className="eyebrow">{entry.kind === 'player' ? (campaign?.characterIdentity?.name??'Nighthawk') : 'Dungeon Master'}</p>
-      {entry.kind==='dm'?<DMNarration key={entry.id} id={entry.id} text={sanitizeMerchantNarration(entry.text).text} segments={entry.segments} knownSpeakers={campaign?.knownNpcNames??[]} speed={narrationSpeed} animate={!seen.includes(entry.id)} onComplete={()=>markSeen(entry.id)}/>:<p className="mt-2 whitespace-pre-wrap leading-7 text-parchment/90">{entry.text}</p>}
+      {entry.kind==='dm'?<DMNarration key={entry.id} id={entry.id} text={sanitizeMerchantNarration(entry.text).text} segments={entry.segments} knownSpeakers={[...(campaign?.knownNpcNames??[]),...visibleSpeakerNames(allTurns,allTurns.indexOf(entry))]} speed={narrationSpeed} animate={!seen.includes(entry.id)} onComplete={()=>markSeen(entry.id)}/>:<p className="mt-2 whitespace-pre-wrap leading-7 text-parchment/90">{entry.text}</p>}
     </article>)}
     {campaign && merchantBrowseInvitationAvailable(campaign) && <div aria-label="Shop invitation" className="flex items-center justify-between gap-2 rounded-lg border border-gold/25 bg-panel/80 px-3 py-2"><span className="min-w-0 truncate text-xs text-parchment/70">{merchantStoreLabel(campaign)}</span><button type="button" disabled={saving} onClick={()=>void onShopOpen()} className="shrink-0 rounded-md bg-gold px-3 py-2 text-sm font-semibold text-ink">Browse Shop</button></div>}
     {campaign?.explorationScene?.visible && campaign.explorationScene.location===campaign.location && !campaign.combat && !campaign.adventureSession?.pendingEncounter && <ExplorationSceneMap scene={campaign.explorationScene} onInspect={onInspectScene}
