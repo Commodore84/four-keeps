@@ -133,5 +133,35 @@ test('iPhone Adventure separates narration and speech with only player-known NPC
  await page.screenshot({path:'test-results/iphone-mara-vell-dialogue.png',fullPage:false});
 
 
+ // V44 canonical blocks must survive persistence and must not be reparsed.
+ // One turn includes multiple speakers, narration interruption, and long speech.
+ await page.evaluate(async()=>{
+  const db=await new Promise<IDBDatabase>((ok,bad)=>{const r=indexedDB.open('four-keeps-local');r.onsuccess=()=>ok(r.result);r.onerror=()=>bad(r.error)});
+  const rows=await new Promise<any[]>((ok,bad)=>{const r=db.transaction('campaigns','readonly').objectStore('campaigns').getAll();r.onsuccess=()=>ok(r.result);r.onerror=()=>bad(r.error)});
+  const c=rows.find(v=>v.title==='Known speakers test');if(!c)throw Error('Missing campaign');
+  const parts=[
+   {kind:'narration',text:'Mara Vell points to the road.',canonical:true},
+   {kind:'dialogue',speaker:'Mara Vell',text:'“First, we need supplies.\n\nSecond, we should travel before sunset.”',canonical:true},
+   {kind:'narration',text:'Harl Mesk closes the ledger.',canonical:true},
+   {kind:'dialogue',speaker:'Harl Mesk',text:'“Agreed.”',canonical:true},
+   {kind:'narration',text:'Outside, rain begins.',canonical:true}
+  ];
+  c.knownNpcNames=['Mara Vell','Harl Mesk'];
+  c.journal=[{id:'canonical-v44',kind:'dm',createdAt:new Date().toISOString(),text:parts.map(x=>x.text).join(' '),segments:parts}];
+  await new Promise<void>((ok,bad)=>{const tx=db.transaction('campaigns','readwrite');tx.objectStore('campaigns').put(c);tx.oncomplete=()=>ok();tx.onerror=()=>bad(tx.error)});
+  db.close();
+ });
+ await page.reload();
+ await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+ await page.getByRole('button',{name:'Continue Adventure'}).click();
+ const canonical=page.getByLabel('Adventure').getByRole('article').last();
+ await canonical.getByLabel('Dungeon Master narration').click();
+ await expect(canonical.locator('blockquote')).toHaveCount(2);
+ await expect(canonical.locator('blockquote').first().getByText('Mara Vell',{exact:true})).toBeVisible();
+ await expect(canonical.locator('blockquote').last().getByText('Harl Mesk',{exact:true})).toBeVisible();
+ await expect(canonical.getByText('Outside, rain begins.')).toBeVisible();
+ await page.screenshot({path:'test-results/iphone-v44-canonical-dialogue.png',fullPage:false});
+
+
 
 });

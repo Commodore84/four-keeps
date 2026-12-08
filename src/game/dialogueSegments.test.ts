@@ -39,3 +39,41 @@ describe('knowledge-gated dialogue',()=>{
   const c=initial();expect(attachDialogueSegments(c,[{kind:'narration',text:'Wrong'}],'Real text',c.world,{})).toBe(c);
  });
 });
+
+describe('v44 multi-turn speaker continuity',()=>{
+ it('keeps Mara Vell and a merchant distinct across narration, introductions and future turns',()=>{
+  const base=newCampaign('Speaker persistence');
+  const update={npcs:[
+   {name:'Mara Vell',role:'Woman',location:'Dasahi',relationship:'Friendly',notes:[]},
+   {name:'Harl Mesk',role:'Merchant',location:'Dasahi',relationship:'Neutral',notes:[]}
+  ]};
+  const segments=[
+   {kind:'narration',text:'A woman sets down the parcel.'},
+   {kind:'dialogue',speakerRole:'Woman',speakerName:'Mara Vell',text:'“I can help.”'},
+   {kind:'dialogue',speakerRole:'Woman',speakerName:'Mara Vell',text:'“I am Mara Vell.”',revealsName:true},
+   {kind:'narration',text:'The merchant leans over the counter.'},
+   {kind:'dialogue',speakerRole:'Merchant',speakerName:'Harl Mesk',text:'“I am Harl Mesk.”',revealsName:true},
+   {kind:'dialogue',speakerRole:'Woman',speakerName:'Mara Vell',text:'“We should leave before dusk.”'}
+  ];
+  const narration=segments.map(x=>x.text).join(' ');
+  const saved=attachDialogueSegments({...base,journal:[{id:'reply',kind:'dm',text:narration,createdAt:'2026-12-07'}]},
+   segments,narration,base.world,update);
+  expect(saved.journal[0].segments?.filter(x=>x.kind==='dialogue').map(x=>x.speaker))
+   .toEqual(['Woman','Woman','Merchant','Mara Vell']);
+  expect(saved.knownNpcNames).toContain('Mara Vell');
+  expect(saved.knownNpcNames).toContain('Harl Mesk');
+  const next=[{kind:'dialogue',speakerRole:'Woman',speakerName:'Mara Vell',text:'“Still here?”'},
+   {kind:'narration',text:'A door swings shut.'},
+   {kind:'dialogue',speakerRole:'Merchant',speakerName:'Harl Mesk',text:'“Yes.”'}];
+  expect(resolveDialogueSegments(next,next.map(x=>x.text).join(' '),mergeWorld(base.world,update),{},saved.knownNpcNames)
+   ?.filter(x=>x.kind==='dialogue').map(x=>x.speaker)).toEqual(['Mara Vell','Harl Mesk']);
+  expect(isCampaign(JSON.parse(JSON.stringify(saved)))).toBe(true);
+ });
+ it('binds supplied persistent NPC IDs to world records and rejects identity spoofing',()=>{
+  const world=mergeWorld(undefined,{npcs:[{name:'Mara Vell',role:'Scout',location:'Dasahi',relationship:'Friendly',notes:[]}]});
+  const id=world.npcs[0].id;
+  const dialogue=[{kind:'dialogue',speakerId:id,speakerName:'Mara Vell',speakerRole:'Woman',text:'“Over here.”'}];
+  expect(resolveDialogueSegments(dialogue,'“Over here.”',world,{},['Mara Vell'])?.[0].speaker).toBe('Mara Vell');
+  expect(resolveDialogueSegments([{...dialogue[0],speakerName:'Impostor'}],'“Over here.”',world,{},['Mara Vell'])).toBeUndefined();
+ });
+});

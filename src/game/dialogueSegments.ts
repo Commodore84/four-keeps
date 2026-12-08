@@ -1,8 +1,8 @@
 import type {Campaign} from './campaign';
 import type {WorldState} from './world';
 
-export type DialogueSegment={kind:'narration'|'dialogue';text:string;speaker?:string};
-type RawSegment={kind:string;text:string;speakerName?:string;speakerRole?:string;revealsName?:boolean};
+export type DialogueSegment={kind:'narration'|'dialogue';text:string;speaker?:string;canonical?:true};
+type RawSegment={kind:string;text:string;speakerName?:string;speakerRole?:string;speakerId?:string;revealsName?:boolean};
 const clean=(v:unknown,max:number):v is string=>typeof v==='string'&&v.length>0&&v.length<=max&&v.trim()===v;
 const normalized=(text:string)=>text.replace(/\s+/g,' ').trim();
 const safeRole=(role:unknown)=>clean(role,70)&&!/(?:^|\s)(?:fighter|cleric|ranger|elf|dwarf|human|rogue|paladin|wizard|bard|sorcerer|warlock|monk|druid|barbarian)(?:$|\s)/i.test(role)?role:'Speaker';
@@ -24,11 +24,15 @@ export function resolveDialogueSegments(raw:unknown,narration:string,
    ((updates as {npcs:{name?:unknown}[]}).npcs).filter(x=>clean(x?.name,80)).map(x=>String(x.name).toLocaleLowerCase()):[]);
  const result:DialogueSegment[]=[];
  for(const x of raw as RawSegment[]){
-  if(x.kind==='narration'){result.push({kind:'narration',text:x.text});continue;}
+  if(x.kind==='narration'){result.push({kind:'narration',text:x.text,canonical:true});continue;}
   const role=safeRole(x.speakerRole);
-  const proposed=typeof x.speakerName==='string'?x.speakerName:'';
+  const storedNpc=x.speakerId?(known?.npcs??[]).find(n=>n.id===x.speakerId):undefined;
+  // A persistent identity is resolved against authoritative NPC records.
+  // The provider cannot reassign an established ID by supplying a new caption.
+  const proposed=storedNpc?.name??(typeof x.speakerName==='string'?x.speakerName:'');
+  if(storedNpc&&x.speakerName&&x.speakerName!==storedNpc.name)return undefined;
   const isKnown=proposed&&established.has(proposed.toLocaleLowerCase());
-  result.push({kind:'dialogue',text:x.text,speaker:isKnown?proposed:role});
+  result.push({kind:'dialogue',text:x.text,speaker:isKnown?proposed:role,canonical:true});
   // A newly named character is identified only if they explicitly tell the
   // player their name in this line and the DM records that NPC in world updates.
   if(proposed&&newlyReported.has(proposed.toLocaleLowerCase())&&x.revealsName===true&&

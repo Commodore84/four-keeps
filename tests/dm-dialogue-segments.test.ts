@@ -13,7 +13,7 @@ describe('DM dialogue output',()=>{
   vi.stubEnv('FOUR_KEEPS_ACCESS_CODE','test-access-code-at-least-sixteen');
   vi.stubEnv('OPENAI_API_KEY','test-provider-key');
   const narration=intro.map(x=>x.text).join(' ');
-  const payload={narration,narrationSegments:intro,newFacts:['Met Harl Mesk'],
+  const payload={narrationSegments:intro,newFacts:['Met Harl Mesk'],
    worldUpdates:{npcs:[{name:'Harl Mesk',role:'Merchant',location:'Dasahi',relationship:'Neutral',notes:[]}]}};
   const fetch=vi.fn(async()=>({ok:true,json:async()=>({status:'completed',output:[{
    type:'message',content:[{type:'output_text',text:JSON.stringify(payload)}]
@@ -30,9 +30,9 @@ describe('DM dialogue output',()=>{
   expect(res.body.narration).toBe(narration);
   const sent=JSON.parse(fetch.mock.calls[0][1].body);
   expect(sent.instructions).toContain('DIALOGUE RENDERING');
-  expect(sent.instructions).toContain('Do not fabricate names');
+  expect(sent.instructions).toContain('REQUIRED RESPONSE CONTRACT');
  });
- it('drops malformed speaker segments instead of trusting arbitrary model text',async()=>{
+ it('rejects malformed speaker segments before state changes',async()=>{
   vi.stubEnv('FOUR_KEEPS_ACCESS_CODE','test-access-code-at-least-sixteen');
   vi.stubEnv('OPENAI_API_KEY','test-provider-key');
   const fetch=vi.fn(async()=>({ok:true,json:async()=>({status:'completed',output:[{
@@ -47,8 +47,7 @@ describe('DM dialogue output',()=>{
     proficiencyBonus:2,proficientSkills:['Stealth'],currentHitPoints:10,maxHitPoints:10},
     gameState:{characterIdentity:{name:'Nighthawk',classId:'rogue'},partyAllies:[]},
     world:{npcs:[],places:[],clues:[],quests:[]}}},res);
-  expect(res.statusCode).toBe(200);
-  expect(res.body.narrationSegments).toBeUndefined();
-  expect(res.body.narration).toBe('Someone speaks.');
+  expect(res.statusCode).toBeGreaterThanOrEqual(400);
+  expect(res.body.error).toMatch(/structured narration/i);
  });
 });

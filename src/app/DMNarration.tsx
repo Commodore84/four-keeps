@@ -171,6 +171,8 @@ export function narrationLines(text:string):string[]{
 
 export function DMNarration({id,text,segments,knownSpeakers=[],speed,animate,onComplete}:{id:string;text:string;segments?:DialogueSegment[];knownSpeakers?:readonly string[];speed:NarrationSpeed;animate:boolean;onComplete:()=>void}){
  const blocks=useMemo(()=>{
+  if(segments?.length&&segments.every(segment=>segment.canonical===true))return segments;
+  // Older v43 segments were advisory and can contain incorrectly inferred speakers.
   const quoted=quotedSpeechBlocks(text,knownSpeakers);
   // Previously verified structured speech takes precedence over generic role
   // guesses. Explicit player-visible person names, however, supersede stale
