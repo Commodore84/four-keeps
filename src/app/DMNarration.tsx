@@ -24,6 +24,51 @@ export function readableNarrationParagraphs(text:string,maxWords=65):string[]{
  return result;
 }
 
+/**
+ * Recover explicit, player-visible NPC names from earlier dialogue. This is
+ * presentation-only: never consult hidden world NPC records or mutate saves.
+ */
+export function visibleSpeakerNames(journal:readonly {kind:string;text:string}[],before:number):string[]{
+ const result=new Set<string>();
+ const name=/\b(?:my name is|i(?:'|’| a)m|call me)\s+([A-Z][\p{L}'’-]+(?:\s+[A-Z][\p{L}'’-]+){1,2})\b/giu;
+ for(const entry of journal.slice(0,before)){
+  if(entry.kind!=='dm')continue;
+  for(const match of entry.text.matchAll(name))result.add(match[1]);
+ }
+ return [...result];
+}
+
+/**
+ * Quoted speech is a text presentation rule, not an optional AI formatting
+ * hint. Parse the original text even when a saved message has stale segments.
+ * Only assign a named speaker if their name is in player-visible text or the
+ * player-known speaker list.
+ */
+export function quotedSpeechBlocks(text:string,knownSpeakers:readonly string[]):NarrationBlock[]|null{
+ const quote=/"[^"]+"|“[\s\S]*?”/gu;
+ const quotes=[...text.matchAll(quote)];
+ if(!quotes.length)return null;
+ const firstQuote=quotes[0].index??0;
+ const before=text.slice(0,firstQuote);
+ const actorVerb='studies|gives|nods|looks|turns|asks|says|replies|speaks|gestures|raises|steps|points|frowns|smiles|shakes|shrugs|laughs|glances|jerks|offers|watches|answers|sets|leans|smirks|grins|tilts|regards|eyes|examines|considers';
+ const namedActor=before.match(new RegExp('(?:^|[.!?]\\s+)([A-Z][\\p{L}’\\x27-]+(?:\\s+[A-Z][\\p{L}’\\x27-]+){1,2})\\s+(?:'+actorVerb+')\\b','u'));
+ const roleActor=before.match(/(?:^|[.!?]\s+)(?:The|A|An)\s+(?:(?:[\p{L}’'-]+)\s+){0,3}(merchant|shopkeeper|guard|innkeeper|bartender|foreman|captain|sailor|farmer|stranger|traveler|priest|healer|blacksmith|vendor|clerk|soldier|watchman|dockworker|laborer|woman|man)\b/iu);
+ const knownActor=knownSpeakers.find(name=>before.includes(name+' '));
+ const speaker=namedActor?.[1]??knownActor??(roleActor?roleActor[1][0].toUpperCase()+roleActor[1].slice(1).toLowerCase():undefined);
+ if(!speaker)return null;
+ const blocks:NarrationBlock[]=[];
+ const narrate=(value:string)=>{for(const para of readableNarrationParagraphs(value))blocks.push({kind:'narration',text:para});};
+ let offset=0;
+ for(const match of quotes){
+  const at=match.index??0;
+  narrate(text.slice(offset,at));
+  blocks.push({kind:'dialogue',speaker,text:match[0].replace(/\s*\n\s*/g,' ').trim()});
+  offset=at+match[0].length;
+ }
+ narrate(text.slice(offset));
+ return blocks;
+}
+
 export function narrationBlocks(text:string,knownSpeakers:readonly string[]=[]):NarrationBlock[]{
  const blocks:NarrationBlock[]=[];
  let latestSpeaker:string|undefined;
@@ -126,7 +171,16 @@ export function narrationLines(text:string):string[]{
 
 export function DMNarration({id,text,segments,knownSpeakers=[],speed,animate,onComplete}:{id:string;text:string;segments?:DialogueSegment[];knownSpeakers?:readonly string[];speed:NarrationSpeed;animate:boolean;onComplete:()=>void}){
  const blocks=useMemo(()=>{
-  if(segments?.some(segment=>segment.kind==='dialogue'))return segments;
+  const quoted=quotedSpeechBlocks(text,knownSpeakers);
+  // Previously verified structured speech takes precedence over generic role
+  // guesses. Explicit player-visible person names, however, supersede stale
+  // AI labels such as "Woman" and repair historical dialogue in place.
+  if(segments?.some(segment=>segment.kind==='dialogue')){
+   const explicitPerson=quoted?.some(block=>block.kind==='dialogue'&&
+      (knownSpeakers.includes(block.speaker??'')||/^[A-Z][\p{L}’'-]+\s+[A-Z][\p{L}’'-]+/u.test(block.speaker??'')));
+   return explicitPerson?quoted!:segments;
+  }
+  if(quoted)return quoted;
   const inferred=narrationBlocks(text,knownSpeakers);
   // Narration-only provider output must not hide safely attributable speech.
   return inferred.some(block=>block.kind==='dialogue')?inferred:(segments??inferred);
