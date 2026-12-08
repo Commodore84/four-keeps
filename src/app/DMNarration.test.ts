@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {narrationLines,narrationDelay,narrationBlocks,visualNarrationLines,readableNarrationParagraphs} from './DMNarration';
+import {narrationLines,narrationDelay,narrationBlocks,visualNarrationLines,readableNarrationParagraphs,quotedSpeechBlocks,visibleSpeakerNames} from './DMNarration';
 describe('DM narration line segmentation',()=>{
  it('preserves paragraph pauses and all words',()=>{
   const text='The market wakes as bells ring. A cart rattles down the lane.\n\nA watchman raises one eyebrow.';
@@ -127,5 +127,23 @@ describe('historical save with visible speaker but missing known-name ledger',()
  });
  it('does not attribute a quoted notice to a proper name that is merely mentioned',()=>{
   expect(narrationBlocks('The sign by Harl Mesk reads "No entry."')).toEqual([{kind:'narration',text:'The sign by Harl Mesk reads "No entry."'}]);
+ });
+});
+
+describe('multi-turn player-visible NPC identity and quoted prose',()=>{
+ const message='Mara Vell studies you over the rim of her mug for a moment, weighing the question rather than pouncing on it. “Possibly,” she says. “I’ve worked beside worse prospects than a stranger who knows enough to ask for help after getting chewed on.” She sets the mug down. “I don’t sign on to madness, cruelty, or vague heroics with no coin behind them.\n\nBut honest danger? That I understand.” Her gaze flicks to your condition, then back to your face. “What job are you taking, and what share are you offering?”';
+ it('remembers a name established in a previous DM message without leaking hidden identities',()=>{
+  const previous=[{kind:'dm',text:'The woman pulls up a chair. “My name is Mara Vell.”'},{kind:'player',text:'Join my party?'},{kind:'dm',text:message}];
+  expect(visibleSpeakerNames(previous,2)).toEqual(['Mara Vell']);
+  expect(visibleSpeakerNames(previous,0)).toEqual([]);
+ });
+ it('splits narration and every quote under Mara Vell, preserving words across paragraphs',()=>{
+  const blocks=quotedSpeechBlocks(message,['Mara Vell'])!;
+  expect(blocks.filter(b=>b.kind==='dialogue').map(b=>b.speaker)).toEqual(['Mara Vell','Mara Vell','Mara Vell','Mara Vell']);
+  expect(blocks.filter(b=>b.kind==='dialogue')[2].text).toContain('But honest danger? That I understand.');
+  expect(blocks.map(b=>b.text).join(' ').replace(/\s+/g,' ')).toBe(message.replace(/\s+/g,' '));
+ });
+ it('does not invent a speaker for a quoted note',()=>{
+  expect(quotedSpeechBlocks('A note reads “Meet me at dawn.”',['Mara Vell'])).toBeNull();
  });
 });
