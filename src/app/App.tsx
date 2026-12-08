@@ -212,6 +212,30 @@ function Adventure({ campaign, fullHistory, onToggleHistory, onAdventureChange, 
   const markSeen=(id:string)=>setSeen(old=>{if(old.includes(id))return old;const next=[...old,id];sessionStorage.setItem('four-keeps-narration-seen',JSON.stringify(next));return next;});
   const allTurns = campaign?.journal.filter((entry) => entry.kind === 'player' || entry.kind === 'dm') ?? [];
   const turns = fullHistory ? allTurns : allTurns.slice(-6);
+  // The offer is a response to the most recent DM turn before it was saved,
+  // not a global banner ahead of the chat. Legacy offers may lack a matching
+  // journal timestamp; in that case anchor to the latest visible DM reply.
+  const offeredAt=campaign?.pendingNpcInvitation?.offeredAt;
+  const offerMoment=offeredAt?Date.parse(offeredAt):NaN;
+  const eligibleOfferTurns=allTurns.filter(entry=>entry.kind==='dm'&&
+    (!Number.isFinite(offerMoment)||Date.parse(entry.createdAt)<=offerMoment+2000));
+  const offerReply=eligibleOfferTurns.at(-1)??allTurns.filter(entry=>entry.kind==='dm').at(-1);
+  const invitationAnchor=offerReply&&turns.some(entry=>entry.id===offerReply.id)?offerReply.id:
+    turns.filter(entry=>entry.kind==='dm').at(-1)?.id;
+  const invitationPanel=campaign?.pendingNpcInvitation?(
+    <section aria-label="NPC invitation" className="mt-4 rounded-xl border border-gold/40 bg-panel p-3 space-y-2">
+      <p className="font-semibold text-gold">A companion offers to join</p>
+      <p className="text-sm">{campaign.pendingNpcInvitation.name} · {campaign.pendingNpcInvitation.classId} · Level 1</p>
+      {campaign.pendingNpcInvitation.reason&&<p className="text-sm text-parchment/85" aria-label="Reason for joining">{campaign.pendingNpcInvitation.reason}</p>}
+      <p className="text-xs text-parchment/70">The DM has confirmed willingness. You decide whether this character joins your party.</p>
+      <div className="flex gap-2">
+       <button type="button" className="rounded border border-gold px-3 py-2 text-gold disabled:opacity-40" disabled={saving}
+        onClick={()=>void onAdventureChange(acceptNpcInvitation(campaign,campaign.pendingNpcInvitation!.offerId,true),'Invited a companion')}>Invite to party</button>
+       <button type="button" className="rounded border border-white/30 px-3 py-2 disabled:opacity-40" disabled={saving}
+        onClick={()=>void onAdventureChange(declineNpcInvitation(campaign,campaign.pendingNpcInvitation!.offerId),'Declined companion offer')}>Decline</button>
+      </div>
+    </section>
+  ):null;
   if(development)return <section className="space-y-4" aria-label="Classic adventure testing">{campaign&&<details className="rounded-xl border border-white/10 p-3" open><summary className="cursor-pointer text-sm text-gold">Classic adventure and encounter tools</summary><AdventureSessionPanel campaign={campaign} saving={saving} onChange={onAdventureChange}/></details>}</section>;
   const encounterCampaign=campaign?recoverWarehouseRatEncounter(campaign):null;
   if(shouldRenderTacticalBattlefield(encounterCampaign)){
@@ -223,33 +247,24 @@ function Adventure({ campaign, fullHistory, onToggleHistory, onAdventureChange, 
   }
   if(campaign?.merchantShopOpen && campaign.adventureSession?.site==='frontier' && campaign.adventureSession.status==='exploring')return <section aria-label="Adventure storefront" className="h-full min-h-0 pb-0"><MerchantShop showDmRecommendations={showDmRecommendations} campaign={campaign} saving={saving} onClose={onShopClose} onPrepare={onShopPrepare} onRevise={onShopRevise} onSettle={onShopSettle} onDiscuss={onShopDiscuss} onSupplyChange={onAdventureChange}/></section>;
   return <section className="space-y-5" aria-label="Adventure">
-    {campaign?.pendingNpcInvitation&&<section aria-label="NPC invitation" className="rounded-xl border border-gold/40 bg-panel p-3 space-y-2">
-      <p className="font-semibold text-gold">A companion offers to join</p>
-      <p className="text-sm">{campaign.pendingNpcInvitation.name} · {campaign.pendingNpcInvitation.classId} · Level 1</p>
-      {campaign.pendingNpcInvitation.reason&&<p className="text-sm text-parchment/85" aria-label="Reason for joining">{campaign.pendingNpcInvitation.reason}</p>}
-      <p className="text-xs text-parchment/70">The DM has confirmed willingness. You decide whether this character joins your party.</p>
-      <div className="flex gap-2">
-       <button type="button" className="rounded border border-gold px-3 py-2 text-gold disabled:opacity-40" disabled={saving}
-        onClick={()=>void onAdventureChange(acceptNpcInvitation(campaign,campaign.pendingNpcInvitation!.offerId,true),'Invited a companion')}>Invite to party</button>
-       <button type="button" className="rounded border border-white/30 px-3 py-2 disabled:opacity-40" disabled={saving}
-        onClick={()=>void onAdventureChange(declineNpcInvitation(campaign,campaign.pendingNpcInvitation!.offerId),'Declined companion offer')}>Decline</button>
-      </div>
-     </section>}
     {campaign?.adventureSession && campaign.adventureSession.status==='encounter' && <AdventureSessionPanel campaign={campaign} saving={saving} onChange={onAdventureChange}/>}
-    {campaign?.adventureSession?.pendingEncounter && <AdventureEncounterSetupPanel key={campaign.id+'-'+campaign.adventureSession.pendingEncounter.actionId} campaign={campaign} saving={saving} onChange={onAdventureChange}/>}
     {campaign?.characterIdentity && allTurns.length===0 && <section aria-label="Adventure opening" className="mx-auto max-w-xl rounded-2xl border border-gold/20 bg-panel/70 px-6 py-12 text-center shadow-lg">
       <BookOpen aria-hidden="true" className="mx-auto mb-5 text-gold" size={30}/>
       <h2 className="font-serif text-2xl text-parchment">Your adventure begins</h2>
       <p className="mt-2 text-sm text-gold/80">{campaign.location||'Anchamida'} · {campaign.characterIdentity.name||'Your character'}</p>
       {openingError ? <div role="alert" className="mt-8 space-y-4"><p className="text-sm text-parchment/85">{openingError} Your campaign is saved.</p><button type="button" disabled={saving} onClick={()=>void onStartOpening()} className="rounded-lg border border-gold/40 px-5 py-3 text-gold disabled:opacity-50">Try opening again</button></div> : <div role="status" className="mt-8 space-y-3"><DmActivityBar label="The Dungeon Master is preparing your opening scene…"/><p className="text-xs text-parchment/55">Your story will appear here when it's ready.</p></div>}
     </section>}
-    {campaign?.pendingAdventureAction && !campaign.pendingClarification && <p role="status" className="text-sm text-gold">Unfinished action saved: {campaign.pendingAdventureAction.message}. <button type="button" disabled={saving} onClick={()=>void onRetryAction()} className="underline text-gold">Retry saved action</button></p>}
     {allTurns.length > 6 && <button type="button" onClick={onToggleHistory} className="w-full rounded-lg border border-gold/30 px-4 py-3 text-sm text-gold">{fullHistory ? "Show recent conversation" : "View full conversation history ("+allTurns.length+" messages)"}</button>}
 
     {turns.map((entry) => <article key={entry.id} className={entry.kind === 'player' ? 'ml-8 rounded-xl border border-gold/30 bg-gold/10 p-4' : 'mr-3 rounded-xl border border-white/10 bg-panel p-5'}>
       <p className="eyebrow">{entry.kind === 'player' ? (campaign?.characterIdentity?.name??'Nighthawk') : 'Dungeon Master'}</p>
       {entry.kind==='dm'?<DMNarration key={entry.id} id={entry.id} text={sanitizeMerchantNarration(entry.text).text} segments={entry.segments} knownSpeakers={[...(campaign?.knownNpcNames??[]),...visibleSpeakerNames(allTurns,allTurns.indexOf(entry))]} speed={narrationSpeed} animate={!seen.includes(entry.id)} onComplete={()=>markSeen(entry.id)}/>:<p className="mt-2 whitespace-pre-wrap leading-7 text-parchment/90">{entry.text}</p>}
+      {entry.kind==='dm'&&entry.id===invitationAnchor&&invitationPanel}
     </article>)}
+    {!invitationAnchor&&invitationPanel}
+    {/* Pending encounter and retry controls belong after the story, not above conversation history. */}
+    {campaign?.adventureSession?.pendingEncounter && <AdventureEncounterSetupPanel key={campaign.id+'-'+campaign.adventureSession.pendingEncounter.actionId} campaign={campaign} saving={saving} onChange={onAdventureChange}/>}
+    {campaign?.pendingAdventureAction && !campaign.pendingClarification && <p role="status" className="text-sm text-gold">Unfinished action saved: {campaign.pendingAdventureAction.message}. <button type="button" disabled={saving} onClick={()=>void onRetryAction()} className="underline text-gold">Retry saved action</button></p>}
     {campaign && merchantBrowseInvitationAvailable(campaign) && <div aria-label="Shop invitation" className="flex items-center justify-between gap-2 rounded-lg border border-gold/25 bg-panel/80 px-3 py-2"><span className="min-w-0 truncate text-xs text-parchment/70">{merchantStoreLabel(campaign)}</span><button type="button" disabled={saving} onClick={()=>void onShopOpen()} className="shrink-0 rounded-md bg-gold px-3 py-2 text-sm font-semibold text-ink">Browse Shop</button></div>}
     {campaign?.explorationScene?.visible && campaign.explorationScene.location===campaign.location && !campaign.combat && !campaign.adventureSession?.pendingEncounter && <ExplorationSceneMap scene={campaign.explorationScene} onInspect={onInspectScene}
        canUseCrowbar={(campaign.inventoryLedger?.gear??[]).some(item=>item.quantity>0&&item.name.toLowerCase()==='crowbar')}

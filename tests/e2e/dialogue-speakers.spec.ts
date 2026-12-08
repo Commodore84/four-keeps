@@ -164,4 +164,29 @@ test('iPhone Adventure separates narration and speech with only player-known NPC
 
 
 
+
+ // Pending decisions appear directly after the DM reply that created them,
+ // never in a banner above earlier player messages or the history control.
+ await page.evaluate(async()=>{
+  const db=await new Promise<IDBDatabase>((ok,bad)=>{const r=indexedDB.open('four-keeps-local');r.onsuccess=()=>ok(r.result);r.onerror=()=>bad(r.error)});
+  const rows=await new Promise<any[]>((ok,bad)=>{const r=db.transaction('campaigns','readonly').objectStore('campaigns').getAll();r.onsuccess=()=>ok(r.result);r.onerror=()=>bad(r.error)});
+  const c=rows.find(v=>v.title==='Known speakers test');if(!c)throw Error('Missing campaign');
+  const now=new Date().toISOString();
+  c.journal=[{id:'request-recruit',kind:'player',text:'Will you come with me?',createdAt:now},
+    {id:'dm-recruit',kind:'dm',text:'Mara Vell agrees to travel together.',createdAt:now}];
+  c.pendingNpcInvitation={offerId:'npc-offer-regression123',name:'Mara Vell',classId:'cleric',
+    willing:true,offeredAt:now,reason:'Mara is willing to travel.'};
+  await new Promise<void>((ok,bad)=>{const tx=db.transaction('campaigns','readwrite');tx.objectStore('campaigns').put(c);tx.oncomplete=()=>ok();tx.onerror=()=>bad(tx.error)});
+  db.close();
+ });
+ await page.reload();
+ await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+ await page.getByRole('button',{name:'Continue Adventure'}).click();
+ const conversation=page.getByLabel('Adventure');
+ await expect(conversation.getByLabel('NPC invitation')).toHaveCount(1);
+ await expect(conversation.getByRole('article').last().getByLabel('NPC invitation')).toBeVisible();
+ await expect(conversation.getByRole('article').first().getByLabel('NPC invitation')).toHaveCount(0);
+ await page.screenshot({path:'test-results/iphone-inline-companion-offer.png',fullPage:false});
+ await conversation.getByLabel('NPC invitation').getByRole('button',{name:'Decline'}).click();
+ await expect(conversation.getByLabel('NPC invitation')).toHaveCount(0);
 });
