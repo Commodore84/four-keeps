@@ -23,7 +23,8 @@ type Props={campaign:Campaign;saving:boolean;onChange:(next:Campaign,message:str
 
 export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
  const battle=campaign.companionEncounter,tactical=battle?.phaseThree;
- const setup=campaign.adventureSession?.pendingEncounter?.scenario;
+ // A stale pending setup must never supersede an already-active battle.
+ const setup=battle?.status==='active'?undefined:campaign.adventureSession?.pendingEncounter?.scenario;
  const scenario=setup??tactical?.scenario;
  const player=battle?.participants.nighthawk;
  const remainingLuck=luckPoints(campaign).remaining;
@@ -55,6 +56,7 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
  const [healingTarget,setHealingTarget]=useState('nighthawk');
  const [freeOrigin,setFreeOrigin]=useState(false);
  const [error,setError]=useState('');
+ const [starting,setStarting]=useState(false);
  const [zoom,setZoom]=useState(1);
  const [showKey,setShowKey]=useState(false);
  const [showNavigation,setShowNavigation]=useState(false);
@@ -169,6 +171,12 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
    setDestination(undefined);
   }catch(problem){setError(problem instanceof Error?problem.message:'Combat action failed.');}
  }
+ async function beginEncounter(){
+  if(!activeStart||starting||saving)return;
+  setStarting(true);
+  try{await apply(()=>startTacticalEncounter(campaign,activeStart),'Initiative rolled.');}
+  finally{setStarting(false);}
+ }
  function pick(square:Square){
   if(saving)return;
   if(setup){
@@ -237,9 +245,10 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
      {setup.starts.map((cell,index)=><button key={squareKey(cell)} type="button" aria-pressed={!!activeStart&&squareKey(activeStart)===squareKey(cell)} disabled={saving}
       onClick={()=>{setDestination(cell);setError('');}} className={button+(activeStart&&squareKey(activeStart)===squareKey(cell)?' border-gold bg-gold/20 text-gold':'')}>Position {index+1}{activeStart&&squareKey(activeStart)===squareKey(cell)?' · Selected':''}</button>)}
     </div>
-    <button type="button" className="min-h-12 w-full rounded-lg bg-gold px-4 py-3 font-semibold text-ink disabled:opacity-45" disabled={saving||!activeStart}
-     onClick={()=>activeStart&&void apply(()=>startTacticalEncounter(campaign,activeStart),'Initiative rolled.')}>Roll initiative and begin combat</button>
-    <p className="text-xs text-parchment/60">Red tokens are enemies · ◢ cover · ▧ obstacle · ≈ difficult terrain · ↗ exit</p>
+    <button type="button" className="min-h-12 w-full rounded-lg bg-gold px-4 py-3 font-semibold text-ink disabled:opacity-45" disabled={saving||starting||!activeStart}
+     aria-busy={starting} onClick={()=>void beginEncounter()}>{starting?'Rolling initiative…':saving?'Saving…':'Roll initiative and begin combat'}</button>
+    {error&&<p role="alert" aria-label="Combat start error" className="rounded-lg border border-orange-300/50 bg-orange-900/20 p-3 text-sm text-orange-100">{error} Your encounter is still saved. Try again.</p>}
+    <p className="text-xs text-parchment/60">Enemy positions are hidden until initiative · ◢ cover · ▧ obstacle · ≈ difficult terrain · ↗ exit</p>
    </div>}
   <p className="px-1 text-sm leading-snug text-parchment/80" aria-label="Battlefield navigation instructions">Pinch to zoom · Two fingers to pan · Tap to select · Map fits at 100%.</p>
   <div className="flex gap-2 px-1"><button type="button" className="min-h-9 rounded-md border border-white/20 px-3 text-sm" aria-expanded={showNavigation} onClick={()=>setShowNavigation(v=>!v)}>{showNavigation?'Hide navigation':'Find character or enemies'}</button></div>
@@ -267,7 +276,9 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
    <div ref={viewport} aria-label="Battle map viewport" className="max-h-[55dvh] overflow-auto overscroll-contain touch-pan-x touch-pan-y" onTouchStart={touchStart} onTouchMove={touchMove} onTouchEnd={()=>{gesture.current=undefined;}}>
     <ClassicCombatGrid role="group" ariaLabel="Battle map" size={scenario.battlefield?.width??scenario.size} zoom={zoom} backgroundImage={scenario.artwork}>
      {board.map(cell=>{
-      const key=squareKey(cell),id=occupied.get(key);
+      const key=squareKey(cell),occupant=occupied.get(key);
+      // Deployment reveals terrain and legal entries, not enemy locations.
+      const id=setup&&scenario.actors.some(actor=>actor.id===occupant&&actor.side==='enemies')?undefined:occupant;
       const obstacle=scenario.obstacles.some(tile=>squareKey(tile)===key);
       const rough=scenario.difficult.some(tile=>squareKey(tile)===key)||!!web&&cell.x>=web.x&&cell.x<web.x+4&&cell.y>=web.y&&cell.y<web.y+4;
       const cover=scenario.cover.some(tile=>squareKey(tile)===key);
@@ -449,7 +460,7 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
    <button type="button" className="min-h-10 rounded-md border border-white/20 px-3 text-xs" onClick={()=>setTarget('')}>Clear target</button>
   </div>}
   {!setup&&isPlayer&&!awaitingPlayer&&<p className="px-1 text-xs text-parchment/70" aria-label="Combat map help">Tap a foe to target it. Tap a reachable square to preview movement, then tap again or choose Move to confirm.</p>}
-  {error&&<p role="alert" className="text-sm text-orange-200">{error}</p>}
+  {!setup&&error&&<p role="alert" className="text-sm text-orange-200">{error}</p>}
   {setup?null:<> 
    {tactical?.note&&<p className="text-sm" aria-label="DM combat narration">{tactical.note}</p>}
    {rollout&&<p role="status" className="text-sm">{rollout.actor==='nighthawk'?'d20 '+rollout.dice.join('/')+(rollout.mode?' ('+rollout.mode+')':'')+' '+(rollout.modifier>=0?'+ ':'− ')+Math.abs(rollout.modifier)+' · ':''}{label(rollout.actor)} {rollout.critical?'critically hits':rollout.hit?'hits':'misses'} {label(rollout.target)}{rollout.hit?' · '+rollout.damage+' damage':''}</p>}

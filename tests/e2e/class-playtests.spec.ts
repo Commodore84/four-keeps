@@ -4929,6 +4929,52 @@ test('iPhone can prepare and enter a low-level battle with a recruited NPC witho
 });
 
 
+test('iPhone warehouse combat entry hides foes, reports save failures inline and retries',async({page})=>{
+ test.setTimeout(120000);
+ await page.setViewportSize({width:390,height:844});
+ await createAndImport(page,'rogue');
+ await navigate(page,'Player');
+ const party=page.getByLabel('Party companions');
+ await party.locator('summary').first().click();
+ await party.getByLabel('Companion name').fill('Mara');
+ await party.getByLabel('Companion class').selectOption('ranger');
+ await party.getByRole('checkbox',{name:/NPC has agreed to join/}).check();
+ await party.getByRole('button',{name:'Invite selected character'}).click();
+ await expect.poll(async()=> (await saved(page))?.partyAllies?.length).toBe(1);
+ const practice=party.getByLabel('Practice party combat');
+ await practice.locator('summary').click();
+ await practice.getByLabel('Practice environment').selectOption('warehouse-vermin');
+ await practice.getByRole('button',{name:'Prepare party encounter'}).click();
+ await expect.poll(async()=> (await saved(page))?.adventureSession?.pendingEncounter?.scenario?.actors?.length).toBeGreaterThan(0);
+ await navigate(page,'Adventure');
+ const setup=page.getByLabel('Combat setup controls');
+ const begin=setup.getByRole('button',{name:'Roll initiative and begin combat'});
+ await expect(begin).toBeEnabled();
+ await expect(page.getByLabel('Battle map').locator('button[aria-label*="Giant rat" i]')).toHaveCount(0);
+ await expect(page.getByLabel('Battle map').locator('button[aria-label*="enemy" i]')).toHaveCount(0);
+ await page.screenshot({path:'test-results/iphone-warehouse-deployment-hidden-foes.png',fullPage:false});
+ // Replicate an iPhone storage failure: the button must show the cause right
+ // beside itself, not below a 40x32-square map off-screen.
+ await page.evaluate(()=>{
+  const original=IDBDatabase.prototype.transaction;
+  (window as any).__combatOriginalTransaction=original;
+  IDBDatabase.prototype.transaction=function(...args:any[]){
+   if(args[1]==='readwrite')throw new DOMException('Test write failure','QuotaExceededError');
+   return Reflect.apply(original,this,args);
+  } as typeof original;
+ });
+ await begin.click();
+ await expect(setup.getByRole('alert',{name:'Combat start error'})).toContainText('combat change could not be saved');
+ await expect(begin).toBeEnabled();
+ expect((await saved(page)).adventureSession?.status).toBe('exploring');
+ await page.evaluate(()=>{IDBDatabase.prototype.transaction=(window as any).__combatOriginalTransaction;});
+ await begin.click();
+ await expect.poll(async()=> (await saved(page))?.adventureSession?.status).toBe('encounter');
+ await expect(page.getByLabel('Combat setup controls')).toHaveCount(0);
+ await expect(page.getByLabel('Tactical battlefield')).toBeVisible();
+ await page.screenshot({path:'test-results/iphone-warehouse-combat-begun.png',fullPage:false});
+});
+
 test('iPhone narrative NPC invitations never recruit without the player pressing Invite',async({page})=>{
  test.setTimeout(120000);
  await page.addInitScript(()=>{localStorage.setItem('four-keeps-access-code','browser-test-code');localStorage.setItem('four-keeps-dm-mode','on');});

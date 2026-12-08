@@ -1,8 +1,12 @@
 import type {Campaign} from './campaign';
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {TacticalBattlefield} from '../app/TacticalBattlefield';
 import {describe,it,expect} from 'vitest';
 import {newCampaign,registerSubclassActor} from './campaign';
 import {initialSubclassCombatState} from './subclassCombatRules';
 import {adventureSiteForCampaign,beginAdventureSession,travelAdventure,interactAdventure,enterAdventureEncounter,resumeAdventureExploration,proposeAdventureEncounter,recoverWarehouseRatEncounter,declineAdventureEncounter,enterSoloAdventureEncounter} from './adventureSession';
+import {startTacticalEncounter} from './tacticalCombat';
 import {finishCompanionEncounter,damageCompanion,spendPlayerResource} from './companionEncounter';
 import {settleEncounterRewards} from './encounterRewards';
 import {prepareAdventureAction,commitAdventureAction,pauseAdventureForClarification,answerAdventureClarification} from './adventureOrchestrator';
@@ -30,6 +34,18 @@ describe('legacy warehouse rat encounter recovery',()=>{
   expect(recovered.journal).toEqual(pending.journal);
   expect(recovered.companionEncounter).toBeUndefined();
   expect(recoverWarehouseRatEncounter(recovered)).toBe(recovered);
+  // Full integration: this recovered warehouse fight must actually start.
+  const joined=startTacticalEncounter(recovered,recovered.adventureSession!.pendingEncounter!.scenario!.starts[0],()=>12);
+  expect(joined.companionEncounter?.status).toBe('active');
+  expect(joined.adventureSession?.status).toBe('encounter');
+  // A stale saved proposal must not replace the active tactical encounter.
+  const stale={...joined,characterBuild:undefined,adventureSession:{...joined.adventureSession!,pendingEncounter:recovered.adventureSession!.pendingEncounter}};
+  const html=renderToStaticMarkup(createElement(TacticalBattlefield,{campaign:stale,saving:false,
+   onChange:()=>true,onDm:async()=>{}}));
+  expect(html).not.toContain('Roll initiative and begin combat');
+  expect(html).not.toContain('Choose your starting position');
+
+
  });
  it('never silently changes unrelated or context-free enemy encounters',()=>{
   const started=beginAdventureSession({...newCampaign('Other fight'),location:'Dasahi',characterBuild:{} as Campaign['characterBuild']});
