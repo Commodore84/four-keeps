@@ -106,6 +106,32 @@ test('iPhone Adventure separates narration and speech with only player-known NPC
  const legacy=page.getByLabel('Adventure').getByRole('article').last();
  await legacy.getByLabel('Dungeon Master narration').click();
  await expect(legacy.locator('blockquote').getByText('Harl Mesk',{exact:true})).toHaveCount(3);
+ // NPC introduction in a prior visible turn should correct stale "Woman"
+ // speaker segments in the following turn, even with no knownNpcNames ledger.
+ await page.evaluate(async()=>{
+  const db=await new Promise<IDBDatabase>((ok,bad)=>{const r=indexedDB.open('four-keeps-local');r.onsuccess=()=>ok(r.result);r.onerror=()=>bad(r.error)});
+  const rows=await new Promise<any[]>((ok,bad)=>{const r=db.transaction('campaigns','readonly').objectStore('campaigns').getAll();r.onsuccess=()=>ok(r.result);r.onerror=()=>bad(r.error)});
+  const c=rows.find(v=>v.title==='Known speakers test');if(!c)throw Error('Missing campaign');
+  const text='Mara Vell studies you over the rim of her mug for a moment, weighing the question rather than pouncing on it. “Possibly,” she says. “I’ve worked beside worse prospects than a stranger who knows enough to ask for help after getting chewed on.” She sets the mug down. “I don’t sign on to madness, cruelty, or vague heroics with no coin behind them.\\n\\nBut honest danger? That I understand.” Her gaze flicks to your condition, then back to your face. “What job are you taking, and what share are you offering?”';
+  c.knownNpcNames=[];
+  c.journal=[
+   {id:'mara-introduction',kind:'dm',createdAt:new Date().toISOString(),text:'The woman takes a sip of ale. “My name is Mara Vell.”'},
+   {id:'nighthawk-recruitment',kind:'player',createdAt:new Date().toISOString(),text:'I’m looking for adventurers to join me. Are you interested in fighting alongside me?'},
+   {id:'mara-response',kind:'dm',createdAt:new Date().toISOString(),text,segments:[{kind:'narration',text},{kind:'dialogue',speaker:'Woman',text:'“Possibly,”'}]}
+  ];
+  await new Promise<void>((ok,bad)=>{const tx=db.transaction('campaigns','readwrite');tx.objectStore('campaigns').put(c);tx.oncomplete=()=>ok();tx.onerror=()=>bad(tx.error)});
+  db.close();
+ });
+ await page.reload();
+ await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+ await page.getByRole('button',{name:'Continue Adventure'}).click();
+ const mara=page.getByLabel('Adventure').getByRole('article').last();
+ await mara.getByLabel('Dungeon Master narration').click();
+ await expect(mara.locator('blockquote').getByText('Mara Vell',{exact:true})).toHaveCount(4);
+ await expect(mara.locator('blockquote').getByText('Woman',{exact:true})).toHaveCount(0);
+ await expect(mara.getByText('But honest danger? That I understand.',{exact:false})).toBeVisible();
+ await page.screenshot({path:'test-results/iphone-mara-vell-dialogue.png',fullPage:false});
+
 
 
 });
