@@ -21,6 +21,7 @@ import {weaponAttackProfile} from './weaponAttackProfile';
 import {requireArmorSpellcasting} from './armorEffects';
 import {statsWithTemporaryEffects} from './temporaryEffects';
 import {resumeAdventureExploration} from './adventureSession';
+import {syncSceneWithTacticalCombat} from './explorationScene';
 import {settleEncounterRewards} from './encounterRewards';
 import {distanceFeet,fitsBattlefield,squareKey,TACTICAL_PROFILES,type ScenarioActor,type EncounterOutcome,type Square} from './combatScenario';
 import {
@@ -111,7 +112,7 @@ export function startTacticalEncounter(campaign:Campaign,start:Square,random=rol
  }]));
  const now=new Date().toISOString();
  next=recordMonsterSighting(next,scenario.actors.filter(actor=>actor.side==='enemies').map(actor=>actor.profile),now);
- return {...next,updatedAt:now,...(scenario.artwork?{tacticalArtwork:{...campaign.tacticalArtwork,[scenario.locationKey]:scenario.artwork}}:{}),merchantShopOpen:false,adventureSession:{...session,status:'encounter',pendingEncounter:undefined,encounterActorId:scenario.actors.find(actor=>actor.side==='enemies')!.id},
+ return {...next,updatedAt:now,...(scenario.artwork?{tacticalArtwork:{...campaign.tacticalArtwork,[scenario.locationKey]:scenario.artwork}}:{}),merchantShopOpen:false,adventureSession:{...session,status:'encounter',pendingEncounter:undefined,encounterActorId:scenario.actors.find(actor=>actor.side==='enemies')!.id,encounterSceneId:pending.sceneId},
   companionEncounter:{...battle,phaseThree:{scenario,initiative:rolls,actors},participants,order,turnIndex:0,obstacles:scenario.obstacles,cover:scenario.cover},
   journal:[...next.journal,{id:crypto.randomUUID(),kind:'system',createdAt:now,text:'The encounter begins. Initiative has been rolled.'}]};
 }
@@ -646,7 +647,7 @@ export function finishTacticalEncounter(campaign:Campaign,outcome:EncounterOutco
  const xp=outcome==='victory'?state.scenario.actors.filter(actor=>actor.side==='enemies')
    .reduce((sum,actor)=>sum+(getMonster(actor.profile)?.xp??0),0):0;
  const settled=settleEncounterRewards({...ended,companionEncounter:battleResult},{xp,gold:0,items:[]});
- const resumed=resumeAdventureExploration(savePartyBattleHealth(settled));
+ const resumed=resumeAdventureExploration(syncSceneWithTacticalCombat(savePartyBattleHealth(settled)));
  const now=new Date().toISOString();
  return {...resumed,journal:[...resumed.journal,{id:crypto.randomUUID(),kind:'system',createdAt:now,text:'Encounter ended by '+outcome+(note.trim()?'. '+note.slice(0,300):'.')}]};
 }

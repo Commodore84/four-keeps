@@ -26,6 +26,9 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
  // A stale pending setup must never supersede an already-active battle.
  const setup=battle?.status==='active'?undefined:campaign.adventureSession?.pendingEncounter?.scenario;
  const scenario=setup??tactical?.scenario;
+ const scene=campaign.explorationScene;
+ const continuingScene=!!setup&&!!scene&&scene.visible&&
+  campaign.adventureSession?.pendingEncounter?.sceneId===scene.id;
  const player=battle?.participants.nighthawk;
  const remainingLuck=luckPoints(campaign).remaining;
  const savageAvailable=hasEarnedFeat(campaign,'savage-attacker')&&
@@ -227,23 +230,23 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
   <header aria-label="Combat initiative tracker" className="rounded-xl border border-gold/40 bg-panel p-3 space-y-2">
    <div className="flex flex-wrap items-center justify-between gap-2">
     <div><p className="text-sm font-semibold text-gold">Initiative · Round {battle?.round??1}</p>
-     <p className="font-semibold">{setup?'Choose your starting position':awaitingPlayer?'Reaction available':active==='nighthawk'?'Nighthawk’s turn':active?label(active)+' acts':'Combat'}</p></div>
+     <p className="font-semibold">{setup?(continuingScene?'Combat in the same room':'Choose your starting position'):awaitingPlayer?'Reaction available':active==='nighthawk'?'Nighthawk’s turn':active?label(active)+' acts':'Combat'}</p></div>
     <div className="flex items-center gap-3 text-sm">
      {!setup&&player&&<span aria-label="Player hit points"><strong>{player.hp}/{player.maxHp}</strong> HP</span>}
      <span aria-label="Enemies remaining">{activeCount}/{enemyCount} foes</span>
     </div>
    </div>
-   {setup?<p className="text-sm text-parchment/80">{scenario.objective||lastNarration} · Choose where to enter, then roll initiative.</p>:<>
+   {setup?<p className="text-sm text-parchment/80">{scenario.objective||lastNarration} · {continuingScene?'Continue from your explored position, then roll initiative.':'Choose where to enter, then roll initiative.'}</p>:<>
     <ClassicCombatResources action={!!player?.actionUsed} bonus={!!player?.bonusActionUsed} move={(player?.speedFeet??0)+(player?.dashFeet??0)-(player?.movementSpentFeet??0)} reaction={!!player?.reactionUsed}/>
     {!!player?.conditions.length&&<p className="text-sm">{player.conditions.join(' · ')}</p>}
    </>}
   </header>
   {setup&&<div className="space-y-2 rounded-lg border border-gold/25 bg-panel/70 p-3" aria-label="Combat setup controls">
-    <p className="text-sm font-semibold text-gold">Nighthawk's starting position</p>
-    <p className="text-xs text-parchment/75">A blue You token marks your selected square. Choose a different starting square on the map or with these controls. No initiative has been rolled yet.</p>
+    <p className="text-sm font-semibold text-gold">{continuingScene?'Nighthawk’s current position':'Nighthawk’s starting position'}</p>
+    <p className="text-xs text-parchment/75">{continuingScene?'The same saved room, doors, obstacles, and your current square carry into combat. Enemy positions remain hidden until initiative.':'A blue You token marks your selected square. Choose a different starting square on the map or with these controls.'} No initiative has been rolled yet.</p>
     <div className="flex flex-wrap gap-2" role="group" aria-label="Starting positions">
      {setup.starts.map((cell,index)=><button key={squareKey(cell)} type="button" aria-pressed={!!activeStart&&squareKey(activeStart)===squareKey(cell)} disabled={saving}
-      onClick={()=>{setDestination(cell);setError('');}} className={button+(activeStart&&squareKey(activeStart)===squareKey(cell)?' border-gold bg-gold/20 text-gold':'')}>Position {index+1}{activeStart&&squareKey(activeStart)===squareKey(cell)?' · Selected':''}</button>)}
+      onClick={()=>{setDestination(cell);setError('');}} className={button+(activeStart&&squareKey(activeStart)===squareKey(cell)?' border-gold bg-gold/20 text-gold':'')}>{continuingScene?'Current position':'Position '+(index+1)}{activeStart&&squareKey(activeStart)===squareKey(cell)?' · Selected':''}</button>)}
     </div>
     <button type="button" className="min-h-12 w-full rounded-lg bg-gold px-4 py-3 font-semibold text-ink disabled:opacity-45" disabled={saving||starting||!activeStart}
      aria-busy={starting} onClick={()=>void beginEncounter()}>{starting?'Rolling initiative…':saving?'Saving…':'Roll initiative and begin combat'}</button>

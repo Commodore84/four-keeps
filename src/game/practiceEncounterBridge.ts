@@ -88,7 +88,8 @@ export function restorePracticeEncounter(campaign:Campaign):Campaign {
  };
  const session=recovered.adventureSession;
  return {...recovered,...(active&&player&&recovered.character?{character:{...recovered.character,currentHitPoints:player.hp}}:{}),combat:seed,adventureSession:session?
-  {...session,status:'encounter' as const,pendingEncounter:undefined,encounterActorId:first.id}:session,
+  {...session,status:'encounter' as const,pendingEncounter:undefined,encounterActorId:first.id,
+   encounterSceneId:session.pendingEncounter?.sceneId??session.encounterSceneId}:session,
   updatedAt:now,
   journal:[...recovered.journal,{id:crypto.randomUUID(),kind:'system',createdAt:now,
     text:'Encounter opened in the original practice-combat interface. '+foes.map(actor=>actor.label).join(' and ')+' are present.'}]};

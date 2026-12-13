@@ -9,8 +9,8 @@ import {canDeployAt,type Campaign} from '../game/campaign';
 /** The same saved physical battlefield, but never enemy tokens or enemy coordinates.
  * Deployment targets have no dependence on hidden enemy locations.
  */
-export function CombatDeploymentMap({combat,onSelect,disabled=false}:{
- combat:NonNullable<Campaign['combat']>;onSelect:(point:BattlefieldPoint)=>void;disabled?:boolean
+export function CombatDeploymentMap({combat,onSelect,disabled=false,continuingScene}:{
+ combat:NonNullable<Campaign['combat']>;onSelect:(point:BattlefieldPoint)=>void;disabled?:boolean;continuingScene?:string
 }){
  const map=combat.battlefield as Battlefield;
  const [zoom,setZoom]=useState(1.8);
@@ -47,10 +47,10 @@ export function CombatDeploymentMap({combat,onSelect,disabled=false}:{
  // Focus the entry on initial display; user panning shouldn't be undone by selecting a square.
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[map]);
- return <section aria-label="Choose starting position" className="space-y-2">
+ return <section aria-label={continuingScene?"Continue explored position":"Choose starting position"} className="space-y-2">
   <div className="flex items-center justify-between gap-2">
-   <div><p className="font-semibold text-gold">Choose your starting position</p>
-    <p className="text-xs text-parchment/70">Tap a highlighted square. Enemy positions stay hidden until initiative.</p></div>
+   <div><p className="font-semibold text-gold">{continuingScene?"Continue from your explored position":"Choose your starting position"}</p>
+    <p className="text-xs text-parchment/70">{continuingScene?"Same room: "+continuingScene+". Saved doors, obstacles, and your square are unchanged.":"Tap a highlighted square."} Enemy positions stay hidden until initiative.</p></div>
    <div className="flex shrink-0 gap-1">
     <button type="button" aria-label="Zoom deployment map out" onClick={()=>updateZoom(zoom-.25)} disabled={zoom<=.25} className="min-h-11 min-w-11 rounded border border-white/30 px-2 py-1 disabled:opacity-40">−</button>
     <button type="button" aria-label="Zoom deployment map in" onClick={()=>updateZoom(zoom+.25)} disabled={zoom>=3} className="min-h-11 min-w-11 rounded border border-white/30 px-2 py-1 disabled:opacity-40">+</button>
@@ -76,6 +76,6 @@ export function CombatDeploymentMap({combat,onSelect,disabled=false}:{
     })}
    </ClassicCombatGrid>
   </ClassicCombatMapFrame>
-  <p className="text-xs text-parchment/75">Blue: available starting squares · Gold: your position. Use Fit for an overview, then zoom in to choose. No movement is spent before initiative.</p>
+  <p className="text-xs text-parchment/75">{continuingScene?"Gold: current explored position. This is the same physical space, not a new map.":"Blue: available starting squares · Gold: your position. Use Fit for an overview, then zoom in to choose."} No movement is spent before initiative.</p>
  </section>;
 }

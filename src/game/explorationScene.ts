@@ -795,18 +795,48 @@ export function applyDmSceneAction(campaign:Campaign,action:unknown,now=new Date
   ...(features?{features}:{}),...(travelingNpcs.length?{npcs:travelingNpcs}:{}),...(typeof a.templateId==='string'?{templateId:a.templateId as SoloEncounterId,seed}:{})}};
 }
 
-/** Keep identical map geometry across exploration and the matching encounter. */
+/** A verified physical scene owns its geometry across encounter transitions.
+ * Never silently replace this map with another seeded tactical layout.
+ * The combat engine supplies verified actor profiles and encounter outcomes. */
 export function scenarioFromExplorationScene(campaign:Campaign,templateId:unknown){
  const scene=campaign.explorationScene;
- if(!scene||!scene.visible||scene.location!==campaign.location||!scene.templateId||scene.templateId!==templateId||!scene.seed)return undefined;
+ if(!scene||!scene.visible||scene.location!==campaign.location||!scene.templateId||
+    scene.templateId!==templateId||!scene.seed)return undefined;
  const scenario=buildSoloEncounter(scene.templateId,campaign.location.toLowerCase(),scene.seed).scenario;
  if(scene.battlefield.width!==scenario.battlefield?.width||scene.battlefield.height!==scenario.battlefield?.height)
-  return undefined;
- return {...scenario,battlefield:structuredClone(scene.battlefield),starts:[scene.playerPosition],entryOptions:[{label:'Current explored position',square:scene.playerPosition}]};
+  throw Error('The existing physical scene does not match the verified encounter geometry.');
+ const player=scene.playerPosition;
+ if(battlefieldBlocked(scene.battlefield,player)||
+    scenario.actors.some(actor=>actor.square.x===player.x&&actor.square.y===player.y))
+  throw Error('An enemy occupies the explored position; resolve the scene before initiating combat.');
+ // The character is already in the room. This is NOT a second entrance.
+ // Do not add a fabricated deployment choice or reroll the scenery.
+ return {...scenario,battlefield:structuredClone(scene.battlefield),
+  starts:[{...player}],entryOptions:[{label:'Current explored position',square:{...player}}]};
 }
+
+/** Rejoin a linked tactical fight on the same saved physical scene.
+ * A different or legacy tactical encounter cannot edit unrelated scene data. */
+export function syncSceneWithTacticalCombat(campaign:Campaign):Campaign{
+ const scene=campaign.explorationScene,link=campaign.adventureSession?.encounterSceneId;
+ const tactical=campaign.companionEncounter?.phaseThree;
+ const battlefield=tactical?.scenario.battlefield,player=campaign.companionEncounter?.participants.nighthawk;
+ if(!scene||!link||scene.id!==link||scene.location!==campaign.location||!battlefield||
+    !player||battlefield.width!==scene.battlefield.width||battlefield.height!==scene.battlefield.height)return campaign;
+ const oldIds=scene.battlefield.objects.map(o=>o.id).join('|');
+ if(oldIds!==battlefield.objects.map(o=>o.id).join('|'))return campaign;
+ const playerPosition={x:player.x,y:player.y};
+ if(!battlefieldContains(battlefield,playerPosition)||battlefieldBlocked(battlefield,playerPosition))
+  return campaign;
+ return {...campaign,explorationScene:{...scene,visible:true,battlefield:structuredClone(battlefield),
+  playerPosition,updatedAt:campaign.updatedAt}};
+}
+
 export function syncSceneWithCombat(campaign:Campaign):Campaign{
  const scene=campaign.explorationScene,combat=campaign.combat;
- if(!scene||!combat?.battlefield||!scene.visible||scene.location!==campaign.location||!scene.templateId||
+ if(!scene||!combat?.battlefield||!scene.visible||scene.location!==campaign.location||
+    (campaign.adventureSession?.encounterSceneId&&campaign.adventureSession.encounterSceneId!==scene.id)||
+    (!scene.templateId&&campaign.adventureSession?.encounterSceneId!==scene.id)||
     combat.classicAdventure?.origin!=='dm'||!combat.classicAdventure.scenarioLocation||
     scene.battlefield.width!==combat.battlefield.width||scene.battlefield.height!==combat.battlefield.height)
   return campaign;

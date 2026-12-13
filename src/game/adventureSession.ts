@@ -2,6 +2,7 @@ import {resolveWildernessLeg} from './wildernessTravel';
 import type {CombatScenario} from './combatScenario';
 import {resolveDmBattlefield} from './encounterDirector';
 import {scenarioFromExplorationScene} from './explorationScene';
+import {validateCombatScenario} from './combatScenario';
 import type {Campaign} from './campaign';
 import {startUnifiedEncounter,addCompanionEnemy} from './companionEncounter';
 import {resupplyTravelingMerchant} from './merchantSupply';
@@ -9,7 +10,7 @@ import {settlementTier} from './frontierShop';
 export type AdventureSite='frontier'|'crossroads'|'watchtower';
 export interface AdventureSession {
  status:'exploring'|'encounter';site:AdventureSite;characterSource:'campaign-character';
- visited:AdventureSite[];interactions:{site:AdventureSite;choice:string;response:string}[];encounterActorId?:string;pendingEncounter?:{enemyName:string;actionId:string;scenario?:CombatScenario};
+ visited:AdventureSite[];interactions:{site:AdventureSite;choice:string;response:string}[];encounterActorId?:string;encounterSceneId?:string;pendingEncounter?:{enemyName:string;actionId:string;scenario?:CombatScenario;sceneId?:string};
 }
 export const ADVENTURE_SITES:Record<AdventureSite,{name:string;description:string;neighbors:AdventureSite[];options:{id:string;label:string;response:string}[]}>={
  frontier:{name:'Frontier Village',description:'Lanterns glow above the village square. A general-goods shop is open beside the road; a watchkeeper studies arriving travelers.',neighbors:['crossroads'],options:[
@@ -97,7 +98,16 @@ export function resumeAdventureExploration(campaign:Campaign,now=new Date().toIS
  const session=campaign.adventureSession;
  if(!session||session.status!=='encounter'||campaign.companionEncounter?.status!=='completed')throw Error('Finish the linked encounter before exploring');
  if(campaign.characterIdentity&&!campaign.companionEncounter?.settlement)throw Error('Record encounter rewards, including zero rewards, before exploring');
- return {...campaign,adventureSession:{...session,status:'exploring'},updatedAt:now,journal:[...campaign.journal,{id:crypto.randomUUID(),kind:'system',text:'The encounter ended. Exploration resumes at '+adventureSiteForCampaign(campaign,session.site).name+'.',createdAt:now}]};
+ const {encounterSceneId:_completedScene,...rest}=session;
+ return {...campaign,adventureSession:{...rest,status:'exploring'},updatedAt:now,journal:[...campaign.journal,{id:crypto.randomUUID(),kind:'system',text:'The encounter ended. Exploration resumes at '+adventureSiteForCampaign(campaign,session.site).name+'.',createdAt:now}]};
+}
+
+function sceneTemplateMatchesEnemy(templateId:string,name:unknown){
+ if(typeof name!=='string')return false;
+ const lower=name.toLowerCase();
+ return templateId==='warehouse-vermin'?/\brats?\b/.test(lower):
+  templateId==='roadside-bandit'?/\b(bandit|goblin|robber)\b/.test(lower):
+  templateId==='ruins-goblin-scouts'?/\bgoblins?\b/.test(lower):false;
 }
 
 /** Persist an AI-proposed encounter; never invent combat statistics or initiative. */
@@ -107,10 +117,38 @@ export function proposeAdventureEncounter(campaign:Campaign,enemyName:unknown,ac
  if(session.pendingEncounter)return campaign;
  if(typeof enemyName!=='string'||!enemyName.trim()||enemyName.trim().length>80||!actionId.trim())return campaign;
  const locationKey=(campaign.location??session.site).trim().toLowerCase();
- const matchingScene=battlefield===undefined&&templateId!==undefined?scenarioFromExplorationScene(campaign,templateId):undefined;
- const scenario=matchingScene??(templateId!==undefined||battlefield!==undefined?resolveDmBattlefield(templateId!==undefined?{templateId}: {battlefield},locationKey,campaign.id+":"+actionId):undefined);
+ const scene=campaign.explorationScene;
+ const activeScene=scene?.visible&&scene.location===campaign.location?scene:undefined;
+ let scenario:CombatScenario|undefined;
+ if(activeScene){
+  // Encounter scenes cannot silently change scenery, doors, or the character's square.
+  if(templateId!==undefined){
+   scenario=scenarioFromExplorationScene(campaign,templateId);
+   if(!scenario)throw Error('Combat would replace the current exploration map. Leave this scene before entering a different encounter.');
+  }else if(battlefield!==undefined){
+   const proposed=resolveDmBattlefield({battlefield},locationKey,campaign.id+':'+actionId);
+   const current=activeScene.battlefield,other=proposed.battlefield;
+   if(!other||other.width!==current.width||other.height!==current.height||
+      JSON.stringify(other.objects)!==JSON.stringify(current.objects))
+    throw Error('Combat must use the existing exploration map, not replace its saved geometry.');
+   scenario=validateCombatScenario({...proposed,battlefield:structuredClone(current),
+    starts:[activeScene.playerPosition],entryOptions:undefined},locationKey);
+  }else if(activeScene.templateId){
+   // Legacy model turns can omit a redundant template ID; the saved scene
+   // still governs the map. Never infer an unrelated encounter type here.
+   const matches=sceneTemplateMatchesEnemy(activeScene.templateId,enemyName);
+   if(!matches)throw Error('The proposed enemy does not match the existing physical scene.');
+   scenario=scenarioFromExplorationScene(campaign,activeScene.templateId);
+  }else{
+   throw Error('The mapped scene requires a complete, matching tactical encounter.');
+  }
+ }else{
+  scenario=templateId!==undefined||battlefield!==undefined?
+   resolveDmBattlefield(templateId!==undefined?{templateId}: {battlefield},locationKey,campaign.id+':'+actionId):undefined;
+ }
  if(scenario&&!scenario.artwork&&campaign.tacticalArtwork?.[locationKey])scenario.artwork=campaign.tacticalArtwork[locationKey];
- return {...campaign,updatedAt:now,adventureSession:{...session,pendingEncounter:{enemyName:enemyName.trim(),actionId,...(scenario?{scenario}:{})}}};
+ return {...campaign,updatedAt:now,adventureSession:{...session,pendingEncounter:{
+  enemyName:enemyName.trim(),actionId,...(scenario?{scenario}:{}),...(activeScene&&scenario?{sceneId:activeScene.id}:{})}}};
 }
 
 /** Recover the named Dasahi warehouse-rat job from a legacy DM combatStart that
@@ -125,8 +163,17 @@ export function recoverWarehouseRatEncounter(campaign:Campaign):Campaign{
  const city=/(dasahi)/i.test(campaign.location??'')||session.site==='frontier';
  if(!warehouse||!rats||!city)return campaign;
  const locationKey=(campaign.location??session.site).trim().toLowerCase();
- const scenario=resolveDmBattlefield({templateId:'warehouse-vermin'},locationKey,campaign.id+':'+pending.actionId);
- return {...campaign,adventureSession:{...session,pendingEncounter:{...pending,scenario}}};
+ const activeScene=campaign.explorationScene?.visible&&campaign.explorationScene.location===campaign.location?
+  campaign.explorationScene:undefined;
+ if(activeScene&&activeScene.templateId!=='warehouse-vermin')return campaign;
+ let scenario:CombatScenario|undefined;
+ try{
+  scenario=activeScene?scenarioFromExplorationScene(campaign,'warehouse-vermin'):
+   resolveDmBattlefield({templateId:'warehouse-vermin'},locationKey,campaign.id+':'+pending.actionId);
+ }catch{return campaign;} // Old saves must not crash Adventure rendering.
+ if(!scenario)return campaign;
+ return {...campaign,adventureSession:{...session,pendingEncounter:{
+  ...pending,scenario,...(activeScene?{sceneId:activeScene.id}:{})}}};
 }
 
 /** A player may reject a proposed fight without rewriting the DM's saved narration. */

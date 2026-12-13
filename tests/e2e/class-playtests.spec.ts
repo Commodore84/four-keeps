@@ -5244,3 +5244,46 @@ test('iPhone Rogue recruits three companions naturally, plans at Table, and ente
  expect(companionDecision.request.gameState.partyDecision.actorId).toBe(companionDecision.actor);
  await page.screenshot({path:'test-results/iphone-four-person-organic-party.png',fullPage:false});
 });
+
+test('iPhone uses the same saved warehouse for exploration and same-turn tactical combat',async({page})=>{
+ test.setTimeout(120000);
+ await page.setViewportSize({width:390,height:844});
+ await createAndImport(page,'rogue');
+ await page.evaluate(()=>{localStorage.setItem('four-keeps-access-code','browser-test-code');localStorage.setItem('four-keeps-dm-mode','on');});
+ await page.route('**/api/dm',async route=>{
+  const body=route.request().postDataJSON();
+  const opening=body.opening===true;
+  const text=opening?'Dasahi wakes beneath the winter sun.':'Two giant rats rush you inside the warehouse.';
+  await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
+   narration:text,narrationSegments:[{kind:'narration',text}],
+   newFacts:[],worldUpdates:{},combatStart:opening?null:{enemyName:'Giant rat',templateId:'warehouse-vermin'},
+   sceneAction:opening?null:{type:'show',id:'warehouse-harl',title:'Harl Mesk’s Warehouse',templateId:'warehouse-vermin'}
+  })});
+ });
+ await page.reload();
+ await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+ await page.getByRole('button',{name:'Continue Adventure'}).click();
+ await expect.poll(async()=> (await saved(page))?.journal?.some((entry:any)=>entry.id?.endsWith('-dm-opening'))).toBe(true);
+ await page.getByLabel('Message the Dungeon Master').fill('I enter the warehouse, where the rats attack me.');
+ await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
+ // Solo Rogues use the original classic combat engine, not the party tactical UI.
+ // The bridge must preserve this exact map and the scene identity.
+ await expect.poll(async()=> (await saved(page))?.combat?.status).toBe('awaiting-initiative');
+ const entry=await saved(page);
+ expect(entry.adventureSession.encounterSceneId).toBe('warehouse-harl');
+ expect(entry.combat.battlefield).toEqual(entry.explorationScene.battlefield);
+ expect(entry.combat.playerPosition).toEqual(entry.explorationScene.playerPosition);
+ const deployment=page.getByLabel('Continue explored position');
+ await expect(deployment).toContainText('Same room: Harl Mesk’s Warehouse');
+ await page.screenshot({path:'test-results/iphone-continuous-warehouse-entry.png',fullPage:false});
+ await page.reload();
+ await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+ await page.getByRole('button',{name:'Continue Adventure'}).click();
+ await expect(page.getByLabel('Continue explored position')).toBeVisible();
+ await page.getByRole('button',{name:'Roll initiative (d20 + DEX)'}).click();
+ await expect.poll(async()=> (await saved(page))?.combat?.status).toBe('initiative-set');
+ const active=await saved(page);
+ expect(active.adventureSession.encounterSceneId).toBe('warehouse-harl');
+ expect(active.combat.battlefield).toEqual(entry.explorationScene.battlefield);
+ await expect(page.getByLabel('Battlefield scene')).toBeVisible();
+});

@@ -57,6 +57,7 @@ import {completePlayerRest,playerLongRestWaitMinutes} from '../game/playerRecove
 import {frontierMerchantContext} from '../game/frontierShop';
 import {mergeWorld} from '../game/world';
 import {travelAdventure,proposeAdventureEncounter,recoverWarehouseRatEncounter,type AdventureSite} from '../game/adventureSession';
+import {proposeCombatInScene} from '../game/sceneEncounterTransition';
 import {restorePracticeEncounter} from '../game/practiceEncounterBridge';
 import {makeCombatLabEncounter,makePartyCombatLabEncounter,sampleRandomCombatLab,isCombatLab,withCombatLabTrainingWeapon} from '../game/combatLab';
 import {queuePostCombatFollowUp,recoverPostCombatFollowUp,commitPostCombatFollowUp} from '../game/postCombatFollowUp';
@@ -266,7 +267,7 @@ function Adventure({ campaign, fullHistory, onToggleHistory, onAdventureChange, 
     {campaign?.adventureSession?.pendingEncounter && <AdventureEncounterSetupPanel key={campaign.id+'-'+campaign.adventureSession.pendingEncounter.actionId} campaign={campaign} saving={saving} onChange={onAdventureChange}/>}
     {campaign?.pendingAdventureAction && !campaign.pendingClarification && <p role="status" className="text-sm text-gold">Unfinished action saved: {campaign.pendingAdventureAction.message}. <button type="button" disabled={saving} onClick={()=>void onRetryAction()} className="underline text-gold">Retry saved action</button></p>}
     {campaign && merchantBrowseInvitationAvailable(campaign) && <div aria-label="Shop invitation" className="flex items-center justify-between gap-2 rounded-lg border border-gold/25 bg-panel/80 px-3 py-2"><span className="min-w-0 truncate text-xs text-parchment/70">{merchantStoreLabel(campaign)}</span><button type="button" disabled={saving} onClick={()=>void onShopOpen()} className="shrink-0 rounded-md bg-gold px-3 py-2 text-sm font-semibold text-ink">Browse Shop</button></div>}
-    {campaign?.explorationScene?.visible && campaign.explorationScene.location===campaign.location && !campaign.combat && !campaign.adventureSession?.pendingEncounter && <ExplorationSceneMap scene={campaign.explorationScene} onInspect={onInspectScene}
+    {campaign?.explorationScene?.visible && campaign.explorationScene.location===campaign.location && (!campaign.combat || campaign.combat.status==='completed') && !campaign.adventureSession?.pendingEncounter && <ExplorationSceneMap scene={campaign.explorationScene} onInspect={onInspectScene}
        canUseCrowbar={(campaign.inventoryLedger?.gear??[]).some(item=>item.quantity>0&&item.name.toLowerCase()==='crowbar')}
        npcRecords={campaign.world?.npcs??[]}/>}
     {campaign?.pendingClarification?.answer && <p role="status" className="text-xs text-gold">Your reply is saved. <button type="button" disabled={saving} className="underline" onClick={()=>void onRetryAction()}>Retry DM response</button></p>}
@@ -1499,7 +1500,7 @@ export function App() {
       }
       // Do not trust the network boundary to enforce mutually exclusive gameplay transitions.
       // A rejected response leaves the persisted pending action available for an exact-ID retry.
-      if(result.sceneAction && (result.combatStart || result.checkRequest || result.clarificationRequest))
+      if(result.sceneAction && (result.checkRequest || result.clarificationRequest))
         throw new Error('Conflicting DM scene and gameplay actions. Retry the saved action.');
       if(result.combatStart && result.travelDestination)
         throw new Error('Conflicting DM combat and travel actions. Retry the saved action.');
@@ -1539,9 +1540,13 @@ export function App() {
       const travelled = result.travelDestination && current.adventureSession?.status==='exploring' && ['frontier','crossroads','watchtower'].includes(result.travelDestination)
         ? (()=>{try{return travelAdventure(negotiated,result.travelDestination as AdventureSite)}catch{return negotiated}})()
         : negotiated;
-      const next = current.characterIdentity && current.adventureSession && result.combatStart
-        ? proposeAdventureEncounter(travelled,result.combatStart.enemyName,actionId!,undefined,result.combatStart.battlefield,result.combatStart.templateId)
-        : result.combatStart && !current.adventureSession && !current.characterIdentity && !current.combat && !current.pendingAftermath ? beginDuel(travelled,result.combatStart.enemyName) : current.pendingAftermath ? {...travelled,pendingAftermath:undefined} : travelled;
+      // Exploration and combat share one validated physical scene and commit.
+      const sceneCombat=!!current.characterIdentity&&!!current.adventureSession&&!!result.combatStart;
+      const next=sceneCombat
+        ? proposeCombatInScene(travelled,result.combatStart!,result.sceneAction,actionId!,
+          prepared.pendingAdventureAction?.message??message)
+        : result.combatStart && !current.adventureSession && !current.characterIdentity && !current.combat && !current.pendingAftermath ? beginDuel(travelled,result.combatStart.enemyName)
+        : current.pendingAftermath ? {...travelled,pendingAftermath:undefined} : travelled;
       let mapped=next;
       if(current.characterBuild && !result.clarificationRequest && !result.checkRequest) {
         try {mapped=applyAnchamidaActions(next,result.mapActions);}
@@ -1553,7 +1558,7 @@ export function App() {
         try{mapped=applyThreadActions(mapped,result.threadActions,actionId??mapped.journal[mapped.journal.length-1].id);}
         catch(error){console.warn('Rejected invalid campaign thread actions',error);}
       }
-      mapped=applyDmSceneAction(mapped,result.sceneAction,new Date().toISOString(),prepared.pendingAdventureAction?.message??message);
+      if(!sceneCombat)mapped=applyDmSceneAction(mapped,result.sceneAction,new Date().toISOString(),prepared.pendingAdventureAction?.message??message);
       if(sceneCheck)mapped={...mapped,pendingSceneCheck:sceneCheck};
       // The DM can adjudicate elapsed conversational time; travel and rests use their own rules.
       // Apply only to a completed action with no pending roll or automated movement.
@@ -2139,7 +2144,7 @@ export function App() {
       if(campaign.combat.classicAdventure){
         const now=new Date().toISOString(),session=concluded.adventureSession;
         const resolved:Campaign={...concluded,companionEncounter:undefined,pendingAftermath:undefined,
-          adventureSession:session?{...session,status:'exploring',pendingEncounter:undefined,encounterActorId:undefined}:undefined,
+          adventureSession:session?{...session,status:'exploring',pendingEncounter:undefined,encounterActorId:undefined,encounterSceneId:undefined}:undefined,
           updatedAt:now,journal:[...concluded.journal,{id:crypto.randomUUID(),kind:'system',createdAt:now,
             text:playerDefeated?'The combat is finished; Nighthawk is unconscious. The DM must resolve the aftermath.':
               'The encounter is won. Exploration resumes; the DM may adjudicate recovered loot and rewards.'}]};
@@ -2709,7 +2714,7 @@ export function App() {
           {campaign.combat.status==='completed'&&(()=>{const s=campaign.combat!.stats??{damage:0,movement:0,attacks:0,hits:0,criticalHits:0,sneakDamage:0,finishingBlows:0};return <section className="rounded-xl border border-gold/60 bg-gold/10 p-4 space-y-3" aria-label="Encounter recap"><p className="eyebrow">Encounter Complete</p><h3 className="font-serif text-xl text-gold">{campaign.combat!.outcome==='player-defeated'?'Defeat':'Victory'} · Combat Recap</h3><div className="grid grid-cols-3 gap-2 text-center">{[['Rounds',campaign.combat!.round],['Damage',s.damage],['Movement',s.movement+' ft']].map(([label,value])=><div key={label} className="rounded-lg border border-white/20 p-2"><strong className="block text-lg">{value}</strong><span className="text-xs">{label}</span></div>)}</div><p className="font-semibold">Nighthawk · Scorecard</p><p className="text-sm">Attacks: {s.attacks} · Hits: {s.hits} · Accuracy: {s.attacks?Math.round(100*s.hits/s.attacks):0}%</p><p className="text-sm">Critical hits: {s.criticalHits} · Sneak Attack damage: {s.sneakDamage} · Finishing blows: {s.finishingBlows}</p><p className="text-xs text-parchment/70">Training encounter statistics. Continue to save the recap in your campaign history.</p></section>;})()}
           {(campaign.combat.status==='completed'||(campaign.combat.enemyHp===0&&(!campaign.combat.secondEnemy||campaign.combat.secondEnemy.hp===0))) ? <div className="space-y-3 rounded-lg border border-gold/60 bg-gold/10 p-3"><p className="font-semibold text-gold">{campaign.combat.outcome==='player-defeated'?'Nighthawk is unconscious — sparring ends':'Victory — nonlethal sparring match'}</p><p className="text-sm">{campaign.combat.outcome==='player-defeated'?'Nighthawk was reduced to 0 HP by a nonlethal training strike. Combat has ended.':campaign.combat.enemyName+' is at 0 HP and unconscious, not dead. Combat is over; no further turns are needed.'}</p><button type="button" disabled={saving} className="w-full rounded-lg bg-gold p-3 font-semibold text-ink disabled:opacity-40" onClick={()=>void finishDefeatedDuel()}>Continue to aftermath</button></div> : campaign.combat.status==='awaiting-initiative' ? <>
            {!!campaign.combat.battlefield&&!!campaign.combat.entryOptions?.length&&
-             <CombatDeploymentMap combat={campaign.combat} disabled={saving} onSelect={square=>void selectDeploymentSquare(square)}/>}
+             <CombatDeploymentMap combat={campaign.combat} disabled={saving} continuingScene={campaign.adventureSession?.encounterSceneId===campaign.explorationScene?.id?campaign.explorationScene?.title:undefined} onSelect={square=>void selectDeploymentSquare(square)}/>}
            <p className="text-sm">The enemy's initiative has been rolled. Roll Nighthawk's d20 to establish turn order.</p><button type="button" disabled={saving} className="w-full rounded-lg bg-gold p-3 font-semibold text-ink disabled:opacity-40" onClick={()=>void rollInitiative()}>Roll initiative (d20 + DEX)</button></> : <><p className="font-semibold text-gold">{campaign.combat.order?.[campaign.combat.turnIndex??0]==='Nighthawk'?'Your turn — Nighthawk':'Enemy turn — '+campaign.combat.order?.[campaign.combat.turnIndex??0]}</p>{!campaign.combat.secondEnemy&&<button type="button" disabled={saving} className="hidden" onClick={()=>void addSecondDummy()}>Add Second Training Dummy · Test Multiple Enemies</button>}
 
           <div className="rounded-xl border border-gold/40 bg-gold/5 p-3 space-y-3" aria-label="Combat turn summary">
