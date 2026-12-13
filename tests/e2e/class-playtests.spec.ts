@@ -4920,6 +4920,15 @@ test('iPhone can prepare and enter a low-level battle with a recruited NPC witho
  expect(pending.partyAllies[0]).toMatchObject({name:'Mara',active:true});
  await navigate(page,'Adventure');
  await expect(page.getByRole('button',{name:'Roll initiative and begin combat'})).toBeVisible();
+ // Deployment is a single map-first interaction: no empty initiative history
+ // and no off-screen start button above the map.
+ const map=page.getByRole('group',{name:'Battle map',exact:true});
+ const start=page.getByLabel('Combat setup controls');
+ await expect(map).toBeVisible();
+ await expect(start).toBeVisible();
+ await expect(page.getByLabel('Combat turn summary')).toHaveCount(0);
+ expect(await page.getByLabel('Battle map viewport').evaluate(el=>Boolean(el.compareDocumentPosition(document.querySelector('[aria-label="Combat setup controls"]')!)&Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+ await start.scrollIntoViewIfNeeded();
  await page.screenshot({path:'test-results/iphone-party-encounter-entry.png',fullPage:false});
  await page.getByRole('button',{name:'Roll initiative and begin combat'}).click();
  await expect.poll(async()=> (await saved(page))?.companionEncounter?.phaseThree?.scenario?.actors?.filter((a:any)=>a.side==='allies').length).toBe(1);

@@ -229,7 +229,7 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
  return <section aria-label="Tactical battlefield" className="space-y-2" data-encounter={battle?.id}>
   <header aria-label="Combat initiative tracker" className="rounded-xl border border-gold/40 bg-panel p-3 space-y-2">
    <div className="flex flex-wrap items-center justify-between gap-2">
-    <div><p className="text-sm font-semibold text-gold">Initiative · Round {battle?.round??1}</p>
+    <div><p className="text-sm font-semibold text-gold">{setup?'Before combat':'Initiative · Round '+(battle?.round??1)}</p>
      <p className="font-semibold">{setup?(continuingScene?'Combat in the same room':'Choose your starting position'):awaitingPlayer?'Reaction available':active==='nighthawk'?'Nighthawk’s turn':active?label(active)+' acts':'Combat'}</p></div>
     <div className="flex items-center gap-3 text-sm">
      {!setup&&player&&<span aria-label="Player hit points"><strong>{player.hp}/{player.maxHp}</strong> HP</span>}
@@ -241,18 +241,6 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
     {!!player?.conditions.length&&<p className="text-sm">{player.conditions.join(' · ')}</p>}
    </>}
   </header>
-  {setup&&<div className="space-y-2 rounded-lg border border-gold/25 bg-panel/70 p-3" aria-label="Combat setup controls">
-    <p className="text-sm font-semibold text-gold">{continuingScene?'Nighthawk’s current position':'Nighthawk’s starting position'}</p>
-    <p className="text-xs text-parchment/75">{continuingScene?'The same saved room, doors, obstacles, and your current square carry into combat. Enemy positions remain hidden until initiative.':'A blue You token marks your selected square. Choose a different starting square on the map or with these controls.'} No initiative has been rolled yet.</p>
-    <div className="flex flex-wrap gap-2" role="group" aria-label="Starting positions">
-     {setup.starts.map((cell,index)=><button key={squareKey(cell)} type="button" aria-pressed={!!activeStart&&squareKey(activeStart)===squareKey(cell)} disabled={saving}
-      onClick={()=>{setDestination(cell);setError('');}} className={button+(activeStart&&squareKey(activeStart)===squareKey(cell)?' border-gold bg-gold/20 text-gold':'')}>{continuingScene?'Current position':'Position '+(index+1)}{activeStart&&squareKey(activeStart)===squareKey(cell)?' · Selected':''}</button>)}
-    </div>
-    <button type="button" className="min-h-12 w-full rounded-lg bg-gold px-4 py-3 font-semibold text-ink disabled:opacity-45" disabled={saving||starting||!activeStart}
-     aria-busy={starting} onClick={()=>void beginEncounter()}>{starting?'Rolling initiative…':saving?'Saving…':'Roll initiative and begin combat'}</button>
-    {error&&<p role="alert" aria-label="Combat start error" className="rounded-lg border border-orange-300/50 bg-orange-900/20 p-3 text-sm text-orange-100">{error} Your encounter is still saved. Try again.</p>}
-    <p className="text-xs text-parchment/60">Enemy positions are hidden until initiative · ◢ cover · ▧ obstacle · ≈ difficult terrain · ↗ exit</p>
-   </div>}
   <p className="px-1 text-sm leading-snug text-parchment/80" aria-label="Battlefield navigation instructions">Pinch to zoom · Two fingers to pan · Tap to select · Map fits at 100%.</p>
   <div className="flex gap-2 px-1"><button type="button" className="min-h-9 rounded-md border border-white/20 px-3 text-sm" aria-expanded={showNavigation} onClick={()=>setShowNavigation(v=>!v)}>{showNavigation?'Hide navigation':'Find character or enemies'}</button></div>
   {showNavigation&&<>
@@ -311,6 +299,18 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
     <button type="button" className={button} aria-label="Zoom in" disabled={zoom>=2.5} onClick={()=>setZoom(value=>Math.min(2.5,value+0.25))}>+</button>
    </div>
   </ClassicCombatMapFrame>
+  {setup&&<div className="space-y-3 rounded-xl border border-gold/40 bg-panel p-3" aria-label="Combat setup controls">
+    <p className="text-sm font-semibold text-gold">{continuingScene?'Nighthawk’s current position':'Nighthawk’s starting position'}</p>
+    <p className="text-xs text-parchment/75">{continuingScene?'The same saved room, doors, obstacles, and your current square carry into combat. Enemy positions remain hidden until initiative.':'The blue You token marks your square. Pick another highlighted position on the map or use the choices below.'} No initiative has been rolled yet.</p>
+    <div className="flex flex-wrap gap-2" role="group" aria-label="Starting positions">
+     {setup.starts.map((cell,index)=><button key={squareKey(cell)} type="button" aria-pressed={!!activeStart&&squareKey(activeStart)===squareKey(cell)} disabled={saving}
+      onClick={()=>{setDestination(cell);setError('');}} className={button+(activeStart&&squareKey(activeStart)===squareKey(cell)?' border-gold bg-gold/20 text-gold':'')}>{continuingScene?'Current position':'Position '+(index+1)}{activeStart&&squareKey(activeStart)===squareKey(cell)?' · Selected':''}</button>)}
+    </div>
+    <button type="button" className="min-h-12 w-full rounded-lg bg-gold px-4 py-3 font-semibold text-ink disabled:opacity-45" disabled={saving||starting||!activeStart}
+     aria-busy={starting} onClick={()=>void beginEncounter()}>{starting?'Rolling initiative…':saving?'Saving…':'Roll initiative and begin combat'}</button>
+    {error&&<p role="alert" aria-label="Combat start error" className="rounded-lg border border-orange-300/50 bg-orange-900/20 p-3 text-sm text-orange-100">{error} Your encounter is still saved. Try again.</p>}
+    <p className="text-xs text-parchment/60">Enemy positions remain hidden until initiative. The same battlefield stays in place when combat begins.</p>
+   </div>}
   {!setup&&battle?.weaponFollowup&&<div aria-label="Tactical weapon mastery follow-up"
    className="rounded-lg border border-gold/40 bg-panel p-2 text-xs space-y-2">
     <p>{battle.weaponFollowup.kind} mastery · {label(battle.weaponFollowup.targetId)}</p>
@@ -446,7 +446,7 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
    </div>}
   </>}
 
-    <div aria-label="Combat turn summary" className="rounded-xl border border-gold/40 bg-gold/5 p-3 space-y-2 text-sm">
+    {!setup&&<div aria-label="Combat turn summary" className="rounded-xl border border-gold/40 bg-gold/5 p-3 space-y-2 text-sm">
      <p className="text-sm font-semibold text-gold">Initiative · Round {battle?.round??1}</p>
      <ClassicInitiativeList activeId={active} entries={(visibleOrder??[]).map(id=>{
       const actor=battle?.participants[id],roll=tactical?.initiative.find(entry=>entry.actor===id);
@@ -456,7 +456,7 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
        id===active?'Taking turn':roll?'Initiative '+roll.total:'Awaiting initiative';
       return {id,name:label(id),initiative:roll?.total,status:status as 'Defeated'|'Bloodied'|'',conditions:actor?.conditions??[],summary:last};
      })}/>
-    </div>
+    </div>}
 
   {!setup&&selectedOpponent&&<div aria-label="Selected creature details" className="flex items-center justify-between gap-3 rounded-xl border border-red-400/25 bg-[#292629] px-3 py-3 text-base">
    <div className="min-w-0"><p className="text-xs uppercase tracking-wider text-red-200/75">Selected target</p><strong className="block truncate">{label(target)}</strong><p className="text-xs text-parchment/70">{targetDistance} ft away · {current?.conditions.length?current.conditions.join(', '):'No observed conditions'}</p></div>
