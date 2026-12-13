@@ -1077,7 +1077,7 @@ test('conversational sling ammunition packs use canonical price and persist 40 p
  test.setTimeout(90000);
  await createAndImport(page,'rogue');await navigate(page,'Adventure');
  await page.evaluate(()=>{localStorage.setItem('four-keeps-access-code','browser-test-code');localStorage.setItem('four-keeps-dm-mode','on');});
- await page.route('**/api/dm',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({narration:'The general store is open.',worldUpdates:{},newFacts:[]})}));
+ await page.route('**/api/dm',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({narration:'You enter Brass and Briar, an adventuring outfitter.',merchantVisit:{type:'outfitter',storeName:'Brass and Briar',keeperName:'Harl Mesk'},worldUpdates:{},newFacts:[]})}));
  await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();
  await expect.poll(async()=> (await saved(page))?.journal?.some((entry:any)=>entry.id?.endsWith('-dm-opening'))).toBe(true);
  const input=page.getByLabel('Message the Dungeon Master');
@@ -1096,12 +1096,12 @@ test('conversational sling ammunition packs use canonical price and persist 40 p
  expect(pending.inventoryLedger).toEqual(before.inventoryLedger);
  await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();
  await page.getByLabel('Confirm merchant purchase').getByRole('button',{name:'Confirm purchase'}).click();
- await expect.poll(async()=>(await saved(page)).merchantStockRemaining?.['location:dasahi:city:weaponsmith:bullets-sling']).toBe(58);
+ await expect.poll(async()=>(await saved(page)).merchantStockRemaining?.['location:dasahi:city:outfitter:bullets-sling']).toBe(58);
  const after=await saved(page);
  expect(after.inventoryLedger.gear).toContainEqual({name:'Bullets, Sling (20)',quantity:40});
  expect(after.completedMerchantPurchaseIds).toContain(pending.pendingMerchantPurchase.id);
  await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();
- expect((await saved(page)).merchantStockRemaining['location:dasahi:city:weaponsmith:bullets-sling']).toBe(58);
+ expect((await saved(page)).merchantStockRemaining['location:dasahi:city:outfitter:bullets-sling']).toBe(58);
 });
 test('merchant negotiation requires a persisted social check and never spends without purchase confirmation',async({page})=>{
  test.setTimeout(90000);
@@ -1531,14 +1531,14 @@ test('iPhone city supplier ordering confirms, persists, delivers and collects on
  test.setTimeout(120000);
  await createAndImport(page,'rogue');await navigate(page,'Adventure');
  await page.evaluate(()=>{localStorage.setItem('four-keeps-access-code','browser-test-code');localStorage.setItem('four-keeps-dm-mode','on');});
- await page.route('**/api/dm',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({narration:'The weaponsmith checks the supplier ledger.',worldUpdates:{},newFacts:[]})}));
+ await page.route('**/api/dm',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({narration:'You enter Brass and Briar. Harl Mesk checks the outfitter supplier ledger.',merchantVisit:{type:'outfitter',storeName:'Brass and Briar',keeperName:'Harl Mesk'},worldUpdates:{},newFacts:[]})}));
  await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();
  await expect.poll(async()=> (await saved(page))?.journal?.some((entry:any)=>entry.id?.endsWith('-dm-opening'))).toBe(true);
  await page.evaluate(async()=>{
   const db=await new Promise<IDBDatabase>((resolve,reject)=>{const req=indexedDB.open('four-keeps-local',1);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)});
   const tx=db.transaction('campaigns','readwrite');const store=tx.objectStore('campaigns');
   const all=await new Promise<any[]>((resolve,reject)=>{const req=store.getAll();req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)});
-  const c=all[0];c.merchantStockRemaining={...c.merchantStockRemaining,'location:dasahi:city:weaponsmith:dagger':0};store.put(c);
+  const c=all[0];c.merchantStockRemaining={...c.merchantStockRemaining,'location:dasahi:city:outfitter:dagger':0};store.put(c);
   await new Promise<void>((resolve,reject)=>{tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error)});db.close();
  });
  await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();
