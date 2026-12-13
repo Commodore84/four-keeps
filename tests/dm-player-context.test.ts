@@ -9,7 +9,7 @@ function setup(output:any,status='completed',partType='output_text'){
 const character={scores:{str:8,dex:16,con:14,int:14,wis:12,cha:10},proficiencyBonus:2,proficientSkills:['Stealth'],expertiseSkills:['Stealth'],resources:{'Second Wind':{maximum:2,used:1}},currentHitPoints:7,maxHitPoints:12};
 const req=(body:any)=>({method:'POST',headers:{'x-four-keeps-access':'test-access-code-at-least-sixteen'},body});
 it('passes imported identity, class choices, counters and scene evidence to the provider while proposing verified encounter handoff',async()=>{
- const fetch=setup({narration:'The tower remains quiet.',combatStart:{enemyName:'Invented opponent'}}),res=response();
+ const fetch=setup({narration:'The tower remains quiet.',combatStart:{enemyName:'Invented opponent',trigger:{kind:'enemy_attack',detail:'A hostile opponent charges the tower guard.'}}}),res=response();
  await handler(req({message:'What is here?',character,gameState:{characterIdentity:{name:'Aster',classId:'fighter'},adventureSession:{site:'watchtower',status:'exploring',visited:['frontier','crossroads','watchtower'],interactions:[{response:'The watchkeeper reported travelers.'}]},playerBuild:{classChoices:{'fighting-style':['Defense']},spellbook:[],invocations:[]}}}),res);
  expect(res.code).toBe(200);expect(res.body.combatStart).toEqual({enemyName:'Invented opponent'});const body=JSON.parse(fetch.mock.calls[0][1].body);expect(body.input[0].content).toContain('Second Wind');expect(body.input[0].content).toContain('Defense');expect(body.input[0].content).toContain('The watchkeeper reported travelers.');
 });
@@ -22,7 +22,7 @@ it('allows a tactical encounter to begin from a resolved Stealth check without b
  const first=response();await handler(req({message:'I approach the rat with my bow ready.',character}),first);
  expect(first.body.checkRequest?.token).toBeTruthy();
  setup({narration:'Your stealth succeeds, but the rats spot your drawn bow and rush you. Roll initiative.',
-  combatStart:{enemyName:'Warehouse rats',templateId:'warehouse-vermin'}});
+  combatStart:{enemyName:'Warehouse rats',templateId:'warehouse-vermin',trigger:{kind:'enemy_attack',detail:'The rats rush the adventurer and lunge with their teeth.'}}});
  const second=response();
  await handler(req({checkToken:first.body.checkRequest.token,dice:[15],character,
   gameState:{characterIdentity:{name:'Nighthawk',classId:'rogue'},
@@ -80,7 +80,7 @@ it.each([
  ['travelDestination','crossroads'],
  ['clarificationRequest',{question:'Which guard do you mean?'}],
 ])('allows %s after a completed fight while preserving its context',async (field,value)=>{
- const fetch=setup({narration:'A new scene unfolds.',[field]:value});
+ const fetch=setup({narration:'A new scene unfolds.',[field]:field==='combatStart'?{...value,trigger:{kind:'enemy_attack',detail:'A new guard lunges forward with a sword.'}}:value});
  const res=response();
  await handler(req({message:'I continue',character,gameState:exploration}),res);
  expect(res.code).toBe(200);

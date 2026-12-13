@@ -276,3 +276,32 @@ it('will not issue discovery checks by assigning late NPC bonuses or an unlisted
  const noSkills=response();await handler(request,noSkills);
  expect(noSkills.body.checkRequest).toBeNull();
 });
+
+it('keeps job acceptance and warehouse exploration noncombat even with a combat-capable map template',async()=>{
+ setup({narration:'The damaged crates need examining; nothing has attacked.',sceneAction:{
+  type:'show',id:'harl-warehouse',title:'Harl’s warehouse',templateId:'warehouse-vermin'},combatStart:null});
+ const result=response();
+ await handler(req('I accept the warehouse work and inspect the damaged cargo.'),result);
+ expect(result.code).toBe(200);
+ expect(result.body.combatStart).toBeNull();
+ expect(result.body.sceneAction).toMatchObject({type:'show',id:'harl-warehouse',templateId:'warehouse-vermin'});
+});
+it('rejects an untriggered rat combat proposal without silently turning investigation into fighting',async()=>{
+ setup({narration:'The cargo has been damaged by rats.',combatStart:{
+  enemyName:'Giant rat',templateId:'warehouse-vermin'}});
+ const result=response();
+ await handler(req('I examine the damaged cargo.'),result);
+ expect(result.code).toBe(502);
+ expect(result.body.error).toMatch(/without an actual hostile event/);
+});
+it('accepts a concrete rat attack and the physical scene in the same DM turn',async()=>{
+ setup({narration:'Two giant rats charge from the torn crates and attack you.',sceneAction:{
+  type:'show',id:'harl-warehouse',title:'Harl’s warehouse',templateId:'warehouse-vermin'},
+  combatStart:{enemyName:'Giant rat',templateId:'warehouse-vermin',
+    trigger:{kind:'enemy_attack',detail:'Two giant rats leap from the cargo and attack the adventurer.'}}});
+ const result=response();
+ await handler(req('I approach the crates to inspect them.'),result);
+ expect(result.code).toBe(200);
+ expect(result.body.combatStart).toMatchObject({enemyName:'Giant rat',templateId:'warehouse-vermin'});
+ expect(result.body.sceneAction).toMatchObject({type:'show',id:'harl-warehouse',templateId:'warehouse-vermin'});
+});
