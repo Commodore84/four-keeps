@@ -56,3 +56,57 @@ describe('varied first session opportunities and dockside arrival',()=>{
   expect(result.body.openingOpportunities).toBeNull();
  });
 });
+
+describe('provider output size and opening-only normalization',()=>{
+ it('requests complete JSON and a larger budget for openings than ordinary turns',async()=>{
+  const fetch=setup({openingOpportunities:opportunities});
+  const a=res();await handler(request(),a);
+  expect(a.code).toBe(200);
+  const opening=JSON.parse(fetch.mock.calls[0][1].body);
+  expect(opening.max_output_tokens).toBeGreaterThanOrEqual(3000);
+  expect(opening.text?.format?.type).toBe('json_object');
+  const b=res();await handler(request(false),b);
+  const ordinary=JSON.parse(fetch.mock.calls[1][1].body);
+  expect(ordinary.max_output_tokens).toBe(1700);
+  expect(ordinary.text).toBeUndefined();
+ });
+ it('rescues an opening narration with valid JSON but missing segments, keeping the job rumors',async()=>{
+  setup({narration:'A skiff bumps the pier.\n\nThe city stretches inland.',narrationSegments:undefined,openingOpportunities:opportunities});
+  const result=res();await handler(request(),result);
+  expect(result.code).toBe(200);
+  expect(result.body.narration).toContain('The city stretches inland.');
+  expect(result.body.openingOpportunities).toEqual(opportunities);
+ });
+});
+
+describe('one-shot safe recovery of an invalid AI opening',()=>{
+ it('retries malformed completed JSON exactly once and saves only the valid recovered opening',async()=>{
+  vi.stubEnv('FOUR_KEEPS_ACCESS_CODE','test-access-code-at-least-sixteen');
+  vi.stubEnv('OPENAI_API_KEY','test-key');
+  const recovered={narrationSegments:[{kind:'narration',text:'The gangplank creaks over the harbor.'}],openingOpportunities:opportunities,
+    newFacts:[],worldUpdates:{},merchantVisit:null};
+  const fetch=vi.fn().mockResolvedValueOnce({ok:true,json:async()=>({status:'completed',output:[{type:'message',
+   content:[{type:'output_text',text:'{"narrationSegments":'}]}]})})
+   .mockResolvedValueOnce({ok:true,json:async()=>({status:'completed',output:[{type:'message',
+    content:[{type:'output_text',text:JSON.stringify(recovered)}]}]})});
+  vi.stubGlobal('fetch',fetch);
+  const result=res();await handler(request(),result);
+  expect(result.code).toBe(200);
+  expect(result.body.narration).toContain('gangplank');
+  expect(result.body.openingOpportunities).toEqual(opportunities);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(fetch.mock.calls[1][1].body).text.format.type).toBe('json_object');
+ });
+ it('fails closed after one recovery and does not retry ordinary actions',async()=>{
+  vi.stubEnv('FOUR_KEEPS_ACCESS_CODE','test-access-code-at-least-sixteen');
+  vi.stubEnv('OPENAI_API_KEY','test-key');
+  const bad=()=>({ok:true,json:async()=>({status:'completed',output:[{type:'message',content:[{type:'output_text',text:'not json'}]}]})});
+  const fetch=vi.fn(async()=>bad());vi.stubGlobal('fetch',fetch);
+  const opening=res();await handler(request(),opening);
+  expect(opening.code).toBe(502);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  const normal=res();await handler(request(false),normal);
+  expect(normal.code).toBe(502);
+  expect(fetch).toHaveBeenCalledTimes(3);
+ });
+});

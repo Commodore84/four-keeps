@@ -42,3 +42,41 @@ export function parseDungeonMasterResponse(text) {
  if(parsed.combatStart!=null && (!parsed.combatStart||typeof parsed.combatStart!=='object'||Array.isArray(parsed.combatStart)||typeof parsed.combatStart.enemyName!=='string'||!parsed.combatStart.enemyName.trim()||parsed.combatStart.enemyName.trim().length>60))throw new Error('The Dungeon Master proposed an incomplete encounter. Retry the action; no enemy statistics or dice were invented.');
  return {...parsed,narration,narrationSegments:segments};
 }
+
+/** Opening-only compatibility: preserve valid prose when the model supplies
+ * a complete JSON narration but omits/mangles its redundant segment array.
+ * No actions are manufactured and non-opening turns retain the strict contract.
+ */
+export function parseOpeningDungeonMasterResponse(text) {
+ try { return parseDungeonMasterResponse(text); }
+ catch (originalError) {
+  let value;
+  try {value=JSON.parse(String(text).trim().replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\s*\x60\x60\x60$/,''));}
+  catch { throw originalError; }
+  if(!value||typeof value!=='object'||Array.isArray(value))throw originalError;
+  const raw=value.narration;
+  // An otherwise structured response with a duplicate mirror may differ only
+  // in paragraph breaks. Prefer the verified ordered segments, not the mirror.
+  if(Array.isArray(value.narrationSegments)&&value.narrationSegments.length&&typeof raw==='string'){
+   try {const {narration,...rest}=value;return parseDungeonMasterResponse(JSON.stringify(rest));}
+   catch { /* fall through to prose-only recovery */ }
+  }
+  if(typeof raw!=='string'||!raw.trim()||raw.length>9500)throw originalError;
+  const paragraphs=raw.trim().split(/\n\s*\n/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean);
+  if(!paragraphs.length||paragraphs.length>18)throw originalError;
+  const segments=[];
+  for(const paragraph of paragraphs){
+   // Preserve the entire prose; split longer paragraphs at readable bounds.
+   const words=paragraph.split(' '), chunks=[];let chunk='';
+   for(const word of words){
+    if(word.length>1500)throw originalError;
+    if(chunk&&chunk.length+word.length+1>1500){chunks.push(chunk);chunk=word;}
+    else chunk+=(chunk?' ':'')+word;
+   }
+   if(chunk)chunks.push(chunk);
+   for(const part of chunks)segments.push({kind:'narration',text:part});
+  }
+  if(!segments.length||segments.length>36)throw originalError;
+  return parseDungeonMasterResponse(JSON.stringify({...value,narration:undefined,narrationSegments:segments}));
+ }
+}

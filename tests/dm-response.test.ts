@@ -26,3 +26,26 @@ describe('canonical segment validation',()=>{
     expect(()=>parse(JSON.stringify(value))).toThrow();
  });
 });
+
+describe('opening-only recovery from complete but imperfect AI narrative JSON',()=>{
+ const parseOpening=(text:string)=>import('../api/dm-response.js').then(m=>m.parseOpeningDungeonMasterResponse(text));
+ it('recovers a fully formed opening narration when structured segments were omitted',async()=>{
+  const parsed=await parseOpening(JSON.stringify({narration:'The boat settles against the public quay.\n\nSeveral streets open into Dasahi.',newFacts:[],worldUpdates:{}}));
+  expect(parsed.narrationSegments).toEqual([
+   {kind:'narration',text:'The boat settles against the public quay.'},
+   {kind:'narration',text:'Several streets open into Dasahi.'}
+  ]);
+  expect(parsed.narration).toBe('The boat settles against the public quay. Several streets open into Dasahi.');
+ });
+ it('prefers valid ordered segments when optional prose mirror differs in formatting',async()=>{
+  const parsed=await parseOpening(JSON.stringify({narration:'Changed summary text.',
+   narrationSegments:[{kind:'narration',text:'The quay is crowded.'}]}));
+  expect(parsed.narration).toBe('The quay is crowded.');
+  expect(()=>parse(JSON.stringify({narration:'Changed summary text.',narrationSegments:[{kind:'narration',text:'The quay is crowded.'}]}))).toThrow('conflicting');
+ });
+ it('never converts malformed JSON, empty prose, or oversize prose into campaign narration',async()=>{
+  for(const value of ['{"narration":','{}',JSON.stringify({narration:'A'.repeat(9600)})]){
+   await expect(parseOpening(value)).rejects.toThrow();
+  }
+ });
+});
