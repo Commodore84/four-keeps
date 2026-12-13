@@ -986,8 +986,11 @@ test('natural language shop request preserves dialogue, opens voluntarily, and c
  await page.route('**/api/dm',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({narration:'The merchant hands over the supplies. No trouble if you change your mind.',merchantVisit:{type:'outfitter',storeName:'Brass and Briar',keeperName:'Harl Mesk'},worldUpdates:{},newFacts:[]})}));
  await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();
  await expect.poll(async()=> (await saved(page))?.journal?.some((entry:any)=>entry.id?.endsWith('-dm-opening'))).toBe(true);
- const before=await saved(page);
  const input=page.getByLabel('Message the Dungeon Master');
+ await input.fill('I walk inland into Brass and Briar, the outfitter.');
+ await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
+ await expect.poll(async()=> (await saved(page))?.merchantStores?.['dasahi:outfitter']?.storeName).toBe('Brass and Briar');
+ const before=await saved(page);
  await input.fill('I would like to buy two daggers and some arrows');
  await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
  await expect(page.getByRole('button',{name:'Browse Shop'})).toBeVisible();
@@ -1114,12 +1117,15 @@ test('merchant negotiation requires a persisted social check and never spends wi
     : body.message?.includes('negotiate')
       ? {narration:'I might consider it. Make your case.',merchantDiscount:{itemId:'dagger',percent:20},checkRequest:{skill:'Persuasion',mode:'normal',reason:'Negotiate dagger price',token:'merchant-test-token'},newFacts:[],worldUpdates:{}}
       : {narration:'The shopkeeper is ready.',newFacts:[],worldUpdates:{}};
-  await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({...result,...(body.opening?{merchantVisit:{type:'outfitter',storeName:'Brass and Briar',keeperName:'Harl Mesk'}}:{})})});
+  await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({...result,...(/walk into Brass and Briar/i.test(body.message??'')?{merchantVisit:{type:'outfitter',storeName:'Brass and Briar',keeperName:'Harl Mesk'}}:{})})});
  });
  await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();
  await expect.poll(async()=> (await saved(page))?.journal?.some((entry:any)=>entry.id?.endsWith('-dm-opening'))).toBe(true);
  const input=page.getByLabel('Message the Dungeon Master');
  const send=page.getByRole('button',{name:'Send message to Dungeon Master'});
+ await input.fill('I walk into Brass and Briar, the outfitter.');
+ await send.click();
+ await expect.poll(async()=> (await saved(page))?.merchantStores?.['dasahi:outfitter']?.storeName).toBe('Brass and Briar');
  await input.fill('Can you negotiate a discount on a dagger?');await send.click();
  await expect.poll(async()=>(await saved(page)).pendingMerchantNegotiation?.itemId).toBe('dagger');
  expect((await saved(page)).merchantDiscount).toBeUndefined();
@@ -1441,25 +1447,45 @@ test('iPhone compact adventure header uses system wordmark and map shows saved p
 });
 
 
-test('iPhone Dasahi opening offers a voluntary waterfront store with readable dialogue and browse handoff',async({page})=>{
+test('iPhone Dasahi arrival keeps the dock separate from voluntary inland storefront browsing',async({page})=>{
  test.setTimeout(120000);
  await page.setViewportSize({width:390,height:844});
  await createAndImport(page,'rogue');
  await page.evaluate(()=>{localStorage.setItem('four-keeps-access-code','browser-test-code');localStorage.setItem('four-keeps-dm-mode','on');});
- const opening='You step off the boat onto Dasahi’s waterfront. The general store beside the dock has an open door. The harbor smells of salt and fresh bread. Fishermen are hauling crates while the morning sun climbs over the rooftops. There is plenty to see along the waterfront, and no one stops you from exploring.\n\nMara: “Welcome ashore! Come browse if you need supplies.”\n\nBeyond the store, a narrow lane leads toward the city.';
- await page.route('**/api/dm',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({narration:opening,newFacts:[],worldUpdates:{},mapActions:[],merchantVisit:{type:'general',storeName:'The Copper Thread',keeperName:'Mara Vell'}})}));
+ const opening='You step off the boat into Dasahi’s busy harbor. The salt wind snaps at painted sails, and distant market bells carry from streets farther inland. Porters argue about stacked crates at the quay while a fishmonger calls prices into the mist. A stone road curves uphill toward several districts, but no merchant stands at the gangplank.\n\nToma: “New to Dasahi? Mind your footing on those wet boards.”\n\nA notice board sits near the watch post on a distant square; a broad avenue also leads toward an inland market.';
+ const leads=[
+  {id:'beacon-watch',title:'Beacon Repairs',lead:'Deliver lamp oil to three harbor signals.',contact:'Signal keeper',district:'North quay',risk:'modest',requiresCompanion:false},
+  {id:'lost-barge',title:'Lost Barge',lead:'Find why a river barge vanished near the marsh.',contact:'Watch officer',district:'Watch office',risk:'challenging',requiresCompanion:false}
+ ];
+ const dmCalls:any[]=[];
+ await page.route('**/api/dm',route=>{
+  const payload=route.request().postDataJSON();dmCalls.push(payload);
+  const visiting=/walk (?:inland )?into the general store/i.test(payload.message??'');
+  const narration=payload.opening?opening:visiting?'You walk inland to The Copper Thread. Neris Wold welcomes you inside.':'The harbor bustles in the salt breeze.';
+  return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
+    narration,newFacts:[],worldUpdates:{},mapActions:[],
+    ...(payload.opening?{openingOpportunities:leads}:{merchantVisit:visiting?{type:'general',storeName:'The Copper Thread',keeperName:'Neris Wold'}:null})
+  })});
+ });
  await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();
  const narration=page.getByLabel('Dungeon Master narration').first();
  await expect(narration).toBeVisible();await narration.click();
  await expect(narration.locator('blockquote')).toHaveCount(1);
- await expect(narration.locator('blockquote')).toContainText('Mara');
+ await expect(narration.locator('blockquote')).toContainText('Toma');
  expect(await narration.locator('p').count()).toBeGreaterThanOrEqual(3);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
  const before=await saved(page);
+ await page.screenshot({path:'test-results/iphone-dasahi-open-waterfront.png',fullPage:false});
  expect(before.merchantShopOpen).not.toBe(true);
+ expect(before.merchantStores?.['dasahi:general']).toBeUndefined();
+ expect(before.openingOpportunities).toHaveLength(2);
+ expect(before.openingOpportunities[0].risk).toBe('modest');
+ expect(before.openingOpportunities[1].risk).toBe('challenging');
  const input=page.getByLabel('Message the Dungeon Master');
- await input.fill('Can I take a look at your goods?');
+ await input.fill('I walk inland into the general store, and ask to browse.');
  await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
+ await expect.poll(async()=> (await saved(page))?.merchantStores?.['dasahi:general']?.storeName).toBe('The Copper Thread');
+ expect(dmCalls.at(-1).gameState.openingOpportunities).toHaveLength(2);
  await expect(page.getByRole('button',{name:'Browse Shop'})).toBeVisible();
  await expect(page.getByLabel('Dasahi marketplace')).toHaveCount(0);
  await page.getByRole('button',{name:'Browse Shop'}).click();
@@ -1489,6 +1515,7 @@ test('iPhone Dasahi opening offers a voluntary waterfront store with readable di
  await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();
  await expect(page.getByLabel('Dasahi marketplace')).toBeVisible();
  expect((await saved(page)).journal.filter((entry:any)=>entry.id?.endsWith('-dm-opening'))).toHaveLength(1);
+ expect((await saved(page)).openingOpportunities).toEqual(leads);
 });
 
 
@@ -1804,12 +1831,16 @@ test('Dasahi merchant offer opens catalog on affirmative reply without a Shop bu
  let dmCalls=0;
  await page.route('**/api/dm',async route=>{
   dmCalls++;
-  await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({merchantVisit:{type:'outfitter',storeName:'Brass and Briar',keeperName:'Harl Mesk'},narration:'The merchant nods. Weapons and common supplies I have got. Armor, no. Not here. Would you like to see the wares available at the Dasahi general store.',merchantVisit:{type:'outfitter',storeName:'Brass and Briar',keeperName:'Harl Mesk'},worldUpdates:{},newFacts:[]})});
+  await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({merchantVisit:{type:'outfitter',storeName:'Brass and Briar',keeperName:'Harl Mesk'},narration:'Harl Mesk welcomes you into Brass and Briar. Weapons and armor I stock, though the general store handles ordinary supplies. Would you like to browse the outfitter’s wares?',merchantVisit:{type:'outfitter',storeName:'Brass and Briar',keeperName:'Harl Mesk'},worldUpdates:{},newFacts:[]})});
  });
  await page.reload();
  await page.getByRole('button',{name:'Campaigns',exact:true}).click();
  await page.getByRole('button',{name:'Continue Adventure'}).click();
  await expect.poll(async()=> (await saved(page))?.journal?.some((entry:any)=>entry.id?.endsWith('-dm-opening'))).toBe(true);
+ await expect(page.getByRole('button',{name:'Browse Shop'})).toHaveCount(0);
+ await page.getByLabel('Message the Dungeon Master').fill('I walk inland into Brass and Briar, the outfitter.');
+ await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
+ await expect.poll(async()=> (await saved(page))?.merchantStores?.['dasahi:outfitter']?.storeName).toBe('Brass and Briar');
  await expect(page.getByRole('button',{name:'Browse Shop'})).toBeVisible();
  const before=await saved(page);
  const calls=dmCalls;
@@ -5299,11 +5330,13 @@ test('iPhone Four Keeps city stores are DM-named, persisted and category-bound a
   const opening=payload.opening===true;
   const atOutfitter=/walk into the outfitter/i.test(payload.message??'');
   const askingDirections=/where can i buy armor/i.test(payload.message??'');
-  const text=opening?'A merchant opens the shutters of The Copper Thread.':
+  const atGeneral=/walk into the general store/i.test(payload.message??'');
+  const text=opening?'A boat lands at the public waterfront of Dasahi. Inland streets lead to the market.':
+   atGeneral?'You walk up to The Copper Thread. Neris Wold greets you.':
    askingDirections?'The outfitter is across the market. You are still at The Copper Thread.':
    atOutfitter?'You enter Brass and Briar and meet Harl Mesk.':
     'The merchant gestures to the shelves.';
-  const merchantVisit=opening?{type:'general',storeName:'The Copper Thread',keeperName:'Neris Wold'}:
+  const merchantVisit=atGeneral?{type:'general',storeName:'The Copper Thread',keeperName:'Neris Wold'}:
    atOutfitter?{type:'outfitter',storeName:'Brass and Briar',keeperName:'Harl Mesk'}:null;
   await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
    narration:text,narrationSegments:[{kind:'narration',text}],worldUpdates:{},newFacts:[],merchantVisit
@@ -5313,8 +5346,11 @@ test('iPhone Four Keeps city stores are DM-named, persisted and category-bound a
  await page.reload();
  await page.getByRole('button',{name:'Campaigns',exact:true}).click();
  await page.getByRole('button',{name:'Continue Adventure'}).click();
- await expect.poll(async()=> (await saved(page))?.merchantStores?.['dasahi:general']?.storeName).toBe('The Copper Thread');
+ expect((await saved(page)).merchantStores?.['dasahi:general']).toBeUndefined();
  const input=page.getByLabel('Message the Dungeon Master');
+ await input.fill('I walk into the general store and greet the proprietor.');
+ await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
+ await expect.poll(async()=> (await saved(page))?.merchantStores?.['dasahi:general']?.storeName).toBe('The Copper Thread');
  await input.fill('Where can I buy armor?');
  await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
  await expect.poll(async()=> (await saved(page))?.journal?.at(-1)?.text).toContain('market');

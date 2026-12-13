@@ -3,7 +3,21 @@ import type {Campaign} from './campaign';
 import {beginAdventureSession} from './adventureSession';
 import {mergeWorld} from './world';
 
-export const OPENING_INTENT = 'Open at the character’s authoritative saved starting location. Keep the opening concise (roughly 110–170 words), in three to five short paragraphs of one to three sentences each, suitable for a phone. Establish a vivid place with a few specific sensory details, then immediately give the player a nearby, approachable general-goods shop and a merchant who can offer supplies. A brief, clearly attributed line of merchant dialogue may invite browsing, but do not speak or act for the player. Identify the shop as a general store, with an accessible entrance and a merchant present, so a player can naturally ask to browse its goods in their next message without needing directions or an extra scene. Format spoken dialogue as its own paragraph using Speaker: “words” so it is visually distinct. Preserve the saved character’s actual identity and the established world; avoid inventing personal history, purchases, prices, or quests. Leave room for a subtle optional curiosity, but no mandatory question or menu of actions. The character can browse, leave, explore, or do anything else; never automatically enter a shop, initiate a transaction, or advance the scene without player intent.';
+export const OPENING_INTENT = 'Open at the saved starting location with vivid sensory details and freedom of movement. This is a new player character arriving in a living world, not a tutorial or a mandatory quest. In a coastal starting city, begin with the character having JUST DISEMBARKED from a boat at the public docks. The player has NOT walked into a shop, met its proprietor, agreed to a job, joined an NPC, or traveled across town. Shops are in distinct districts away from the landing; do not place a named general store or an owner at the end of the gangplank or issue a browse invitation. Portray varied dockside people, noises, weather, activity and competing sights, changing circumstances between new campaigns. There can be merchant streets, a notice board, the city watch, a tavern or travelers deeper inland, but the DM should not force the player toward any of them. Work and trouble exist around the city, but do not deliver a repeated three-item quest menu in the arrival narration. Maintain character agency: do not decide the character walks, buys, works, speaks, accepts a quest or enters a business. End with an open view of the waterfront and multiple possible directions. Keep the opening to 3–5 short mobile-friendly paragraphs. Spoken dialogue, if any, belongs to a plausible dockside character, not an unseen shopkeeper. Respect saved world geography and identity, without making claims about unknown character history.';
+
+/** Stable variety nudges. Never canonical facts or a compulsory plot/quest.
+ * The unique seed also encourages different intros for adjacent campaigns.
+ */
+export function openingPaletteForCampaign(campaign:Campaign){
+ const seed=campaign.id||campaign.title;
+ let hash=2166136261;
+ for(const char of seed){hash=Math.imul(hash^char.charCodeAt(0),16777619)>>>0;}
+ const choose=(items:readonly string[],salt:number)=>items[(hash+Math.imul(salt,2654435761)>>>0)%items.length];
+ return {sessionKey:seed.slice(0,60),
+  dockActivity:choose(['fishing boats returning late','a delayed ferry landing','harbor officials inspecting cargo','an unexpected market-day crowd','storm-damaged moorings','travelers gathering at the pier','an old ship changing crews','dockworkers racing the tide'],1),
+  socialUndercurrent:choose(['quiet competition between porters','a missing delivery drawing whispers','a visitor with an unusual claim','a crowded watchhouse','an argument over docking rights','merchants avoiding one particular street','local pride about an upcoming celebration','concern over a neighboring district'],2),
+  atmosphere:choose(['sunbreak after rain','cool salt fog','bright brisk wind','humid still air','late-day amber light','a restless overcast sky','quiet drizzle','clear morning bustle'],3)};
+}
 
 /** Use the campaign's saved location, not a legacy starter-village assumption. */
 export function openingIntentForCampaign(campaign:Campaign):string {
@@ -11,7 +25,7 @@ export function openingIntentForCampaign(campaign:Campaign):string {
  const geographicRule=campaign.characterBuild
   ? 'This campaign takes place in Anchamida. Dasahi is the established starting city for new imported characters. Respect the approved Anchamida geography and discovered map sites; do not relocate named cities, rivers, mountains or landmarks. A new map discovery requires an explicit structured mapAction, never narration alone.'
   : 'Preserve the established geography and locations of this legacy campaign.';
- return OPENING_INTENT+' The authoritative current location is '+JSON.stringify(location)+'. '+(campaign.characterBuild&&location.toLowerCase()==='dasahi'?'Dasahi is a coastal city: begin with the character just disembarking from a boat onto the waterfront, where a general store is clearly visible near the docks. ':'')+geographicRule;
+ return OPENING_INTENT+' The authoritative current location is '+JSON.stringify(location)+'. Every new campaign should have a distinctive opening situation, cast and set of job leads. Use these campaign-specific INSPIRATION NUDGES (not established facts or required scripted events): '+JSON.stringify(openingPaletteForCampaign(campaign))+'. Adapt or disregard any nudge that conflicts with saved geography or character state. '+(campaign.characterBuild&&location.toLowerCase()==='dasahi'?'Dasahi is a coastal city: arrive on the public waterfront by boat, with merchant districts farther inland and no shop physically entered or adjacent to the gangplank. ':'')+geographicRule;
 }
 
 export function prepareAdventureOpening(campaign:Campaign, now=new Date().toISOString()):Campaign {

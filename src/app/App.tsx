@@ -1,3 +1,4 @@
+import {establishOpeningOpportunities,openingOpportunityContext} from '../game/openingOpportunities';
 import {attachDialogueSegments} from '../game/dialogueSegments';
 import {applyThreadActions,threadDmContext} from '../game/campaignThreads';
 import {applyQuestActions,questDmContext} from '../game/questEngine';
@@ -1444,12 +1445,12 @@ export function App() {
       const history=memory.recentConversation;
       const response=await requestDm({method:'POST',headers:{'Content-Type':'application/json','x-four-keeps-access':accessCode},body:JSON.stringify({
         message:openingIntentForCampaign(started),opening:true,character:started.character??prototypeNighthawk,
-        gameState:{...campaignPlayerContext(started),partyAllies:partyAdventureContext(started).members,partyInteractions:partyInteractionBrief(started),adventureSession:started.adventureSession,characterIdentity:started.characterIdentity,location:started.location,scene:memory.scene,merchant:frontierMerchantContext(started)},
+        gameState:{...campaignPlayerContext(started),partyAllies:partyAdventureContext(started).members,partyInteractions:partyInteractionBrief(started),adventureSession:started.adventureSession,characterIdentity:started.characterIdentity,location:started.location,scene:memory.scene,merchant:frontierMerchantContext(started),openingOpportunities:openingOpportunityContext(started)},
         history,worldFacts:memory.establishedFacts,world:started.world??emptyWorld(),adventureMemory:memory
       })});
-      const result:{narration?:string;narrationSegments?:unknown;newFacts?:string[];worldUpdates?:unknown;mapActions?:unknown;sceneAction?:unknown;merchantVisit?:unknown;error?:string;code?:string;requestId?:string}=await response.json();
+      const result:{narration?:string;narrationSegments?:unknown;newFacts?:string[];worldUpdates?:unknown;mapActions?:unknown;sceneAction?:unknown;merchantVisit?:unknown;openingOpportunities?:unknown;error?:string;code?:string;requestId?:string}=await response.json();
       if(!response.ok||!result.narration)throw Error((result.error||'The DM could not create the opening.')+(result.requestId?' (Reference '+result.requestId+')':''));
-      const opening=attachDialogueSegments(commitAdventureOpening(started,result.narration),result.narrationSegments,result.narration,started.world,result.worldUpdates);
+      const opening=attachDialogueSegments(commitAdventureOpening(establishOpeningOpportunities(started,result.openingOpportunities),result.narration),result.narrationSegments,result.narration,started.world,result.worldUpdates);
       let mapped=opening;
       if(started.characterBuild) {
         try {mapped=applyAnchamidaActions(opening,result.mapActions);}
@@ -1457,7 +1458,8 @@ export function App() {
       }
       mapped=applyDmSceneAction(mapped,result.sceneAction);
       const next=recordMerchantVisit({...mapped,world:mergeWorld(mapped.world,result.worldUpdates),
-        worldFacts:[...new Set([...(mapped.worldFacts??[]),...(result.newFacts??[])])]},result.merchantVisit);
+        worldFacts:[...new Set([...(mapped.worldFacts??[]),...(result.newFacts??[])])]},
+        fourCityFor(started.location)?null:result.merchantVisit);
       await localCampaignStorage.save(next);
       setCampaign(next);setCampaigns(items=>items.map(item=>item.id===next.id?next:item));
       setOpeningError(null);setNotice('');
@@ -1496,7 +1498,7 @@ export function App() {
       const memory=adventureMemory(prepared);
       const history=memory.recentConversation;
       const response = await requestDm({ method: 'POST', headers: { 'Content-Type': 'application/json', 'x-four-keeps-access': accessCode },
-        body: JSON.stringify({ message:aiSession?prepared.pendingAdventureAction!.message:message, clarification:prepared.pendingClarification??null, actionId, character:statsWithTemporaryEffects(current) ?? prototypeNighthawk, gameState:{ questPayouts:current.questPayouts??[],quests:questDmContext(current),campaignThreads:threadDmContext(current),magicWishlist:magicWishlistNames(current.id),magicSaleInventory:(current.inventoryLedger?.gear??[]).filter(item=>item.quantity>0).slice(0,40).map(item=>({name:item.name,quantity:item.quantity})), ...campaignPlayerContext(current), lucky:luckPoints(current), adventureSession:current.adventureSession??null, scene:memory.scene, merchant:frontierMerchantContext(current), partyAllies:partyAdventureContext(current).members,partyInteractions:partyInteractionBrief(current), tableStrategy:readTablePlan(current.id), characterIdentity:current.characterIdentity??null, location:current.location, combat:current.combat??null,
+        body: JSON.stringify({ message:aiSession?prepared.pendingAdventureAction!.message:message, clarification:prepared.pendingClarification??null, actionId, character:statsWithTemporaryEffects(current) ?? prototypeNighthawk, gameState:{ questPayouts:current.questPayouts??[],quests:questDmContext(current),openingOpportunities:openingOpportunityContext(current),campaignThreads:threadDmContext(current),magicWishlist:magicWishlistNames(current.id),magicSaleInventory:(current.inventoryLedger?.gear??[]).filter(item=>item.quantity>0).slice(0,40).map(item=>({name:item.name,quantity:item.quantity})), ...campaignPlayerContext(current), lucky:luckPoints(current), adventureSession:current.adventureSession??null, scene:memory.scene, merchant:frontierMerchantContext(current), partyAllies:partyAdventureContext(current).members,partyInteractions:partyInteractionBrief(current), tableStrategy:readTablePlan(current.id), characterIdentity:current.characterIdentity??null, location:current.location, combat:current.combat??null,
  bastion:current.bastion?{name:current.bastion.name,region:current.bastion.region,biome:current.bastion.biome,
  status:current.bastion.status,description:current.bastion.description,visited:current.bastion.visited,
  defenders:current.bastion.defenders,facilities:current.bastion.facilities.map(f=>({name:f.name,kind:f.kind,size:f.size,zone:f.zone})).slice(0,30),

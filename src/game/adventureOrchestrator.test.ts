@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {newCampaign} from './campaign';
-import {OPENING_INTENT,openingIntentForCampaign,prepareAdventureOpening,commitAdventureOpening,needsAdventureOpening,prepareAdventureAction,commitAdventureAction,adventureMemory,pauseAdventureForClarification,answerAdventureClarification} from './adventureOrchestrator';
+import {OPENING_INTENT,openingPaletteForCampaign,openingIntentForCampaign,prepareAdventureOpening,commitAdventureOpening,needsAdventureOpening,prepareAdventureAction,commitAdventureAction,adventureMemory,pauseAdventureForClarification,answerAdventureClarification} from './adventureOrchestrator';
 
 describe('AI adventure opening orchestration',()=>{
  it('grounds imported campaign opening in Dasahi without moving a legacy campaign',()=>{
@@ -8,7 +8,7 @@ describe('AI adventure opening orchestration',()=>{
   const opening=openingIntentForCampaign(imported);
   expect(opening).toContain('Dasahi');
   expect(opening).toContain('Anchamida');
-  expect(opening).toContain('just disembarking from a boat');
+  expect(opening).toContain('public waterfront by boat');
   expect(opening).toContain('structured mapAction');
   expect(opening).not.toContain('Frontier Village');
   const legacy={...newCampaign('legacy'),location:'Frontier Village'};
@@ -16,15 +16,27 @@ describe('AI adventure opening orchestration',()=>{
   expect(openingIntentForCampaign(legacy)).not.toContain('Dasahi');
  });
 
- it('opens near a voluntary storefront with short mobile paragraphs and clear speech',()=>{expect(OPENING_INTENT).toContain('general-goods shop');expect(OPENING_INTENT).toContain('general-goods shop');expect(OPENING_INTENT).toContain('three to five short paragraphs');expect(OPENING_INTENT).toContain('Speaker: “words”');expect(OPENING_INTENT).toContain('never automatically enter a shop');expect(OPENING_INTENT).toContain('player intent');});
+ it('gives distinct stable creative seeds to new campaigns without changing world state',()=>{
+   const first=newCampaign('Start','new-campaign-a');
+   const second=newCampaign('Start','new-campaign-b');
+   expect(openingPaletteForCampaign(first).sessionKey).not.toBe(openingPaletteForCampaign(second).sessionKey);
+   expect(openingPaletteForCampaign(first)).toEqual(openingPaletteForCampaign(first));
+   expect(openingIntentForCampaign(first)).not.toEqual(openingIntentForCampaign(second));
+   expect(first.world).toEqual(second.world);
+ });
+ it('starts at the docks without an instant shop encounter or mandatory tutorial',()=>{
+  expect(OPENING_INTENT).toContain('JUST DISEMBARKED');
+  expect(OPENING_INTENT).toContain('shops are in distinct districts'.replace('shops','Shops'));
+  expect(OPENING_INTENT).toContain('do not place a named general store');
+  expect(OPENING_INTENT).toContain('do not deliver a repeated three-item quest menu');
+  expect(OPENING_INTENT).toContain('3–5 short mobile-friendly paragraphs');
+ });
   const make=()=>({...newCampaign('Journey','opening-test','2026-01-01T00:00:00Z'),characterIdentity:{name:'Aster',speciesId:'human',backgroundId:'sage',classId:'wizard',draftId:'draft',pronouns:'',appearance:'',personality:'',backstory:''}});
-  it('specifies an immersive grounded opening without commanding the player',()=>{
-    expect(OPENING_INTENT).toContain('110–170 words');
+  it('retains sensory grounding and player agency',()=>{
     expect(OPENING_INTENT).toContain('sensory details');
-    expect(OPENING_INTENT).toContain('authoritative saved starting location');
-    expect(OPENING_INTENT).toContain('do not speak or act for the player');
-    expect(OPENING_INTENT).toContain('avoid inventing personal history');
-    expect(OPENING_INTENT).toContain('no mandatory question');
+    expect(OPENING_INTENT).toContain('saved starting location');
+    expect(OPENING_INTENT).toContain('do not decide the character walks');
+    expect(OPENING_INTENT).toContain('open view of the waterfront');
   });
   it('starts a compatible authored session without modifying the player character',()=>{
     const c=make(),next=prepareAdventureOpening(c);
