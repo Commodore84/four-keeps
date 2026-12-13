@@ -1,3 +1,4 @@
+import {recordMerchantVisit} from './cityMerchants';
 import {carriedWeight, coinWeight, purchaseWeightAfter} from './carryingCapacity';
 import {describe,it,expect} from 'vitest';
 import {merchantItemDescription,merchantItemFacts} from './merchantItemDetails';
@@ -339,20 +340,23 @@ describe('finite inventory and game-time replenishment',()=>{
 
 describe('settlement-isolated stock persistence',()=>{
  it('does not carry purchases between cities and keeps legacy saves readable',()=>{
-  const city={...fixture(),location:'Dasahi',merchantSettlementTier:'city' as const,merchantShopType:'weaponsmith' as const};
+  const city=recordMerchantVisit({...fixture(),location:'Dasahi',merchantSettlementTier:'city' as const},
+   {type:'outfitter',storeName:'Brass and Briar',keeperName:'Harl Mesk'});
   const purchased=buyFrontierItem(city,'dagger',2);
-  const other={...purchased,location:'Miwillia'};
-  expect(merchantStockKeyForCampaign(city,'weaponsmith','dagger')).not.toBe(merchantStockKeyForCampaign(other,'weaponsmith','dagger'));
-  expect(remainingMerchantStock(other,'dagger')).toBe(merchantInitialStock('city','dagger','weaponsmith'));
-  expect(remainingMerchantStock(purchased,'dagger')).toBe(merchantInitialStock('city','dagger','weaponsmith')-2);
-  const legacy={...city,merchantStockRemaining:{[merchantStockKey('city','weaponsmith','dagger')]:3}};
+  const other=recordMerchantVisit({...purchased,location:'Miwillia',merchantConversation:undefined},
+   {type:'outfitter',storeName:'Ironmere Arms',keeperName:'Salin Roe'});
+  expect(merchantStockKeyForCampaign(city,'outfitter','dagger')).not.toBe(merchantStockKeyForCampaign(other,'outfitter','dagger'));
+  expect(remainingMerchantStock(other,'dagger')).toBe(merchantInitialStock('city','dagger','outfitter','Miwillia'));
+  expect(remainingMerchantStock(purchased,'dagger')).toBe(merchantInitialStock('city','dagger','outfitter','Dasahi')-2);
+  const legacy={...city,merchantStockRemaining:{[merchantStockKey('city','outfitter','dagger')]:3}};
   expect(remainingMerchantStock(legacy,'dagger')).toBe(3);
  });
 });
 
 describe('restock checkpoint migration and purchase boundaries',()=>{
  it('does not refill purchased inventory repeatedly after crossing a daily boundary',()=>{
-  const base={...fixture(),merchantSettlementTier:'city' as const,merchantShopType:'general' as const,location:'Dasahi',elapsedMinutes:1440};
+  const base=recordMerchantVisit({...fixture(),merchantSettlementTier:'city' as const,location:'Dasahi',elapsedMinutes:1440},
+   {type:'general',storeName:'Market Hearth',keeperName:'Neris Wold'});
   const first=buyFrontierItem(base,'torch',1);
   const second=buyFrontierItem(JSON.parse(JSON.stringify(first)),'torch',1);
   expect(remainingMerchantStock(second,'torch')).toBe(merchantInitialStock('city','torch','general')-2);
@@ -360,7 +364,8 @@ describe('restock checkpoint migration and purchase boundaries',()=>{
   expect(remainingMerchantStock({...second,elapsedMinutes:2880},'torch')).toBe(merchantInitialStock('city','torch','general'));
  });
  it('respects legacy restock timestamps when migrating a city shop key',()=>{
-  const base={...fixture(),merchantSettlementTier:'city' as const,merchantShopType:'general' as const,location:'Dasahi',elapsedMinutes:1500,merchantStockRemaining:{[merchantStockKey('city','general','torch')]:2},merchantStockRestockedAt:{[merchantStockKey('city','general','torch')]:1440}};
+  const base=recordMerchantVisit({...fixture(),merchantSettlementTier:'city' as const,location:'Dasahi',elapsedMinutes:1500,merchantStockRemaining:{[merchantStockKey('city','general','torch')]:2},merchantStockRestockedAt:{[merchantStockKey('city','general','torch')]:1440}},
+   {type:'general',storeName:'Market Hearth',keeperName:'Neris Wold'});
   expect(remainingMerchantStock(base,'torch')).toBe(2);
   const bought=buyFrontierItem(base,'torch',1);
   expect(remainingMerchantStock(JSON.parse(JSON.stringify(bought)),'torch')).toBe(1);
@@ -465,11 +470,11 @@ describe('Dasahi merchant handoff',()=>{
 });
 
 describe('store-specific shop invitation labels',()=>{
- it('uses the established store and settlement, and infers a weaponsmith from an explicit weapons welcome',()=>{
+ it('does not infer a different specialist merely from DM weapon prose',()=>{
   const town={...fixture(),location:'Dasahi',merchantSettlementTier:'city' as const};
   expect(merchantStoreLabel({...town,merchantShopType:'weaponsmith'})).toBe('Dasahi Weaponsmith');
   const introduced=addExchange(town,'I go inside to shop','The merchant invites you to browse weapons first.');
-  expect(merchantStoreLabel(introduced)).toBe('Dasahi Weaponsmith');
+  expect(merchantStoreLabel(introduced)).toBe('Dasahi General Store');
   expect(merchantStoreLabel({...town,merchantShopType:'general'})).toBe('Dasahi General Store');
  });
 });

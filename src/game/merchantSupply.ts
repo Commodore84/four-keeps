@@ -1,7 +1,8 @@
+import {activeCityMerchant,fourCityFor} from './cityMerchants';
 import {equipmentPackContents} from './equipmentPacks';
 import {carriedWeight,carryingCapacity,purchaseWeight} from './carryingCapacity';
 import type {Campaign} from './campaign';
-import {merchantCatalogFor,merchantTypeForItem,settlementTier,walletCopper,merchantStockKeyForCampaign,merchantInitialStock,merchantPurchaseStep} from './frontierShop';
+import {merchantCatalogFor,merchantTypeForItem,merchantForItem,settlementTier,walletCopper,merchantStockKeyForCampaign,merchantInitialStock,merchantPurchaseStep} from './frontierShop';
 import {OFFICIAL_EQUIPMENT_2024} from './officialEquipment2024';
 
 const nowMinutes=(c:Campaign)=>Math.max(0,c.elapsedMinutes??0);
@@ -25,8 +26,10 @@ export function prepareCitySupplyOrder(c:Campaign,itemId:string,quantity:number,
  if((c.merchantSupplyOrders??[]).some(o=>o.id===id))throw Error('Supplier order already exists.');
  const item=OFFICIAL_EQUIPMENT_2024.find(i=>i.id===itemId);
  if(!item||/magic item|spell scroll/i.test(item.category))throw Error('Item cannot be ordered from this supplier.');
- const merchant=merchantTypeForItem(item);
- if(!merchantCatalogFor('city',merchant).some(i=>i.id===itemId))throw Error('No city supplier carries this item.');
+ const merchant=fourCityFor(c.location)?merchantForItem(c,itemId):merchantTypeForItem(item);
+ if(!merchant||fourCityFor(c.location)&&(!activeCityMerchant(c)||c.merchantShopType!==merchant))
+  throw Error('Visit the proper specialist merchant before placing a supplier order.');
+ if(!merchantCatalogFor('city',merchant,c.location).some(i=>i.id===itemId))throw Error('No city supplier carries this item.');
  const cost=item.costCp*quantity;
  if(!Number.isSafeInteger(cost)||walletCopper(c.inventoryLedger?.currency)<cost)throw Error('Insufficient funds for supplier order.');
  const lead=item.costCp>=5000?7*1440:item.costCp>=1000?3*1440:1440;
@@ -38,6 +41,8 @@ export function confirmCitySupplyOrder(c:Campaign,id:string,confirmed:boolean):C
  if(!pending||pending.id!==id)throw Error('No matching supplier order.');
  if(!confirmed)return {...c,pendingMerchantSupplyOrder:undefined};
  if(pending.settlement!==locationKey(c)||settlementTier(c)!=='city')throw Error('Return to the ordering city.');
+ if(fourCityFor(c.location)&&(!activeCityMerchant(c)||c.merchantShopType!==pending.merchant))
+  throw Error('Confirm the order at the original specialist shop.');
  if((c.merchantSupplyOrders??[]).some(o=>o.id===id))throw Error('Supplier order already exists.');
  const item=OFFICIAL_EQUIPMENT_2024.find(i=>i.id===pending.itemId);
  if(!item||item.costCp!==pending.unitCostCp||!Number.isSafeInteger(pending.quantity)||pending.quantity<1||pending.quantity>20*merchantPurchaseStep(pending.itemId)||!Number.isSafeInteger(pending.readyAtMinutes)||pending.readyAtMinutes<nowMinutes(c))throw Error('Supplier quote invalid or expired.');
@@ -49,6 +54,8 @@ export function collectCitySupplyOrder(c:Campaign,id:string):Campaign{
  const order=c.merchantSupplyOrders?.find(o=>o.id===id);
  if(!order||order.status!=='ordered')throw Error('Order already collected or unavailable.');
  if(locationKey(c)!==order.settlement||settlementTier(c)!=='city')throw Error('Collect at the ordering city.');
+ if(fourCityFor(c.location)&&(!activeCityMerchant(c)||c.merchantShopType!==order.merchant))
+  throw Error('Collect the order from the supplying specialist.');
  if(nowMinutes(c)<order.readyAtMinutes)throw Error('Supplier delivery has not arrived.');
  const item=OFFICIAL_EQUIPMENT_2024.find(i=>i.id===order.itemId);
  if(!item||!c.inventoryLedger)throw Error('Invalid order inventory.');

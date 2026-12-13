@@ -1,3 +1,4 @@
+import {cityStoreTypes,fourCityFor,knownMerchantStore,activeCityMerchant,merchantCityContext} from './cityMerchants';
 import {hasEarnedFeat} from './featEngine';
 import {forgetSoldMagicEquipment} from './magicEquipment';
 import type {Campaign} from './campaign';
@@ -34,8 +35,9 @@ export const MERCHANT_LABELS:Record<MerchantType,string>={
  arcanist:'Arcane supplier',outfitter:'Outfitter',stable:'Stables',trader:'Traveling trader'
 };
 export type SettlementTier='city'|'town'|'village'|'traveling';
-const merchantTypes:MerchantType[]=['general','weaponsmith','armorer','apothecary','arcanist','outfitter','stable','trader'];
 export function settlementTier(campaign:Campaign):SettlementTier {
+ if(campaign.merchantSettlementTier==='traveling')return 'traveling';
+ if(fourCityFor(campaign.location))return 'city';
  if(campaign.merchantSettlementTier)return campaign.merchantSettlementTier;
  if(/\b(?:Dasahi|Chasha.r|Miwillia|Ancolo)\b/i.test(campaign.location))return 'city';
  if(/\b(?:Frontier Village|village)\b/i.test(campaign.location))return 'village';
@@ -57,15 +59,32 @@ export function merchantTypeForItem(item:(typeof OFFICIAL_EQUIPMENT_2024)[number
  if(c==='tool'||/clothes|tent|bedroll|climber|hunting trap/.test(n))return 'outfitter';
  return 'general';
 }
-export function availableMerchants(tier:SettlementTier):MerchantType[] {
- return tier==='city'?merchantTypes.filter(x=>x!=='trader'):
+/** Major cities have actual specialist storefronts rather than a universal catalog.
+ * Existing noncity merchants keep their original scope for compatibility.
+ */
+export function availableMerchants(tier:SettlementTier,location?:string):MerchantType[] {
+ const city=location&&tier==='city'?cityStoreTypes(location):null;
+ return city??(tier==='city'?['general','weaponsmith','armorer','apothecary','arcanist','outfitter','stable']:
  tier==='town'?['general','weaponsmith','armorer','apothecary','outfitter']:
- tier==='village'?['general','trader']:['trader'];
+ tier==='village'?['general','trader']:['trader']);
 }
-export function merchantCatalogFor(tier:SettlementTier,type:MerchantType) {
- if(!availableMerchants(tier).includes(type))return [];
+function specialistForItem(item:(typeof OFFICIAL_EQUIPMENT_2024)[number]):MerchantType{
+ const type=merchantTypeForItem(item);
+ return type==='weaponsmith'||type==='armorer'?'outfitter':type==='outfitter'||type==='stable'?'general':type;
+}
+export function merchantCatalogFor(tier:SettlementTier,type:MerchantType,location?:string) {
+ if(!availableMerchants(tier,location).includes(type))return [];
  const all=OFFICIAL_EQUIPMENT_2024.filter(item=>!isMagic(item));
- if(tier==='city')return type==='general'?all:all.filter(item=>merchantTypeForItem(item)===type);
+ if(tier==='city'){
+  const city=location?fourCityFor(location):null;
+  if(!city)return type==='general'?all:all.filter(item=>merchantTypeForItem(item)===type);
+  return all.filter(item=>{
+   const shop=specialistForItem(item);
+   if(city==='Ancolo'&&type==='general'&&
+      ['potion-of-healing','antitoxin','healer-s-kit'].includes(item.id))return true;
+   return shop===type;
+  });
+ }
  if(type==='trader')return all.filter(item=>['torch','rations','waterskin','candle','oil','tinderbox','bandages','potion-of-healing'].includes(item.id));
  if(tier==='village')return all.filter(item=>FRONTIER_SHOP_IDS.includes(item.id as (typeof FRONTIER_SHOP_IDS)[number])&&merchantTypeForItem(item)===type);
  return all.filter(item=>item.costCp<=5000&&merchantTypeForItem(item)===type);
@@ -74,7 +93,10 @@ export const frontierShopStock=FRONTIER_SHOP_IDS.map(id=>ITEM_BY_ID[id]).filter(
 export const cityShopStock=OFFICIAL_EQUIPMENT_2024.filter(item=>!isMagic(item));
 export function merchantStock(campaign:Campaign,type?:MerchantType){
  const tier=settlementTier(campaign);
- return type?merchantCatalogFor(tier,type):campaign.merchantShopType?merchantCatalogFor(tier,campaign.merchantShopType):tier==='city'?cityShopStock:availableMerchants(tier).flatMap(merchant=>merchantCatalogFor(tier,merchant));
+ return type?merchantCatalogFor(tier,type,campaign.location):
+ campaign.merchantShopType?merchantCatalogFor(tier,campaign.merchantShopType,campaign.location):
+ tier==='city'?fourCityFor(campaign.location)?merchantCatalogFor(tier,'general',campaign.location):cityShopStock:
+ availableMerchants(tier,campaign.location).flatMap(t=>merchantCatalogFor(tier,t,campaign.location));
 }
 export function merchantStockKey(tier:SettlementTier,type:MerchantType,itemId:string){return tier+':'+type+':'+itemId;}
 /** The settlement identity is separate from its tier; old saves retain legacy keys. */
@@ -85,7 +107,7 @@ export function merchantStockKeyForCampaign(campaign:Campaign,type:MerchantType,
 
 export function merchantForItem(campaign:Campaign,itemId:string):MerchantType|null{
  const tier=settlementTier(campaign);
- return availableMerchants(tier).find(type=>type!=='general'&&merchantCatalogFor(tier,type).some(item=>item.id===itemId))??(merchantCatalogFor(tier,'general').some(item=>item.id===itemId)?'general':null);
+ return availableMerchants(tier,campaign.location).find(type=>merchantCatalogFor(tier,type,campaign.location).some(item=>item.id===itemId))??null;
 }
 export const FRONTIER_INITIAL_STOCK:Record<string,number>=Object.fromEntries(OFFICIAL_EQUIPMENT_2024.map(item=>[item.id,
  item.id==='potion-of-healing'?3:item.category==='ammunition'?60:item.category==='weapon'?5:item.category==='armor'?3:item.category==='tool'?4:item.costCp>=5000?1:item.costCp>=1000?3:12]));
@@ -99,8 +121,8 @@ export function merchantRestockIntervalMinutes(tier:SettlementTier,itemId:string
  return (item?.costCp??0)>=5000?7*1440:
   ['weapon','armor','shield','tool'].includes(item?.category.toLowerCase()??'')?3*1440:1440;
 }
-export function merchantInitialStock(tier:SettlementTier,itemId:string,type:MerchantType):number {
- const item=merchantCatalogFor(tier,type).find(x=>x.id===itemId);
+export function merchantInitialStock(tier:SettlementTier,itemId:string,type:MerchantType,location?:string):number {
+ const item=merchantCatalogFor(tier,type,location).find(x=>x.id===itemId);
  if(!item)return 0;
  const cost=item.costCp;
  if(tier==='city')return cost>=5000?2:cost>=1000?8:
@@ -117,7 +139,7 @@ export function remainingMerchantStock(campaign:Campaign,itemId:string,type?:Mer
  if(!merchant)return 0;
  const key=merchantStockKeyForCampaign(campaign,merchant,itemId);
  const legacyKey=merchantStockKey(tier,merchant,itemId);
- const initial=merchantInitialStock(tier,itemId,merchant);
+ const initial=merchantCatalogFor(tier,merchant,campaign.location).some(x=>x.id===itemId)?merchantInitialStock(tier,itemId,merchant,campaign.location):0;
  if(!initial)return 0;
  const oldLocation=(campaign.location||'unknown').trim().toLowerCase().replace(/\s+/g,'-').replace(/[^a-z0-9-]/g,'');
  const legacyLocationKey='location:'+oldLocation+':'+legacyKey;
@@ -135,8 +157,8 @@ export function refreshMerchantStock(campaign:Campaign):Campaign {
  const remaining={...campaign.merchantStockRemaining};
  const restocked={...campaign.merchantStockRestockedAt};
  let changed=false;
- for(const type of availableMerchants(settlementTier(campaign))){
-  for(const item of merchantCatalogFor(settlementTier(campaign),type)){
+ for(const type of availableMerchants(settlementTier(campaign),campaign.location)){
+  for(const item of merchantCatalogFor(settlementTier(campaign),type,campaign.location)){
    const key=merchantStockKeyForCampaign(campaign,type,item.id);
    const interval=merchantRestockIntervalMinutes(settlementTier(campaign),item.id);
    const legacyKey=merchantStockKey(settlementTier(campaign),type,item.id);
@@ -144,7 +166,7 @@ export function refreshMerchantStock(campaign:Campaign):Campaign {
    if(now<last+interval)continue;
    const cycles=Math.floor((now-last)/interval);
    restocked[key]=last+cycles*interval;
-   remaining[key]=merchantInitialStock(settlementTier(campaign),item.id,type);
+   remaining[key]=merchantInitialStock(settlementTier(campaign),item.id,type,campaign.location);
    changed=true;
   }
  }
@@ -173,6 +195,7 @@ function merchantOfferedBrowse(dmNarration:string,playerMessage:string):boolean 
 /** For older saved conversations, recover the browse invitation from the visible last DM turn. */
 export function merchantBrowseInvitationAvailable(campaign:Campaign):boolean {
  if(campaign.merchantShopOpen||campaign.pendingMerchantPurchase||!campaign.characterIdentity||campaign.adventureSession?.site!=='frontier'||campaign.adventureSession.status!=='exploring')return false;
+ if(settlementTier(campaign)==='city'&&fourCityFor(campaign.location)&&!activeCityMerchant(campaign))return false;
  if(campaign.merchantBrowseOffer)return true;
  if(campaign.merchantConversation?.active===false)return false;
  const entries=campaign.journal.filter(entry=>entry.kind==='dm'||entry.kind==='player');
@@ -181,6 +204,7 @@ export function merchantBrowseInvitationAvailable(campaign:Campaign):boolean {
 }
 /** Human-readable merchant identity for the opt-in action; never invent a business name. */
 export function merchantStoreType(campaign:Campaign,dmNarration?:string):MerchantType {
+ if(fourCityFor(campaign.location))return campaign.merchantConversation?.shopType??campaign.merchantShopType??'general';
  const established=campaign.merchantShopType??campaign.merchantConversation?.shopType;
  if(established&&established!=='general')return established;
  const latest=dmNarration??[...campaign.journal].reverse().find(entry=>entry.kind==='dm')?.text??'';
@@ -188,6 +212,8 @@ export function merchantStoreType(campaign:Campaign,dmNarration?:string):Merchan
  return established??'general';
 }
 export function merchantStoreLabel(campaign:Campaign):string {
+ const established=knownMerchantStore(campaign,merchantStoreType(campaign));
+ if(established)return established.storeName;
  const merchant=MERCHANT_LABELS[merchantStoreType(campaign)].replace(/\b\w/g,letter=>letter.toUpperCase());
  const location=(campaign.location??'').trim();
  return location&&location.toLowerCase()!==merchant.toLowerCase()?location+' '+merchant:merchant;
@@ -281,7 +307,26 @@ export function isMerchantPurchaseRequest(message:string):boolean {
 export function isMerchantNegotiationRequest(message:string):boolean {return /\b(haggle|negotiate|discount|lower (?:the )?price|better price|persuade|bargain)\b/i.test(message);}
 export function frontierMerchantContext(campaign:Campaign){
  if(campaign.adventureSession?.site!=='frontier'||campaign.adventureSession.status!=='exploring'||!campaign.characterIdentity)return null;
- return {location:campaign.location,shop:campaign.merchantShopType?MERCHANT_LABELS[campaign.merchantShopType]:settlementTier(campaign)==='city'?'City marketplace':'General store',merchants:availableMerchants(settlementTier(campaign)).map(type=>({type,name:MERCHANT_LABELS[type]})),keeper:{name:settlementTier(campaign)==='city'?'City merchant':'Mara Vell',temperament:'Practical and friendly but firm on stock and fair prices; threats damage trust.'},items:merchantStock(campaign).map(item=>({id:item.id,name:item.name,costCp:item.costCp,packQuantity:item.packQuantity??1,remaining:remainingMerchantStock(campaign,item.id)})),walletCp:walletCopper(campaign.inventoryLedger?.currency),supplierOrders:(campaign.merchantSupplyOrders??[]).filter(order=>order.settlement===(campaign.location||'unknown').trim().toLowerCase()).map(order=>({id:order.id,itemId:order.itemId,quantity:order.quantity,status:order.status,readyAtMinutes:order.readyAtMinutes,ready:(campaign.elapsedMinutes??0)>=order.readyAtMinutes})),pendingSupplierQuote:campaign.pendingMerchantSupplyOrder?{itemId:campaign.pendingMerchantSupplyOrder.itemId,quantity:campaign.pendingMerchantSupplyOrder.quantity,unitCostCp:campaign.pendingMerchantSupplyOrder.unitCostCp,readyAtMinutes:campaign.pendingMerchantSupplyOrder.readyAtMinutes}:null,supplierRule:'In a city, if a standard item is sold out, direct the player to the shop supplier-order controls. The player must confirm payment and later collect the order. Describe delivery in game time; never claim items were ordered, paid for, delivered or collected from narration alone.',purchaseRule:'Refer players to the correct specialist for each item; a general store does not sell weapons or armor. Offer an itemized list with exact prices on request. Player purchase requests require explicit confirmation; narration never grants items or spends money. Discounts require a resolved, successful social skill check for one stocked item; the rules engine caps the discount at 20 percent.'};
+ const city=merchantCityContext(campaign);
+ const merchant=campaign.merchantShopType??'general';
+ const current=city?.currentStore;
+ return {location:campaign.location,city,shop:current?.storeName??MERCHANT_LABELS[merchant],
+  merchants:availableMerchants(settlementTier(campaign),campaign.location).map(type=>({
+   type,name:knownMerchantStore(campaign,type)?.storeName??MERCHANT_LABELS[type],
+   keeperName:knownMerchantStore(campaign,type)?.keeperName??null})),
+  keeper:current?{name:current.keeperName,temperament:'Defined through DM roleplay; preserve their identity across the campaign.'}:null,
+  items:activeCityMerchant(campaign)||!city?merchantStock(campaign).map(item=>({
+   id:item.id,name:item.name,costCp:item.costCp,packQuantity:item.packQuantity??1,
+   remaining:remainingMerchantStock(campaign,item.id)})):[],
+  walletCp:walletCopper(campaign.inventoryLedger?.currency),
+  supplierOrders:(campaign.merchantSupplyOrders??[]).filter(order=>order.settlement===(campaign.location||'unknown').trim().toLowerCase()).map(order=>({
+   id:order.id,itemId:order.itemId,quantity:order.quantity,status:order.status,readyAtMinutes:order.readyAtMinutes,
+   ready:(campaign.elapsedMinutes??0)>=order.readyAtMinutes})),
+  pendingSupplierQuote:campaign.pendingMerchantSupplyOrder?{itemId:campaign.pendingMerchantSupplyOrder.itemId,
+   quantity:campaign.pendingMerchantSupplyOrder.quantity,unitCostCp:campaign.pendingMerchantSupplyOrder.unitCostCp,
+   readyAtMinutes:campaign.pendingMerchantSupplyOrder.readyAtMinutes}:null,
+  supplierRule:'A supplier order is offered only by the specialist who sells the requested item, with confirmation and in-game collection.',
+  purchaseRule:'Each specialist only buys and sells its own category. A player must physically visit another shop before purchasing there. DM names are persistent. Purchases require explicit confirmation; never grant equipment or deduct gold from narration.'};
 }
 /** Enforce capacity against the authoritative campaign snapshot, not only the shop UI. */
 function requireCarryingCapacity(campaign:Campaign,items:{itemId:string;quantity:number}[],costCp:number):void {
@@ -306,6 +351,7 @@ function requirePurchasePack(itemId:string,quantity:number):void {
 export function buyFrontierItem(campaign:Campaign,itemId:string,quantity=1,now=new Date().toISOString()):Campaign{
  if(!campaign.characterIdentity||campaign.adventureSession?.site!=='frontier'||campaign.adventureSession.status!=='exploring')throw Error('The merchant is not available here.');
  if(!Number.isSafeInteger(quantity)||quantity<1)throw Error('Invalid purchase quantity.');
+ if(settlementTier(campaign)==='city'&&fourCityFor(campaign.location)&&!activeCityMerchant(campaign))throw Error('Visit a shop before purchasing equipment.');
  const item=merchantStock(campaign).find(i=>i.id===itemId);if(!item)throw Error('Item is not sold at this shop.');
  requirePurchasePack(itemId,quantity);
  if(quantity>remainingMerchantStock(campaign,itemId))throw Error('The merchant does not have enough stock.');
@@ -352,6 +398,7 @@ export function parseFrontierPurchase(message:string):{itemId:string;quantity:nu
 export function prepareMerchantPurchase(campaign:Campaign,itemId:string,quantity:number,id:string):Campaign {
  if(campaign.pendingMerchantPurchase)throw Error('Confirm or cancel the existing purchase first.');
  if(!Number.isSafeInteger(quantity)||quantity<1)throw Error('Invalid purchase quantity.');
+ if(settlementTier(campaign)==='city'&&fourCityFor(campaign.location)&&!activeCityMerchant(campaign))throw Error('Visit the appropriate shop first.');
  const item=merchantStock(campaign).find(i=>i.id===itemId);
  if(!item)throw Error('The merchant does not stock that item.');
  if(campaign.adventureSession?.site!=='frontier'||campaign.adventureSession.status!=='exploring')throw Error('You are not at the general store.');
@@ -461,11 +508,16 @@ export function approveMerchantDiscount(campaign:Campaign,itemId:string,percent:
 /** Mundane resale uses the 2024 half-price equipment rule, rounded down to copper. */
 export function merchantResaleOffer(campaign:Campaign,itemName:string,quantity:number,merchant:MerchantType=campaign.merchantShopType??'general'):{itemId:string;quantity:number;proceedsCp:number;equipped:boolean}{
  if(!campaign.characterIdentity||campaign.adventureSession?.site!=='frontier'||campaign.adventureSession.status!=='exploring'||!campaign.merchantShopOpen)throw Error('A merchant must be open to sell equipment.');
- if(!availableMerchants(settlementTier(campaign)).includes(merchant))throw Error('That merchant is not available here.');
+ if(!availableMerchants(settlementTier(campaign),campaign.location).includes(merchant))throw Error('That merchant is not available here.');
+ if(settlementTier(campaign)==='city'&&fourCityFor(campaign.location)&&(!activeCityMerchant(campaign)||campaign.merchantShopType!==merchant))
+  throw Error('Visit this specialist shop before selling equipment.');
  if(!Number.isSafeInteger(quantity)||quantity<1)throw Error('Invalid sale quantity.');
  const item=OFFICIAL_EQUIPMENT_2024.find(i=>i.name.toLowerCase()===itemName.toLowerCase());
  if(!item||isMagic(item)||item.id==='potion-of-healing'||equipmentPackContents(item.id))throw Error('This item cannot be sold as ordinary equipment. Magic items require a DM-led buyer or quest.');
- if(merchant!=='general'&&merchant!=='trader'&&merchantTypeForItem(item)!==merchant)throw Error('This merchant does not buy that kind of equipment.');
+ if(fourCityFor(campaign.location)?
+   !merchantCatalogFor(settlementTier(campaign),merchant,campaign.location).some(x=>x.id===item.id):
+   merchant!=='general'&&merchant!=='trader'&&merchantTypeForItem(item)!==merchant)
+  throw Error('This merchant does not buy that kind of equipment.');
  const owned=campaign.inventoryLedger?.gear.find(i=>i.name.toLowerCase()===item.name.toLowerCase());
  if(!owned||owned.quantity<quantity)throw Error('Not enough items in inventory to sell.');
  const equipped=Object.values(campaign.encounterLoadout??{}).includes(item.id);

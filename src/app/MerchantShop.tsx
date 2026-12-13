@@ -1,3 +1,4 @@
+import {activeCityMerchant,fourCityFor,knownMerchantStore} from '../game/cityMerchants';
 import {Star,TriangleAlert} from 'lucide-react';
 import {equipmentRecommendation} from '../game/merchantRecommendations';
 import {carriedWeight,carryingCapacity,purchaseWeightAfter,purchaseWeight,coinWeight} from '../game/carryingCapacity';
@@ -46,6 +47,10 @@ export function MerchantShop({campaign,saving,onClose,onPrepare,onRevise,onSettl
  const orderAction=(action:()=>Campaign,message:string)=>{try{setOrderError('');void Promise.resolve(onSupplyChange(action(),message)).catch(e=>setOrderError(String(e)));}catch(e){setOrderError(String(e));}};
  const tier=settlementTier(campaign);
  const merchant=campaign.merchantShopType??'general';
+ const store=knownMerchantStore(campaign,merchant);
+ const merchantHeading=store?store.storeName+' · '+store.keeperName:
+  tier==='city'?(campaign.location||'City')+' · '+MERCHANT_LABELS[merchant]:
+  tier==='traveling'?'Traveling · '+MERCHANT_LABELS[merchant]:'Frontier Village · '+MERCHANT_LABELS[merchant];
  const [mode,setMode]=useState<'buy'|'sell'>(campaign.magicSaleAuthorization?'sell':'buy');
  const selling=mode==='sell';
  const [sellQuantities,setSellQuantities]=useState<Record<string,number>>({});
@@ -65,7 +70,7 @@ export function MerchantShop({campaign,saving,onClose,onPrepare,onRevise,onSettl
  const pending=campaign.pendingMerchantPurchase;
  const funds=walletCopper(campaign.inventoryLedger?.currency);
  const includedByPacks=packCartContents(cart);
- const lines=merchantCatalogFor(tier,merchant).map(item=>{
+ const lines=merchantCatalogFor(tier,merchant,campaign.location).map(item=>{
   const quantity=cart[item.id]??0;
   const discount=campaign.merchantDiscount?.itemId===item.id?campaign.merchantDiscount.percent:0;
   const unit=item.costCp-Math.floor(item.costCp*discount/100);
@@ -132,7 +137,7 @@ export function MerchantShop({campaign,saving,onClose,onPrepare,onRevise,onSettl
  const eligible=selected.length>0&&total<=funds&&selected.every(line=>line.quantity<=line.stock);
  const pendingLines=pending?.lines??(pending?[{itemId:pending.itemId,quantity:pending.quantity,unitCostCp:pending.unitCostCp}]:[]);
  const pendingTotal=pendingLines.reduce((sum,line)=>sum+line.quantity*line.unitCostCp,0);
- const packSummary=(id:string,quantity:number)=>{const contents=equipmentPackContents(id);return contents?contents.map(part=>({name:merchantCatalogFor(tier,merchant).find(x=>x.id===part.item.id)?.name??part.item.id,quantity:part.quantity*quantity})):[];};
+ const packSummary=(id:string,quantity:number)=>{const contents=equipmentPackContents(id);return contents?contents.map(part=>({name:merchantCatalogFor(tier,merchant,campaign.location).find(x=>x.id===part.item.id)?.name??part.item.id,quantity:part.quantity*quantity})):[];};
  const maxAffordable=(itemId:string,unit:number,stock:number,quantity:number)=>{
   const step=merchantPurchaseStep(itemId);
   if(unit<=0||stock<step)return quantity;
@@ -145,12 +150,18 @@ export function MerchantShop({campaign,saving,onClose,onPrepare,onRevise,onSettl
   }
   return lo*step;
  };
+ if(tier==='city'&&fourCityFor(campaign.location)&&!activeCityMerchant(campaign)&&!pending)
+  return <section aria-label="Visit a specialist shop" className="flex h-full min-h-0 flex-col gap-3 rounded-xl border border-gold/35 bg-panel p-4">
+    <h3 className="font-semibold text-gold">Visit a merchant to browse</h3>
+    <p className="text-sm">The city’s shops have separate specialties. Ask the Dungeon Master to take you to the outfitter, general store, apothecary, or arcane shop available here. Store names and keepers are remembered once you meet them.</p>
+    <button type="button" disabled={saving} onClick={onClose} className="min-h-11 rounded border border-gold px-3 text-gold">Return to Adventure</button>
+   </section>;
  if(pending)return <section aria-label={tier==='city'?(campaign.location||'City')+' marketplace':tier==='traveling'?'Traveling merchant':'Frontier Village general store'} className="flex h-full min-h-0 flex-col rounded-xl border border-gold/35 bg-panel p-1 gap-1 pb-0"><div aria-label="Confirm merchant purchase" className="flex flex-1 min-h-0 flex-col gap-1 bg-panel"><div className="shrink-0 flex items-center justify-between gap-2 px-2 py-1"><h3 className="font-semibold">Review purchase</h3><span aria-label="Review line count" className="text-xs text-parchment/70">{pendingLines.length} types · {pendingLines.reduce((sum,line)=>sum+line.quantity/merchantPurchaseStep(line.itemId),0)} selections</span></div><div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2">{pendingLines.map(line=><div key={line.itemId} className="border-b border-white/15 py-2 text-sm"><p className="font-medium break-words">{line.itemId==='arrows'?(line.quantity/20)+' pack of 20':line.quantity+' ×'} {merchantStock(campaign).find(item=>item.id===line.itemId)?.name} — {formatFrontierPrice(line.quantity*line.unitCostCp)}</p><p className="text-xs text-parchment/70">Each {formatFrontierPrice(line.unitCostCp*(merchantPurchaseStep(line.itemId)))} · Unit weight {purchaseWeight(line.itemId,merchantPurchaseStep(line.itemId))?.toFixed(1)??'Unknown'} lb · Line weight {purchaseWeight(line.itemId,line.quantity)?.toFixed(1)??'Unknown'} lb</p><div className="flex items-center justify-end gap-2 pt-1"><button type="button" aria-label={'Remove one '+line.itemId+' from review'} disabled={saving} onClick={()=>void onRevise(pendingLines.map(item=>item.itemId===line.itemId?{itemId:item.itemId,quantity:item.quantity-merchantPurchaseStep(line.itemId)}:{itemId:item.itemId,quantity:item.quantity}).filter(item=>item.quantity>0))} className="min-h-11 min-w-11 rounded border border-white/30 disabled:opacity-40">−</button><span aria-label={line.itemId+' review quantity'}>{line.itemId==='arrows'?line.quantity/20:line.quantity}</span><button type="button" aria-label={'Add one '+line.itemId+' to review'} disabled={saving||line.quantity+(merchantPurchaseStep(line.itemId))>remainingMerchantStock(campaign,line.itemId,merchant)} onClick={()=>void onRevise(pendingLines.map(item=>({itemId:item.itemId,quantity:item.quantity+(item.itemId===line.itemId?(merchantPurchaseStep(line.itemId)):0)})))} className="min-h-11 min-w-11 rounded border border-white/30 disabled:opacity-40">+</button><button type="button" aria-label={'Remove '+line.itemId+' from review'} disabled={saving} onClick={()=>void onRevise(pendingLines.filter(item=>item.itemId!==line.itemId).map(item=>({itemId:item.itemId,quantity:item.quantity})))} className="min-h-11 rounded border border-white/30 px-3 text-xs disabled:opacity-40">Remove</button></div>{packSummary(line.itemId,line.quantity).length>0&&<details className="text-xs"><summary>View pack contents</summary>{packSummary(line.itemId,line.quantity).map(part=><p key={part.name} className="pl-3 text-xs text-parchment/70">Includes {part.quantity} × {part.name}</p>)}</details>}</div>)}</div><div className="shrink-0 grid gap-1 rounded-lg border border-gold/35 px-2 py-1 text-xs"><p className="flex justify-between gap-2 font-semibold"><span>Total · {pendingLines.length} types</span><span className="text-gold tabular-nums">{formatFrontierPrice(pendingTotal)}</span></p><p className="text-parchment/70">Items add {pendingLines.reduce((sum,line)=>sum+(purchaseWeight(line.itemId,line.quantity)??0),0).toFixed(1)} lb</p><p className="text-xs text-parchment/70">Remaining: {formatFrontierPrice(Math.max(0,funds-pendingTotal))} · Projected weight: {pendingLoad?.weight.toFixed(1)??'?'} / {pendingLoad?.capacity??'?'} lb</p>{pendingLoad?.unknown.length?<p role="note" className="text-xs text-amber-200">Unknown weights: {pendingLoad.unknown.join(', ')}</p>:null}{pendingOverCapacity&&<p role="alert" className="text-xs font-semibold text-red-300">Over carrying capacity: {pendingLoad!.weight.toFixed(1)} / {pendingLoad!.capacity} lb. Review your load before confirming.</p>}<div className="grid grid-cols-2 gap-2"><button type="button" disabled={saving} onClick={()=>{setCart(Object.fromEntries(pendingLines.map(line=>[line.itemId,line.quantity])));void onSettle(false);}} className="min-h-10 rounded-lg border border-white/30 px-2 py-1">Cancel</button><button type="button" disabled={saving} onClick={()=>void onSettle(true)} className="min-h-10 rounded-lg bg-gold px-2 py-1 font-semibold text-ink">Confirm purchase</button></div></div></div></section>;
  return <section aria-label={tier==='city'?(campaign.location||'City')+' marketplace':tier==='traveling'?'Traveling merchant':'Frontier Village general store'} className="flex h-full min-h-0 flex-col rounded-xl border border-gold/35 bg-panel p-1 gap-1 pb-0">
 
   {mode==='sell'?<>
   <div className="flex min-w-0 items-center gap-1 px-1" aria-label="Current merchant">
-   <h2 className="min-w-0 flex-1 truncate text-xs font-semibold">{tier==='city'?(campaign.location||'City')+' · '+MERCHANT_LABELS[merchant]:tier==='traveling'?'Traveling · '+MERCHANT_LABELS[merchant]:'Frontier Village · '+MERCHANT_LABELS[merchant]}</h2>
+   <h2 className="min-w-0 flex-1 truncate text-xs font-semibold">{merchantHeading}</h2>
    <div role="tablist" aria-label="Shop transaction type" className="flex shrink-0 gap-1">
     <button type="button" role="tab" aria-selected={false} className="min-h-9 rounded border border-white/25 px-2 py-1 text-xs" onClick={()=>setMode('buy')}>Buy</button>
     <button type="button" role="tab" aria-selected={true} className="min-h-9 rounded border border-gold px-2 py-1 text-xs text-gold" onClick={()=>setMode('sell')}>Sell</button>
@@ -177,7 +188,7 @@ export function MerchantShop({campaign,saving,onClose,onPrepare,onRevise,onSettl
   {sellConfirmation&&<div role="alertdialog" aria-label="Confirm equipment sale" className="sticky bottom-0 z-50 rounded border border-gold bg-panel p-3 space-y-2"><p>Sell {sellConfirmation.quantity} × {sellConfirmation.name} for {formatFrontierPrice(sellConfirmation.proceeds)}?</p>{sellConfirmation.equipped&&<p className="text-sm text-amber-200">This item is equipped. Selling it will unequip it.</p>}<div className="flex gap-2"><button type="button" className="rounded border p-2" onClick={()=>setSellConfirmation(null)}>Cancel</button><button type="button" disabled={saving} className="rounded border border-gold p-2 text-gold" onClick={()=>{try{const next=sellMerchantEquipment(campaign,sellConfirmation.name,sellConfirmation.quantity,merchant,sellConfirmation.equipped);const label=sellConfirmation.name;setSellError('');void Promise.resolve(onSupplyChange(next,'Sold '+sellConfirmation.quantity+' × '+label+' for '+formatFrontierPrice(sellConfirmation.proceeds)+'.')).then(()=>setSellConfirmation(null)).catch(e=>setSellError(String(e)));}catch(e){setSellError(String(e));}}}>Confirm sale</button></div></div>}</div></>:<>
   <div className={(pending?"relative ":"sticky top-0 ")+"z-40 -mx-1 space-y-1 rounded-md border border-gold/25 bg-panel px-1 py-1 shadow-lg"} aria-label="Persistent shopping toolbar">
   <div className="flex min-w-0 items-center justify-between gap-1 px-1" aria-label="Current merchant">
-    <div className="min-w-0 flex-1"><h2 className="truncate text-xs font-semibold">{tier==='city'?(campaign.location||'City')+' · '+MERCHANT_LABELS[merchant]:tier==='traveling'?'Traveling · '+MERCHANT_LABELS[merchant]:'Frontier Village · '+MERCHANT_LABELS[merchant]}</h2><p className="truncate text-[11px] text-parchment/75">Available: {formatFrontierPrice(funds)}</p></div>
+    <div className="min-w-0 flex-1"><h2 className="truncate text-xs font-semibold">{merchantHeading}</h2><p className="truncate text-[11px] text-parchment/75">Available: {formatFrontierPrice(funds)}</p></div>
     <div role="tablist" aria-label="Shop transaction type" className="flex shrink-0 gap-1"><button type="button" role="tab" aria-selected={!selling} className={'min-h-9 rounded border px-2 py-1 text-xs '+(!selling?'border-gold text-gold':'border-white/25')} onClick={()=>setMode('buy')}>Buy</button><button type="button" role="tab" aria-selected={selling} className={'min-h-9 rounded border px-2 py-1 text-xs '+(selling?'border-gold text-gold':'border-white/25')} onClick={()=>setMode('sell')}>Sell</button></div>
     <button type="button" onClick={onClose} disabled={saving||!!pending||!!campaign.pendingMerchantSupplyOrder||!!sellConfirmation} className="min-h-9 shrink-0 rounded border border-white/25 px-2 py-1 text-xs">Leave shop</button>
   </div>

@@ -55,6 +55,7 @@ import {authorizeQuestMagicSale,parseFrontierPurchase,prepareMerchantCart,settle
 import {classSummary} from '../game/creationClasses';
 import {completePlayerRest,playerLongRestWaitMinutes} from '../game/playerRecovery';
 import {frontierMerchantContext} from '../game/frontierShop';
+import {activeCityMerchant,fourCityFor,recordMerchantVisit} from '../game/cityMerchants';
 import {mergeWorld} from '../game/world';
 import {travelAdventure,proposeAdventureEncounter,recoverWarehouseRatEncounter,type AdventureSite} from '../game/adventureSession';
 import {proposeCombatInScene} from '../game/sceneEncounterTransition';
@@ -1055,10 +1056,11 @@ export function App() {
   }
   async function closeMerchantShop(){
     if(!campaign||saving||campaign.pendingMerchantPurchase)return;
-    setSaving(true);try{await saveMerchantShop({...campaign,merchantShopOpen:false,merchantBrowseOffer:false,journal:[...campaign.journal,{id:'merchant-leave-'+crypto.randomUUID(),kind:'dm' as const,text:'The merchant gives you a nod as you step away from the counter. “Let me know if you need anything else.”',createdAt:new Date().toISOString()}]});}catch(error){setNotice('Shop error: '+String(error));}finally{setSaving(false);}
+    setSaving(true);try{await saveMerchantShop({...campaign,merchantShopOpen:false,merchantBrowseOffer:false,
+     ...(fourCityFor(campaign.location)&&campaign.merchantConversation?{merchantConversation:{...campaign.merchantConversation,active:false}}:{}),journal:[...campaign.journal,{id:'merchant-leave-'+crypto.randomUUID(),kind:'dm' as const,text:'The merchant gives you a nod as you step away from the counter. “Let me know if you need anything else.”',createdAt:new Date().toISOString()}]});}catch(error){setNotice('Shop error: '+String(error));}finally{setSaving(false);}
   }
   async function openMerchantShop(){
-    if(!campaign||saving||!merchantBrowseInvitationAvailable(campaign)||campaign.pendingMerchantPurchase)return;
+    if(!campaign||saving||!merchantBrowseInvitationAvailable(campaign)||!activeCityMerchant(campaign)||campaign.pendingMerchantPurchase)return;
     setSaving(true);
     try{await saveMerchantShop({...campaign,merchantShopOpen:true,merchantBrowseOffer:false,merchantShopType:merchantStoreType(campaign)});setNotice('');}
     catch(error){setNotice('Shop error: '+String(error));}finally{setSaving(false);}
@@ -1086,7 +1088,7 @@ export function App() {
   async function discussShopCart(items:{itemId:string;quantity:number}[],merchant:import('../game/frontierShop').MerchantType){
     if(!campaign||saving||!items.length||campaign.pendingMerchantPurchase)return;
     try {
-    const catalog=merchantCatalogFor(settlementTier(campaign),merchant);
+    const catalog=merchantCatalogFor(settlementTier(campaign),merchant,campaign.location);
     const descriptions=items.map(line=>{
       const item=catalog.find(entry=>entry.id===line.itemId);
       if(!item||!Number.isInteger(line.quantity)||line.quantity<1||line.quantity>20||line.quantity>remainingMerchantStock(campaign,line.itemId,merchant))throw Error('Cart inventory changed. Review the shop again.');
@@ -1287,12 +1289,21 @@ export function App() {
     if(campaign?.characterIdentity && campaign.adventureSession?.site==='frontier' && campaign.adventureSession.status==='exploring'){
       const lastDmTurn=[...campaign.journal].reverse().find(entry=>entry.kind==='dm')?.text??'';
       const establishedMerchant=isEstablishedMerchantConversation(campaign);
-      const acceptingBrowseInvitation=establishedMerchant&&(merchantInvitationIsCurrent(campaign)||!campaign.merchantConversation)&&acceptsMerchantBrowseInvitation(draft,lastDmTurn);
-      if(classifyMerchantIntent(draft)==='browse'||(campaign.characterBuild&&isSupplierBrowseRequest(draft))||acceptingBrowseInvitation){
+      const cityShop=fourCityFor(campaign.location);
+      const atCityStore=cityShop?activeCityMerchant(campaign):true;
+      const currentMerchant=campaign.merchantConversation?.shopType??campaign.merchantShopType??'general';
+      const explicitStore=/\b(?:blacksmith|weaponsmith|smithy|armorer|armourer|outfitter|weapon shop|armor shop)\b/i.test(draft)?'outfitter':
+        /\b(?:alchemist|apothecary|potion shop)\b/i.test(draft)?'apothecary':
+        /\b(?:arcanist|arcane shop|magic shop)\b/i.test(draft)?'arcanist':
+        /\b(?:general store|general goods)\b/i.test(draft)?'general':null;
+      const differentStore=!!(cityShop&&explicitStore&&explicitStore!==currentMerchant);
+      const acceptingBrowseInvitation=establishedMerchant&&(campaign.merchantBrowseOffer||merchantInvitationIsCurrent(campaign)||!campaign.merchantConversation)&&acceptsMerchantBrowseInvitation(draft,lastDmTurn);
+      if(atCityStore&&!differentStore&&(classifyMerchantIntent(draft)==='browse'||(campaign.characterBuild&&isSupplierBrowseRequest(draft))||acceptingBrowseInvitation)){
         setSaving(true);
         try{
           const mentionedMerchant=/\b(?:blacksmith|weaponsmith|smithy)\b/i.test(draft)?'weaponsmith':/\b(?:armorer|armourer)\b/i.test(draft)?'armorer':/\b(?:alchemist|apothecary)\b/i.test(draft)?'apothecary':/\b(?:outfitter)\b/i.test(draft)?'outfitter':/\b(?:general store|shopkeeper)\b/i.test(draft)?'general':campaign.merchantShopType??'general';
-          const saved=addExchange({...campaign,merchantShopOpen:false,merchantBrowseOffer:true,merchantShopType:mentionedMerchant as import('../game/frontierShop').MerchantType,merchantConversation:{location:campaign.location,site:'frontier',active:true,shopType:mentionedMerchant as import('../game/frontierShop').MerchantType}},draft,'The merchant gestures toward the shelves. “Have a look. Take your time, and let me know if anything catches your eye.”');
+          const activeType=cityShop?currentMerchant:mentionedMerchant;
+          const saved=addExchange({...campaign,merchantShopOpen:false,merchantBrowseOffer:true,merchantShopType:activeType as import('../game/frontierShop').MerchantType,merchantConversation:{location:campaign.location,site:'frontier',active:true,shopType:activeType as import('../game/frontierShop').MerchantType}},draft,'The merchant gestures toward the shelves. “Have a look. Take your time, and let me know if anything catches your eye.”');
           await localCampaignStorage.save(saved);setCampaign(saved);setCampaigns(items=>items.map(c=>c.id===saved.id?saved:c));setDraft('');
         }catch(error){setNotice('Shopkeeper: '+String(error));}finally{setSaving(false);}
         return;
@@ -1303,7 +1314,8 @@ export function App() {
       // Shopping is a conversation first. A request to buy something should not
       // silently open a purchase confirmation or bypass the merchant's response.
       const intent=parseFrontierPurchase(draft);
-      if((isMerchantPurchaseRequest(draft)||intent)&&!isMerchantNegotiationRequest(draft)){
+      const itemAtCurrent= !intent||merchantCatalogFor(settlementTier(campaign),currentMerchant,campaign.location).some(i=>i.id===intent.itemId);
+      if(atCityStore&&!differentStore&&itemAtCurrent&&(isMerchantPurchaseRequest(draft)||intent)&&!isMerchantNegotiationRequest(draft)){
         setSaving(true);
         try{
           const defaultMerchant=campaign.merchantShopType??'general';
@@ -1311,9 +1323,10 @@ export function App() {
           const itemMerchant=intent && (requestedItem?.category==='ammunition'||!merchantCatalogFor(settlementTier(campaign),defaultMerchant).some(item=>item.id===intent.itemId))?merchantForItem(campaign,intent.itemId)??defaultMerchant:defaultMerchant;
           const mentionedMerchant=/\b(?:blacksmith|weaponsmith|smithy)\b/i.test(draft)?'weaponsmith':/\b(?:armorer|armourer)\b/i.test(draft)?'armorer':/\b(?:alchemist|apothecary)\b/i.test(draft)?'apothecary':/\b(?:outfitter)\b/i.test(draft)?'outfitter':itemMerchant;
           const reply='The merchant listens to your request. “Let me show you what I have in stock, and we can work out what you need.”';
+          const activeType=cityShop?currentMerchant:mentionedMerchant;
           const saved=addExchange({...campaign,merchantShopOpen:false,merchantBrowseOffer:true,
-            merchantShopType:mentionedMerchant as import('../game/frontierShop').MerchantType,
-            merchantConversation:{location:campaign.location,site:'frontier',active:true,shopType:mentionedMerchant as import('../game/frontierShop').MerchantType}},draft,reply);
+            merchantShopType:activeType as import('../game/frontierShop').MerchantType,
+            merchantConversation:{location:campaign.location,site:'frontier',active:true,shopType:activeType as import('../game/frontierShop').MerchantType}},draft,reply);
           await saveMerchantShop(saved);setDraft('');setNotice('');
         }catch(error){setNotice('Shopkeeper: '+String(error));}finally{setSaving(false);}
         return;
@@ -1431,10 +1444,10 @@ export function App() {
       const history=memory.recentConversation;
       const response=await requestDm({method:'POST',headers:{'Content-Type':'application/json','x-four-keeps-access':accessCode},body:JSON.stringify({
         message:openingIntentForCampaign(started),opening:true,character:started.character??prototypeNighthawk,
-        gameState:{...campaignPlayerContext(started),partyAllies:partyAdventureContext(started).members,partyInteractions:partyInteractionBrief(started),adventureSession:started.adventureSession,characterIdentity:started.characterIdentity,location:started.location,scene:memory.scene},
+        gameState:{...campaignPlayerContext(started),partyAllies:partyAdventureContext(started).members,partyInteractions:partyInteractionBrief(started),adventureSession:started.adventureSession,characterIdentity:started.characterIdentity,location:started.location,scene:memory.scene,merchant:frontierMerchantContext(started)},
         history,worldFacts:memory.establishedFacts,world:started.world??emptyWorld(),adventureMemory:memory
       })});
-      const result:{narration?:string;narrationSegments?:unknown;newFacts?:string[];worldUpdates?:unknown;mapActions?:unknown;sceneAction?:unknown;error?:string;code?:string;requestId?:string}=await response.json();
+      const result:{narration?:string;narrationSegments?:unknown;newFacts?:string[];worldUpdates?:unknown;mapActions?:unknown;sceneAction?:unknown;merchantVisit?:unknown;error?:string;code?:string;requestId?:string}=await response.json();
       if(!response.ok||!result.narration)throw Error((result.error||'The DM could not create the opening.')+(result.requestId?' (Reference '+result.requestId+')':''));
       const opening=attachDialogueSegments(commitAdventureOpening(started,result.narration),result.narrationSegments,result.narration,started.world,result.worldUpdates);
       let mapped=opening;
@@ -1443,7 +1456,8 @@ export function App() {
         catch(error) {console.warn('Rejected invalid DM opening map actions',error);}
       }
       mapped=applyDmSceneAction(mapped,result.sceneAction);
-      const next={...mapped,world:mergeWorld(mapped.world,result.worldUpdates),worldFacts:[...new Set([...(mapped.worldFacts??[]),...(result.newFacts??[])])]};
+      const next=recordMerchantVisit({...mapped,world:mergeWorld(mapped.world,result.worldUpdates),
+        worldFacts:[...new Set([...(mapped.worldFacts??[]),...(result.newFacts??[])])]},result.merchantVisit);
       await localCampaignStorage.save(next);
       setCampaign(next);setCampaigns(items=>items.map(item=>item.id===next.id?next:item));
       setOpeningError(null);setNotice('');
@@ -1488,7 +1502,7 @@ export function App() {
  defenders:current.bastion.defenders,facilities:current.bastion.facilities.map(f=>({name:f.name,kind:f.kind,size:f.size,zone:f.zone})).slice(0,30),
  orders:current.bastion.orders.slice(-6).map(o=>({type:o.type,request:o.request,status:o.status})),
  pendingEvents:current.bastion.events.slice(-4).map(e=>({name:e.name,roll:e.roll,turn:e.turn}))}:null, familiar:current.familiar ?? null, elapsedMinutes:current.elapsedMinutes ?? 0, concentration:current.concentration??null, spellEffects:(current.spellEffects??[]).slice(-12), recentEvents:current.journal.filter(e=>e.kind==='system').slice(-8).map(e=>e.text) }, history, worldFacts: memory.establishedFacts, world: current.world ?? emptyWorld(), anchamida:current.characterBuild?{predefined:anchamidaLocations.map(s=>({id:s.id,name:s.name,x:s.x,y:s.y,notes:s.notes})),discovered:current.mapDiscovered??[],dynamic:current.mapDynamicSites??[]}:null, adventureMemory:memory }) });
-      const result: { timeAdvanceMinutes?:number; narration?: string; narrationSegments?:unknown;newFacts?: string[]; worldUpdates?: unknown; questActions?:unknown; threadActions?:unknown; checkRequest?: { skill:string; tool?:string; mode:'normal'|'advantage'|'disadvantage'; reason:string; token:string;sceneCheck?:unknown } | null; combatStart?:{enemyName:string;battlefield?:unknown;templateId?:string}|null; npcRecruitmentOffer?:{name:string;classId:string;willing:true}|null; magicSaleOffer?:{buyer:string;questId:string;itemName:string;quantity:number;proceedsCp:number}|null; merchantDiscount?:{itemId:string;percent:number}|null; clarificationRequest?:{question:string}|null; travelDestination?:string|null; mapActions?:unknown; sceneAction?:unknown; error?: string } = await response.json();
+      const result: { timeAdvanceMinutes?:number; narration?: string; narrationSegments?:unknown;newFacts?: string[]; worldUpdates?: unknown; questActions?:unknown; threadActions?:unknown; checkRequest?: { skill:string; tool?:string; mode:'normal'|'advantage'|'disadvantage'; reason:string; token:string;sceneCheck?:unknown } | null; combatStart?:{enemyName:string;battlefield?:unknown;templateId?:string}|null; npcRecruitmentOffer?:{name:string;classId:string;willing:true}|null; magicSaleOffer?:{buyer:string;questId:string;itemName:string;quantity:number;proceedsCp:number}|null; merchantDiscount?:{itemId:string;percent:number}|null; clarificationRequest?:{question:string}|null; travelDestination?:string|null; mapActions?:unknown; sceneAction?:unknown; merchantVisit?:unknown; error?: string } = await response.json();
       if (!response.ok || !result.narration) throw new Error(result.error || 'DM request failed');
       // Inventory is structured data for the opt-in storefront, never generated DM prose.
       const rawMerchantNarration=result.narration;
@@ -1568,6 +1582,7 @@ export function App() {
         mapped=advanceProvisionsClock(mapped,{...mapped,elapsedMinutes:(mapped.elapsedMinutes??0)+dmMinutes});
       }
       mapped=trackMerchantConversation(mapped,message,result.narration);
+      mapped=recordMerchantVisit(mapped,result.merchantVisit);
       if(guarded.inventoryDump && aiSession) mapped={...mapped,merchantShopOpen:false,merchantBrowseOffer:true,merchantShopType:merchantStoreType(mapped,rawMerchantNarration)};
       if(aiSession&&result.npcRecruitmentOffer&&!result.clarificationRequest&&!result.checkRequest&&
          !result.combatStart&&!result.travelDestination){
