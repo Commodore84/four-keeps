@@ -5,8 +5,8 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#0b1625",
-  "theme_color": "#0b1625",
+  "background_color": "#191b20",
+  "theme_color": "#191b20",
   "icons": [
     {
       "src": "/four-keeps-app-icon.svg",
