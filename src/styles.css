@@ -52,6 +52,63 @@ h1, h2, h3, h4, h5, h6, legend, nav a, select, option {
 
 .four-keeps-wordmark { font-family: inherit; font-size: clamp(2.4rem, 9vw, 4.25rem); font-weight: 700; letter-spacing: .025em; line-height: 1.15; text-shadow: 0 2px 10px rgba(0,0,0,.3); }
 
+
+/* Landing-page primary actions: ornamental but readable on a narrow iPhone.
+   These rules are deliberately isolated from the in-game navigation cards. */
+.four-keeps-home-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid rgba(196,166,108,.46);
+  background:
+    radial-gradient(ellipse at 10% 10%, rgba(190,152,90,.11), transparent 53%),
+    linear-gradient(135deg, #303034 0%, #272a2e 60%, #24282b 100%);
+  box-shadow: inset 0 1px rgba(246,219,158,.10), 0 7px 22px rgba(0,0,0,.16);
+  transition: border-color .15s ease, background-color .15s ease, transform .15s ease;
+}
+.four-keeps-home-card::after {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border: 1px solid rgba(197,161,101,.18);
+  border-radius: 11px;
+  pointer-events: none;
+}
+.four-keeps-home-card:active { transform: scale(.988); border-color: rgba(224,186,115,.8); }
+.four-keeps-home-card:focus-visible { outline: 2px solid #e3c28a; outline-offset: 3px; }
+.four-keeps-home-card-emblem {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 57px;
+  height: 57px;
+  color: #d4b77e;
+  background: radial-gradient(circle,rgba(207,167,101,.15),rgba(207,167,101,.015) 72%);
+  border: 1px solid rgba(207,167,101,.29);
+  border-radius: 15px;
+}
+.four-keeps-home-card-title {
+  font-family: "Almendra SC", Georgia, serif;
+  font-size: clamp(1.8rem, 7vw, 2.45rem);
+  font-weight: 400;
+  line-height: 1.12;
+  letter-spacing: .005em;
+  color: #f6f0e5;
+  text-shadow: 0 2px 5px rgba(0,0,0,.25);
+  text-transform: none;
+}
+.four-keeps-home-card-chevron {
+  flex: none;
+  color: #d4b77e;
+  font: 400 2rem/1 Georgia,serif;
+}
+@media(max-width:355px){
+  .four-keeps-home-card { gap: .65rem; padding-left: .9rem; padding-right: .9rem; }
+  .four-keeps-home-card-emblem { width: 47px; height: 47px; }
+  .four-keeps-home-card-title { font-size: 1.7rem; }
+}
+@media(prefers-reduced-motion:reduce){.four-keeps-home-card{transition:none}}
+
 /* One consistent system font throughout the app, including legacy serif utility headings. */
 .font-serif { font-family: inherit; }
 
