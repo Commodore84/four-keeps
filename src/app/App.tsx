@@ -81,7 +81,7 @@ import {CompanionEncounterPanel} from './CompanionEncounterPanel';
 import {AdventureSessionPanel} from './AdventureSessionPanel';
 import {AdventureEncounterSetupPanel} from './AdventureEncounterSetup';
 import {SubclassActorManager} from './SubclassActorManager';
-import { CharacterCreator,readCharacterDrafts } from './CharacterCreator';
+import { CharacterCreator,readCharacterDrafts,characterDraftDisplayLabel } from './CharacterCreator';
 import {campaignFromCharacterDraft,characterDraftImportOptions} from '../game/characterImport';
 import { cloneElement, useCallback, useEffect, useRef, useState } from 'react';
 import { createBackup, parseBackup } from '../game/backup';
@@ -2433,7 +2433,7 @@ export function App() {
         <p className="text-sm text-parchment/65">Select a fully validated level-one character to begin. Create and complete a character under My Characters first. Existing campaigns are never overwritten.</p>
         <label className="block space-y-2 text-sm">Starting character<select aria-label="Starting character" value={selectedCharacterDraft} onChange={e=>setSelectedCharacterDraft(e.target.value)} className="w-full rounded-lg border border-white/20 bg-ink p-3">
         <option value="">Choose a completed character</option>
-        {characterDraftImportOptions(readCharacterDrafts()).map(item=><option key={item.id} value={item.id} disabled={!item.valid}>{item.name} · {item.classId}{item.valid?'':' (incomplete)'}</option>)}
+        {characterDraftImportOptions(readCharacterDrafts()).map(item=><option key={item.id} value={item.id} disabled={!item.valid}>{characterDraftDisplayLabel(readCharacterDrafts().find(draft=>draft.id===item.id)!)}{item.valid?'':' (Incomplete)'}</option>)}
         </select></label>
         <button type="button" disabled={saving||loading||!selectedCharacterDraft||!characterDraftImportOptions(readCharacterDrafts()).some(item=>item.id===selectedCharacterDraft&&item.valid)} onClick={()=>void createCampaign()} className="rounded-lg bg-gold px-4 py-3 font-semibold text-ink disabled:opacity-40">Begin Adventure</button>
       </section>}
