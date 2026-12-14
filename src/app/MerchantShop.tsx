@@ -150,7 +150,16 @@ export function MerchantShop({campaign,saving,onClose,onPrepare,onRevise,onSettl
   }
   return lo*step;
  };
- if(tier==='city'&&fourCityFor(campaign.location)&&!activeCityMerchant(campaign)&&!pending)
+ // The Adventure flow has already verified this opt-in visit. A merchant's
+ // first conversation can precede the separately generated permanent name.
+ // Do not replace a legitimate, active shop with the generic city fallback.
+ const visitingUnnamedMerchant=campaign.merchantShopOpen===true&&
+   campaign.merchantConversation?.active===true&&
+   campaign.merchantConversation.location===campaign.location&&
+   campaign.merchantConversation.site==='frontier'&&
+   campaign.merchantConversation.shopType===merchant;
+ if(tier==='city'&&fourCityFor(campaign.location)&&!activeCityMerchant(campaign)&&
+   !visitingUnnamedMerchant&&!pending)
   return <section aria-label="Visit a specialist shop" className="flex h-full min-h-0 flex-col gap-3 rounded-xl border border-gold/35 bg-panel p-4">
     <h3 className="font-semibold text-gold">Visit a merchant to browse</h3>
     <p className="text-sm">The city’s shops have separate specialties. Ask the Dungeon Master to take you to the outfitter, general store, apothecary, or arcane shop available here. Store names and keepers are remembered once you meet them.</p>
