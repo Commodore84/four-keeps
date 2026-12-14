@@ -80,3 +80,46 @@ export function parseOpeningDungeonMasterResponse(text) {
   return parseDungeonMasterResponse(JSON.stringify({...value,narration:undefined,narrationSegments:segments}));
  }
 }
+
+/**
+ * Recover formatting-only defects in otherwise usable gameplay output.
+ * Keep all adjudication fields unchanged; never invent an action or NPC identity.
+ * Strict parsing remains the final gate.
+ */
+export function parseGameplayDungeonMasterResponse(text) {
+ try { return parseDungeonMasterResponse(text); }
+ catch (originalError) {
+  let value;
+  try { value=JSON.parse(String(text).trim().replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\s*\x60\x60\x60$/,'')); }
+  catch { throw originalError; }
+  if(!value||typeof value!=='object'||Array.isArray(value)||
+     !Array.isArray(value.narrationSegments)||!value.narrationSegments.length||
+     value.narrationSegments.length>36)throw originalError;
+  const cleaned=[];
+  for(const original of value.narrationSegments) {
+   // Only normalize the display envelope. Do not change narration meaning,
+   // combat fields, locations, checks, equipment, or world updates.
+   const segment=typeof original==='string'?{kind:'narration',text:original}:original;
+   if(!segment||typeof segment!=='object'||Array.isArray(segment)||
+      !['narration','dialogue'].includes(segment.kind)||
+      typeof segment.text!=='string'||!segment.text.trim()||
+      segment.text.length>1500)throw originalError;
+   const next={...segment,text:segment.text.trim()};
+   if(next.kind==='dialogue'){
+    if(typeof next.speakerRole!=='string'||!next.speakerRole.trim()){
+     // A missing role is purely presentational; do not invent a name.
+     next.speakerRole='Unknown speaker';
+    } else next.speakerRole=next.speakerRole.trim();
+    if(next.speakerRole.length>70)throw originalError;
+   }
+   for(const key of ['speakerName','speakerId']){
+    if(next[key]===null||next[key]==='')delete next[key];
+   }
+   if(next.revealsName===null)delete next.revealsName;
+   cleaned.push(next);
+  }
+  // narration is a redundant mirror. The ordered validated segments are truth.
+  const {narration,...rest}=value;
+  return parseDungeonMasterResponse(JSON.stringify({...rest,narrationSegments:cleaned}));
+ }
+}
