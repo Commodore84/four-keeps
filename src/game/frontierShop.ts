@@ -1,4 +1,4 @@
-import {cityStoreTypes,fourCityFor,knownMerchantStore,activeCityMerchant,merchantCityContext} from './cityMerchants';
+import {cityStoreTypes,fourCityFor,knownMerchantStore,activeCityMerchant,cityMerchantTradeAvailable,merchantCityContext} from './cityMerchants';
 import {hasEarnedFeat} from './featEngine';
 import {forgetSoldMagicEquipment} from './magicEquipment';
 import type {Campaign} from './campaign';
@@ -324,7 +324,7 @@ export function frontierMerchantContext(campaign:Campaign){
    type,name:knownMerchantStore(campaign,type)?.storeName??MERCHANT_LABELS[type],
    keeperName:knownMerchantStore(campaign,type)?.keeperName??null})),
   keeper:current?{name:current.keeperName,temperament:'Defined through DM roleplay; preserve their identity across the campaign.'}:null,
-  items:activeCityMerchant(campaign)||!city?merchantStock(campaign).map(item=>({
+  items:cityMerchantTradeAvailable(campaign)||!city?merchantStock(campaign).map(item=>({
    id:item.id,name:item.name,costCp:item.costCp,packQuantity:item.packQuantity??1,
    remaining:remainingMerchantStock(campaign,item.id)})):[],
   walletCp:walletCopper(campaign.inventoryLedger?.currency),
@@ -360,7 +360,7 @@ function requirePurchasePack(itemId:string,quantity:number):void {
 export function buyFrontierItem(campaign:Campaign,itemId:string,quantity=1,now=new Date().toISOString()):Campaign{
  if(!campaign.characterIdentity||campaign.adventureSession?.site!=='frontier'||campaign.adventureSession.status!=='exploring')throw Error('The merchant is not available here.');
  if(!Number.isSafeInteger(quantity)||quantity<1)throw Error('Invalid purchase quantity.');
- if(settlementTier(campaign)==='city'&&fourCityFor(campaign.location)&&!activeCityMerchant(campaign))throw Error('Visit a shop before purchasing equipment.');
+ if(settlementTier(campaign)==='city'&&fourCityFor(campaign.location)&&!cityMerchantTradeAvailable(campaign))throw Error('Visit a shop before purchasing equipment.');
  const item=merchantStock(campaign).find(i=>i.id===itemId);if(!item)throw Error('Item is not sold at this shop.');
  requirePurchasePack(itemId,quantity);
  if(quantity>remainingMerchantStock(campaign,itemId))throw Error('The merchant does not have enough stock.');
@@ -407,7 +407,7 @@ export function parseFrontierPurchase(message:string):{itemId:string;quantity:nu
 export function prepareMerchantPurchase(campaign:Campaign,itemId:string,quantity:number,id:string):Campaign {
  if(campaign.pendingMerchantPurchase)throw Error('Confirm or cancel the existing purchase first.');
  if(!Number.isSafeInteger(quantity)||quantity<1)throw Error('Invalid purchase quantity.');
- if(settlementTier(campaign)==='city'&&fourCityFor(campaign.location)&&!activeCityMerchant(campaign))throw Error('Visit the appropriate shop first.');
+ if(settlementTier(campaign)==='city'&&fourCityFor(campaign.location)&&!cityMerchantTradeAvailable(campaign))throw Error('Visit the appropriate shop first.');
  const item=merchantStock(campaign).find(i=>i.id===itemId);
  if(!item)throw Error('The merchant does not stock that item.');
  if(campaign.adventureSession?.site!=='frontier'||campaign.adventureSession.status!=='exploring')throw Error('You are not at the general store.');
@@ -518,7 +518,7 @@ export function approveMerchantDiscount(campaign:Campaign,itemId:string,percent:
 export function merchantResaleOffer(campaign:Campaign,itemName:string,quantity:number,merchant:MerchantType=campaign.merchantShopType??'general'):{itemId:string;quantity:number;proceedsCp:number;equipped:boolean}{
  if(!campaign.characterIdentity||campaign.adventureSession?.site!=='frontier'||campaign.adventureSession.status!=='exploring'||!campaign.merchantShopOpen)throw Error('A merchant must be open to sell equipment.');
  if(!availableMerchants(settlementTier(campaign),campaign.location).includes(merchant))throw Error('That merchant is not available here.');
- if(settlementTier(campaign)==='city'&&fourCityFor(campaign.location)&&(!activeCityMerchant(campaign)||campaign.merchantShopType!==merchant))
+ if(settlementTier(campaign)==='city'&&fourCityFor(campaign.location)&&(!cityMerchantTradeAvailable(campaign)||campaign.merchantShopType!==merchant))
   throw Error('Visit this specialist shop before selling equipment.');
  if(!Number.isSafeInteger(quantity)||quantity<1)throw Error('Invalid sale quantity.');
  const item=OFFICIAL_EQUIPMENT_2024.find(i=>i.name.toLowerCase()===itemName.toLowerCase());
