@@ -200,16 +200,23 @@ export function merchantBrowseInvitationAvailable(campaign:Campaign):boolean {
  // a generic city arrival, directions request, or passerby outside a shop.
  const entries=campaign.journal.filter(entry=>entry.kind==='dm'||entry.kind==='player');
  const latest=entries.at(-1),previous=entries.at(-2);
+ // Recover old saves where closing the inventory incorrectly marked the
+ // entire in-world merchant encounter inactive. Require explicit in-shop
+ // narration AND a player's actual browse request; directions never qualify.
+ const confirmedShopRebrowse=latest?.kind==='dm'&&previous?.kind==='player'&&
+   classifyMerchantIntent(previous.text)==='browse'&&
+   /\b(?:inside|within|remain(?:s)? in|at the counter)\b[\s\S]{0,90}\b(?:shop|store|merchant|counter)\b|\b(?:shop|store)\b[\s\S]{0,90}\b(?:inside|counter)\b/i.test(latest.text)&&
+   /\b(?:shopkeeper|merchant|browse|stock|wares|goods|shelves|inventory|sell)\b/i.test(latest.text);
  const conversationalShop=campaign.merchantConversation?.active===true&&
    campaign.merchantConversation.location===campaign.location&&
    campaign.merchantConversation.site==='frontier'&&
    latest?.kind==='dm'&&previous?.kind==='player'&&
    merchantOfferedBrowse(latest.text,previous.text);
  if(settlementTier(campaign)==='city'&&fourCityFor(campaign.location)&&
-   !activeCityMerchant(campaign)&&!conversationalShop)return false;
+   !activeCityMerchant(campaign)&&!conversationalShop&&!confirmedShopRebrowse)return false;
  if(campaign.merchantBrowseOffer)return true;
- if(campaign.merchantConversation?.active===false)return false;
- return Boolean(latest?.kind==='dm'&&previous?.kind==='player'&&merchantOfferedBrowse(latest.text,previous.text));
+ if(campaign.merchantConversation?.active===false&&!confirmedShopRebrowse)return false;
+ return Boolean(confirmedShopRebrowse||latest?.kind==='dm'&&previous?.kind==='player'&&merchantOfferedBrowse(latest.text,previous.text));
 }
 /** Human-readable merchant identity for the opt-in action; never invent a business name. */
 export function merchantStoreType(campaign:Campaign,dmNarration?:string):MerchantType {
@@ -298,6 +305,10 @@ export function classifyMerchantIntent(message:string):MerchantIntent {
  if(/\b(?:look|looking|browse|browsing|have a look|take a look)\s+around\b[\s\S]{0,90}\b(?:see|check|find out|discover)\s+(?:what|which)\s+(?:you|you've|you have|the (?:shop|store|merchant))\s+(?:have|got|stock|carry|sell|offers?)\b/i.test(text)
    || /\b(?:look|looking|browse|browsing)\s+around\s+(?:the|your|this)\s+(?:shop|store|stall|wares|goods|inventory)\b/i.test(text)
    || /\b(?:see|check out|have a look at)\s+what\s+you\s+(?:have|got|stock|carry|sell)\b/i.test(text))return 'browse';
+ // Returning to an in-world shop catalog is browsing, even without the exact
+ // words "inventory" or "wares". Only use this inside a verified merchant scene.
+ if(/\b(?:look|see|show|browse|check|view)\b[\s\S]{0,100}\b(?:again|list|things|items|goods|stock|inventory|wares|catalog)\b[\s\S]{0,90}\b(?:sell|selling|have|stock|carry|available)\b/i.test(text)||
+    /\b(?:look|see|show|browse|check|view)\b[\s\S]{0,90}\b(?:list|stock|inventory|wares|catalog)\b/i.test(text))return 'browse';
  // Natural first-person shop browsing still needs the catalog invitation, not DM stock prose.
  if(/^i\s+(?:(?:want|would like|plan|intend|am going)\s+to\s+)?(?:see|look at|check out|look over|inspect)\s+what\s+(?:they|you|the (?:merchant|shopkeeper|store|shop))\s+(?:have|has|got|stock|carry|sell)\b[.!?]*$/i.test(text))return 'browse';
  if(isMerchantBrowseRequest(text)||/^(?:can|could|may) i (?:see|view|look at) (?:your |the )?(?:merchandise|goods|wares|stock|inventory|items|catalog)\??$/i.test(text))return 'browse';
