@@ -2460,15 +2460,15 @@ export function App() {
           <button type="button" disabled={loading||saving} onClick={()=>{setCampaign(featuredCampaign);setDeleteCampaignId(null);setActiveView('adventure');setPortalScreen('adventure');}} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-gold px-4 py-3 font-semibold text-ink disabled:opacity-40">Continue Adventure <span aria-hidden="true">→</span></button>
         </article>}
         <div className="grid gap-4" aria-label="Main navigation">
-          <button type="button" aria-label="Campaigns" onClick={()=>setPortalScreen('campaigns')} className="flex min-h-32 w-full items-center gap-5 rounded-2xl border border-white/25 bg-panel px-5 py-6 text-left transition-colors active:bg-white/10">
-            <BookOpen size={36} strokeWidth={1.7} className="shrink-0 text-gold"/>
-            <span className="min-w-0 flex-1"><span className="block text-xl font-semibold">Campaigns</span><span className="mt-1 block text-sm text-parchment/65">Manage your adventures</span></span>
-            <span aria-hidden="true" className="text-2xl text-gold">›</span>
+          <button type="button" aria-label="Campaigns" onClick={()=>setPortalScreen('campaigns')} className="four-keeps-home-card flex min-h-32 w-full items-center gap-5 rounded-2xl px-5 py-6 text-left">
+            <span className="four-keeps-home-card-emblem"><BookOpen size={38} strokeWidth={1.45} aria-hidden="true"/></span>
+            <span className="four-keeps-home-card-title min-w-0 flex-1">Campaigns</span>
+            <span aria-hidden="true" className="four-keeps-home-card-chevron">›</span>
           </button>
-          <button type="button" aria-label="Characters" onClick={()=>setPortalScreen('characters')} className="flex min-h-32 w-full items-center gap-5 rounded-2xl border border-white/25 bg-panel px-5 py-6 text-left transition-colors active:bg-white/10">
-            <UserRound size={36} strokeWidth={1.7} className="shrink-0 text-gold"/>
-            <span className="min-w-0 flex-1"><span className="block text-xl font-semibold">Characters</span><span className="mt-1 block text-sm text-parchment/65">Create and manage heroes</span></span>
-            <span aria-hidden="true" className="text-2xl text-gold">›</span>
+          <button type="button" aria-label="Characters" onClick={()=>setPortalScreen('characters')} className="four-keeps-home-card flex min-h-32 w-full items-center gap-5 rounded-2xl px-5 py-6 text-left">
+            <span className="four-keeps-home-card-emblem"><UserRound size={38} strokeWidth={1.45} aria-hidden="true"/></span>
+            <span className="four-keeps-home-card-title min-w-0 flex-1">Characters</span>
+            <span aria-hidden="true" className="four-keeps-home-card-chevron">›</span>
           </button>
         </div>
         <div className="mt-auto space-y-2 pt-8">
