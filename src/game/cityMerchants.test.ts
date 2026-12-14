@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {newCampaign,isCampaign} from './campaign';
 import {beginAdventureSession} from './adventureSession';
-import {FOUR_CITY_STORES,cityStoreTypes,merchantStoreId,recordMerchantVisit,knownMerchantStore,activeCityMerchant,merchantCityContext} from './cityMerchants';
+import {FOUR_CITY_STORES,cityStoreTypes,merchantStoreId,recordMerchantVisit,knownMerchantStore,activeCityMerchant,cityMerchantTradeAvailable,merchantCityContext} from './cityMerchants';
 import {merchantCatalogFor,merchantStock,merchantResaleOffer,sellMerchantEquipment,prepareMerchantCart,settleMerchantPurchase,remainingMerchantStock} from './frontierShop';
 
 function fixture(location='Dasahi'){
@@ -92,5 +92,28 @@ describe('city-specific catalogs, buying and selling',()=>{
   expect(remainingMerchantStock(bought,'rope','general')).toBe(remainingMerchantStock(outfit,'rope','general'));
   expect(()=>sellMerchantEquipment({...bought,merchantShopOpen:true},'Rope',1)).toThrow();
   expect(merchantCityContext(bought)?.currentStore?.keeperName).toBe('Harl Mesk');
+ });
+});
+
+describe('explicit browse works before the DM names a city shopkeeper',()=>{
+ it('opens a genuine catalog and completes a purchase with no prior shop registration',()=>{
+  const fresh=fixture();
+  expect(activeCityMerchant(fresh)).toBe(false);
+  expect(cityMerchantTradeAvailable(fresh)).toBe(false);
+  const optedIn={...fresh,merchantShopOpen:true,merchantShopType:'general' as const};
+  expect(cityMerchantTradeAvailable(optedIn)).toBe(true);
+  expect(merchantStock(optedIn).some(item=>item.id==='rope')).toBe(true);
+  expect(merchantStock(optedIn).some(item=>item.id==='dagger')).toBe(false);
+  const pending=prepareMerchantCart(optedIn,[{itemId:'rope',quantity:1}],'first-purchase');
+  expect(pending.pendingMerchantPurchase?.lines?.[0]?.itemId).toBe('rope');
+  const purchased=settleMerchantPurchase(pending,'first-purchase',true);
+  expect(purchased.inventoryLedger?.gear.some(item=>item.name==='Rope'&&item.quantity>=2)).toBe(true);
+  expect(activeCityMerchant(purchased)).toBe(false);
+ });
+ it('does not allow fake specialties, purchases outside a shop, or encounters in other scenes',()=>{
+  const fresh=fixture();
+  expect(()=>prepareMerchantCart(fresh,[{itemId:'rope',quantity:1}],'not-open')).toThrow(/Visit/i);
+  expect(cityMerchantTradeAvailable({...fresh,merchantShopOpen:true,merchantShopType:'arcanist' as const,location:'Ancolo'})).toBe(false);
+  expect(cityMerchantTradeAvailable({...fresh,merchantShopOpen:true,adventureSession:{...fresh.adventureSession!,status:'encounter' as const}})).toBe(false);
  });
 });
