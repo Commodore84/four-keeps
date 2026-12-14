@@ -259,14 +259,16 @@ describe('2024 equipment catalog and merchant availability',()=>{
 });
 
 describe('settlement marketplace and merchant specialties',()=>{
- it('offers complete city general inventory alongside distinct specialists',()=>{
+ it('partitions unnamed city inventory among distinct specialists',()=>{
   const types=availableMerchants('city');
   const ids=types.filter(type=>type!=='general').flatMap(type=>merchantCatalogFor('city',type).map(item=>item.id));
   expect(new Set(ids).size).toBe(ids.length);
-  expect(merchantCatalogFor('city','general').length).toBe(cityShopStock.length);
+  expect(merchantCatalogFor('city','general').length).toBeLessThan(cityShopStock.length);
   expect(merchantCatalogFor('city','weaponsmith').some(item=>item.id==='greatsword')).toBe(true);
   expect(merchantCatalogFor('city','armorer').some(item=>item.id==='plate-armor')).toBe(true);
-  expect(merchantCatalogFor('city','general').some(item=>item.id==='plate-armor')).toBe(true);
+  expect(merchantCatalogFor('city','general').some(item=>item.id==='plate-armor')).toBe(false);
+  expect(merchantCatalogFor('city','general').some(item=>item.id==='spell-scroll-cantrip')).toBe(false);
+  expect(merchantCatalogFor('city','arcanist').some(item=>item.id==='spell-scroll-cantrip')).toBe(true);
  });
  it('limits traveling merchants to a small consumable catalog',()=>{
   const items=merchantCatalogFor('traveling','trader');
@@ -293,9 +295,10 @@ describe('merchant-specific persistent purchases',()=>{
   expect(remainingMerchantStock(paid,'dagger','weaponsmith')).toBe(merchantInitialStock('city','dagger','weaponsmith')-2);
   expect(()=>settleMerchantPurchase(paid,'city-dagger',true)).toThrow();
  });
- it('allows a weapon purchase from the full-service city general store',()=>{
+ it('refuses weapon and specialist consumable purchases at a city general store',()=>{
   const c={...fixture(),merchantSettlementTier:'city' as const,merchantShopType:'general' as const};
-  expect(prepareMerchantCart(c,[{itemId:'dagger',quantity:1}],'general-dagger').pendingMerchantPurchase?.itemId).toBe('dagger');
+  for(const id of ['dagger','spell-scroll-cantrip','potion-of-healing','poison-basic'])
+   expect(()=>prepareMerchantCart(c,[{itemId:id,quantity:1}],'general-invalid')).toThrow();
  });
 });
 
