@@ -599,3 +599,25 @@ describe('2024 mundane equipment resale',()=>{
   expect(()=>merchantResaleOffer({...seller(),merchantShopOpen:false},'Dagger',1)).toThrow(/open/i);
  });
 });
+
+describe('city storefront recovery after an unnamed but established merchant encounter',()=>{
+ it('offers the opt-in catalog when a seller responds to a shopping request inside a shop',()=>{
+  const city={...fixture(),location:'Dasahi',merchantSettlementTier:'city' as const};
+  expect(merchantBrowseInvitationAvailable(city)).toBe(false);
+  const entered=addExchange(city,'I go into the nearest general store','You enter the rope-and-lantern shop. A shopkeeper welcomes you at the counter.');
+  const message="I'd like to buy a few things. What all do you have?";
+  const narration='The shopkeeper nods toward the shelves. “General goods, travel gear, food, rope. Have a look and tell me what you need.”';
+  const replied=addExchange(entered,message,narration);
+  const tracked=trackMerchantConversation(replied,message,narration);
+  expect(tracked.merchantShopOpen).not.toBe(true);
+  expect(merchantBrowseInvitationAvailable(tracked)).toBe(true);
+  expect(merchantBrowseInvitationAvailable(JSON.parse(JSON.stringify(tracked)))).toBe(true);
+  expect(merchantBrowseInvitationAvailable({...tracked,merchantConversation:{...tracked.merchantConversation!,active:false}})).toBe(false);
+ });
+ it('does not offer a city storefront from directions or a passerby',()=>{
+  const city={...fixture(),location:'Dasahi',merchantSettlementTier:'city' as const};
+  const directions=addExchange(city,'Where is the nearest shop?','A merchant walks past and points to the market lane.');
+  expect(merchantBrowseInvitationAvailable(directions)).toBe(false);
+  expect(merchantBrowseInvitationAvailable(trackMerchantConversation(directions,'Where is the nearest shop?','A merchant walks past and points to the market lane.'))).toBe(false);
+ });
+});
