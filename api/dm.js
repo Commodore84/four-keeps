@@ -1,4 +1,4 @@
-import { readProviderNarration, parseDungeonMasterResponse, parseOpeningDungeonMasterResponse } from './dm-response.js';
+import { readProviderNarration, parseDungeonMasterResponse, parseOpeningDungeonMasterResponse, parseGameplayDungeonMasterResponse } from './dm-response.js';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { classifyDmFailure, providerFailure } from './dm-failures.js';
 // Vercel serverless function. Never expose OPENAI_API_KEY to the browser.
@@ -322,7 +322,7 @@ export default async function handler(req, res) {
     }
     stage = 'provider_validation';
     let parsed;
-    try { parsed = (opening ? parseOpeningDungeonMasterResponse : parseDungeonMasterResponse)(readProviderNarration(data)); }
+    try { parsed = (opening ? parseOpeningDungeonMasterResponse : parseGameplayDungeonMasterResponse)(readProviderNarration(data)); }
     catch(error) {
       // One and only one recovery request for a new opening. Never replay player
       // actions, checks, purchases, or combat. No campaign state has been saved.
