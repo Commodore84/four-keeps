@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Cormorant+Garamond:ital,wght@1,500;1,600&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Almendra+SC&family=Crimson+Pro:wght@400;500&display=swap");
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -56,8 +56,8 @@ h1, h2, h3, h4, h5, h6, legend, nav a, select, option {
 .font-serif { font-family: inherit; }
 
 /* Branding only: preserve legible system typography for gameplay and controls. */
-.four-keeps-title { font-family: "Cinzel", Georgia, serif; font-weight: 600; letter-spacing: .025em; }
-.four-keeps-tagline { font-family: "Cormorant Garamond", Georgia, serif; font-style: italic; font-weight: 600; letter-spacing: .01em; }
+.four-keeps-title { font-family: "Almendra SC", Georgia, serif; font-weight: 400; letter-spacing: .025em; }
+.four-keeps-tagline { font-family: "Crimson Pro", Georgia, serif; font-style: normal; font-weight: 500; letter-spacing: .01em; }
 
 /* An indeterminate activity sweep: requests do not expose a genuine percent complete. */
 @keyframes four-keeps-dm-sweep {
