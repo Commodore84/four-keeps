@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="Hooded fantasy adventurer medallion">
+<defs><linearGradient id="gold" x1="15" y1="12" x2="112" y2="120" gradientUnits="userSpaceOnUse"><stop stop-color="#F5DA99"/><stop offset=".48" stop-color="#D6AD65"/><stop offset="1" stop-color="#93703A"/></linearGradient></defs>
+<circle cx="64" cy="64" r="50" stroke="url(#gold)" stroke-width="5"/><circle cx="64" cy="64" r="44.5" stroke="#A38249" stroke-width="1.4" opacity=".75"/>
+<path d="m64 5 5 9-5 9-5-9 5-9ZM64 105l5 9-5 9-5-9 5-9ZM5 64l9-5 9 5-9 5-9-5ZM105 64l9-5 9 5-9 5-9-5Z" fill="url(#gold)"/>
+<path d="M87 80 98 53l5 3-9 28m5-29 4-9 5 4-6 8" stroke="url(#gold)" stroke-width="4" stroke-linejoin="round"/>
+<path d="M29 99c6-18 11-26 20-30-9-15-5-34 10-45 18-4 35 14 36 36 1 5-1 10-5 15 8 5 13 13 17 24-22 14-53 21-78 0Z" fill="#292721" stroke="url(#gold)" stroke-width="4.5" stroke-linejoin="round"/>
+<path d="M43 59c0-20 8-30 21-34 14 5 22 20 23 35-7-11-18-17-23-17-9 8-13 17-21 16Z" fill="url(#gold)"/>
+<path d="M54 56c4-9 11-12 20-10 4 5 8 14 9 20-4 10-11 16-19 18-9-7-14-15-15-23 3 1 5 0 5-5Z" fill="#D3AB65"/>
+<path d="M72 49c-3 6-10 9-20 10 0 12 7 20 13 24-9-3-15-12-16-23 6-4 13-8 23-11Z" fill="#8E6E43"/>
+<path d="M40 85c9 4 16 9 24 14 8-5 16-10 24-14m-24 14v13" stroke="url(#gold)" stroke-width="3" stroke-linecap="round"/>
+<circle cx="64" cy="99" r="8" fill="#28241E" stroke="url(#gold)" stroke-width="3"/><path d="m64 93 2 4 4 2-4 2-2 4-2-4-4-2 4-2 2-4Z" fill="#F1D28D"/>
+</svg>
