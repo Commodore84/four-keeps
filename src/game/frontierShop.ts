@@ -49,7 +49,19 @@ const isMagic=(item:(typeof OFFICIAL_EQUIPMENT_2024)[number])=>/magic item|spell
 // This classification is specifically for discount eligibility, not shop stock.
 const isMagicalForCrafter=(item:(typeof OFFICIAL_EQUIPMENT_2024)[number])=>
  isMagic(item)||item.id==='potion-of-healing'||item.id.startsWith('spell-scroll-');
+/** Authoritative specialist overrides for 2024 equipment whose generic
+ * "gear"/"tool" category does not describe its actual retail specialty.
+ * Never fall back to general merchandise for spell scrolls or alchemy.
+ */
+const SPECIALIST_ITEM_OVERRIDES:Readonly<Record<string,MerchantType>>={
+ 'spell-scroll-cantrip':'arcanist',
+ 'spell-scroll-level-1':'arcanist',
+ 'poison-basic':'apothecary',
+ 'poisoner-s-kit':'apothecary',
+};
 export function merchantTypeForItem(item:(typeof OFFICIAL_EQUIPMENT_2024)[number]):MerchantType {
+ const override=SPECIALIST_ITEM_OVERRIDES[item.id];
+ if(override)return override;
  const n=item.name.toLowerCase(),c=item.category.toLowerCase();
  if(c==='weapon'||c==='ammunition'||/sling bullets|crossbow bolt/.test(n))return 'weaponsmith';
  if(c==='armor'||c==='shield')return 'armorer';
@@ -68,7 +80,10 @@ export function availableMerchants(tier:SettlementTier,location?:string):Merchan
  tier==='town'?['general','weaponsmith','armorer','apothecary','outfitter']:
  tier==='village'?['general','trader']:['trader']);
 }
-function specialistForItem(item:(typeof OFFICIAL_EQUIPMENT_2024)[number]):MerchantType{
+/** Single authoritative routing function for the four-city retail network.
+ * Each 2024 item has one specialty, even if that specialty is absent in a city.
+ */
+export function citySpecialistForItem(item:(typeof OFFICIAL_EQUIPMENT_2024)[number]):MerchantType{
  const type=merchantTypeForItem(item);
  return type==='weaponsmith'||type==='armorer'?'outfitter':type==='outfitter'||type==='stable'?'general':type;
 }
@@ -76,14 +91,9 @@ export function merchantCatalogFor(tier:SettlementTier,type:MerchantType,locatio
  if(!availableMerchants(tier,location).includes(type))return [];
  const all=OFFICIAL_EQUIPMENT_2024.filter(item=>!isMagic(item));
  if(tier==='city'){
-  const city=location?fourCityFor(location):null;
-  if(!city)return type==='general'?all:all.filter(item=>merchantTypeForItem(item)===type);
-  return all.filter(item=>{
-   const shop=specialistForItem(item);
-   if(city==='Ancolo'&&type==='general'&&
-      ['potion-of-healing','antitoxin','healer-s-kit'].includes(item.id))return true;
-   return shop===type;
-  });
+  // Missing local specialties mean unavailable stock, not a general-store
+  // substitute. The same partition applies to named and unnamed cities.
+  return all.filter(item=>citySpecialistForItem(item)===type);
  }
  if(type==='trader')return all.filter(item=>['torch','rations','waterskin','candle','oil','tinderbox','bandages','potion-of-healing'].includes(item.id));
  if(tier==='village')return all.filter(item=>FRONTIER_SHOP_IDS.includes(item.id as (typeof FRONTIER_SHOP_IDS)[number])&&merchantTypeForItem(item)===type);
@@ -95,7 +105,7 @@ export function merchantStock(campaign:Campaign,type?:MerchantType){
  const tier=settlementTier(campaign);
  return type?merchantCatalogFor(tier,type,campaign.location):
  campaign.merchantShopType?merchantCatalogFor(tier,campaign.merchantShopType,campaign.location):
- tier==='city'?fourCityFor(campaign.location)?merchantCatalogFor(tier,'general',campaign.location):cityShopStock:
+ tier==='city'?merchantCatalogFor(tier,'general',campaign.location):
  availableMerchants(tier,campaign.location).flatMap(t=>merchantCatalogFor(tier,t,campaign.location));
 }
 export function merchantStockKey(tier:SettlementTier,type:MerchantType,itemId:string){return tier+':'+type+':'+itemId;}
