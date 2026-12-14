@@ -78,6 +78,18 @@ export function activeCityMerchant(campaign:Campaign):boolean{
  return !!(active?.active&&active.location===campaign.location&&active.shopType&&campaign.merchantShopType===active.shopType&&
   knownMerchantStore(campaign,active.shopType));
 }
+/** The explicit Browse Shop action authorizes the current specialty even when
+ * the DM has not supplied persistent shop/keeper names yet. The separate
+ * named-merchant rule still controls the world ledger. Never open a shop here.
+ */
+export function cityMerchantTradeAvailable(campaign:Campaign):boolean{
+ if(activeCityMerchant(campaign))return true;
+ const city=fourCityFor(campaign.location);
+ return !!(city&&campaign.merchantShopOpen===true&&campaign.characterIdentity&&
+   campaign.adventureSession?.site==='frontier'&&
+   campaign.adventureSession.status==='exploring'&&
+   campaign.merchantShopType&&FOUR_CITY_STORES[city].some(type=>type===campaign.merchantShopType));
+}
 export function merchantCityContext(campaign:Campaign){
  const city=campaign.merchantSettlementTier==='traveling'?null:fourCityFor(campaign.location);
  if(!city)return null;
