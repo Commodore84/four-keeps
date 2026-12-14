@@ -64,8 +64,15 @@ export function recordMerchantVisit(campaign:Campaign,visit:unknown):Campaign{
   city,type:v.type as MerchantType,storeName:v.storeName!,keeperName:v.keeperName!}};
  if(!validateMerchantStores(stores))throw Error('Merchant name conflicts with another shop or is invalid.');
  const shop=stores[key];
- const world=mergeWorld(campaign.world,{npcs:[{name:shop.keeperName,role:shop.type==='outfitter'?'Outfitter':shop.type,
-  location:city,relationship:'Neutral',notes:['Works at '+shop.storeName]}]});
+ // A confirmed visit is a durable journal discovery. Record both the
+ // proprietor (People) and the storefront (Places), not just the shop UI state.
+ // Re-visiting merges these identities rather than adding duplicates.
+ const world=mergeWorld(campaign.world,{
+  npcs:[{name:shop.keeperName,role:shop.type==='outfitter'?'Outfitter':shop.type,
+    location:city,relationship:'Neutral',notes:['Proprietor of '+shop.storeName]}],
+  places:[{name:shop.storeName,description:shop.type==='general'?'General store':shop.type==='outfitter'?'Outfitter':shop.type==='apothecary'?'Apothecary':'Arcane supplier',
+    notes:['Located in '+city,'Proprietor: '+shop.keeperName]}]
+ });
  const knownNpcNames=[...new Set([...(campaign.knownNpcNames??[]),shop.keeperName])].slice(-60);
  return {...campaign,merchantStores:stores,world,knownNpcNames,
   merchantShopOpen:false,merchantBrowseOffer:true,
