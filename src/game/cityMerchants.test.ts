@@ -2,7 +2,8 @@ import {describe,it,expect} from 'vitest';
 import {newCampaign,isCampaign} from './campaign';
 import {beginAdventureSession} from './adventureSession';
 import {FOUR_CITY_STORES,cityStoreTypes,merchantStoreId,recordMerchantVisit,knownMerchantStore,activeCityMerchant,cityMerchantTradeAvailable,merchantCityContext} from './cityMerchants';
-import {merchantCatalogFor,merchantStock,merchantResaleOffer,sellMerchantEquipment,prepareMerchantCart,settleMerchantPurchase,remainingMerchantStock} from './frontierShop';
+import {merchantCatalogFor,merchantStock,merchantResaleOffer,sellMerchantEquipment,prepareMerchantCart,settleMerchantPurchase,remainingMerchantStock,citySpecialistForItem} from './frontierShop';
+import {OFFICIAL_EQUIPMENT_2024} from './officialEquipment2024';
 
 function fixture(location='Dasahi'){
  const c=newCampaign('Shop discovery','shop-discovery');
@@ -69,12 +70,15 @@ describe('city-specific catalogs, buying and selling',()=>{
    expect(outfit.some(item=>item.id==='rope')).toBe(false);
   }
  });
- it('restricts potions to apothecaries, except basic medicine in Ancolo',()=>{
+ it('keeps healing potions exclusively at apothecaries with no Ancolo exception',()=>{
   for(const city of ['Dasahi',"Chasha'r",'Miwillia']){
    expect(merchantCatalogFor('city','apothecary',city).some(i=>i.id==='potion-of-healing')).toBe(true);
    expect(merchantCatalogFor('city','general',city).some(i=>i.id==='potion-of-healing')).toBe(false);
   }
-  expect(merchantCatalogFor('city','general','Ancolo').some(i=>i.id==='potion-of-healing')).toBe(true);
+  for(const id of ['potion-of-healing','antitoxin','healer-s-kit']){
+   expect(merchantCatalogFor('city','general','Ancolo').some(i=>i.id===id)).toBe(false);
+  }
+  expect(merchantCatalogFor('city','apothecary','Ancolo')).toHaveLength(0);
   expect(merchantCatalogFor('city','arcanist','Miwillia')).toHaveLength(0);
  });
  it('enforces categories on both sale and purchase without changing other shops stocks',()=>{
@@ -115,5 +119,53 @@ describe('explicit browse works before the DM names a city shopkeeper',()=>{
   expect(()=>prepareMerchantCart(fresh,[{itemId:'rope',quantity:1}],'not-open')).toThrow(/Visit/i);
   expect(cityMerchantTradeAvailable({...fresh,merchantShopOpen:true,merchantShopType:'arcanist' as const,location:'Ancolo'})).toBe(false);
   expect(cityMerchantTradeAvailable({...fresh,merchantShopOpen:true,adventureSession:{...fresh.adventureSession!,status:'encounter' as const}})).toBe(false);
+ });
+});
+
+describe('2024 catalog city merchant partition',()=>{
+ const cityTypes=['general','outfitter','apothecary','arcanist'] as const;
+ const itemIds=OFFICIAL_EQUIPMENT_2024.map(i=>i.id);
+ it('routes all 182 published items to one specialty in Dasahi and Chasha\'r',()=>{
+  expect(itemIds).toHaveLength(182);
+  expect(new Set(itemIds).size).toBe(itemIds.length);
+  for(const city of ['Dasahi',"Chasha'r"]){
+   const seen=new Map<string,string>();
+   for(const type of cityTypes){
+    for(const item of merchantCatalogFor('city',type,city)){
+     expect(seen.has(item.id),`${city}: duplicate ${item.id}`).toBe(false);
+     expect(citySpecialistForItem(item)).toBe(type);
+     seen.set(item.id,type);
+    }
+   }
+   expect([...seen.keys()].sort()).toEqual([...itemIds].sort());
+  }
+ });
+ it('does not reassign specialist items to another store when a city lacks that specialty',()=>{
+  for(const city of ['Miwillia','Ancolo']){
+   const available=cityStoreTypes(city)!;
+   const stocked=available.flatMap(type=>merchantCatalogFor('city',type,city));
+   expect(new Set(stocked.map(i=>i.id)).size).toBe(stocked.length);
+   for(const item of OFFICIAL_EQUIPMENT_2024){
+    const found=stocked.filter(i=>i.id===item.id);
+    expect(found).toHaveLength(available.includes(citySpecialistForItem(item))?1:0);
+   }
+  }
+ });
+ it('sells scrolls only at arcanists and poisons and alchemy only at apothecaries',()=>{
+  const arcanist=['spell-scroll-cantrip','spell-scroll-level-1'];
+  const apothecary=['potion-of-healing','poison-basic','poisoner-s-kit','acid','alchemist-s-fire','antitoxin','healer-s-kit','alchemist-s-supplies','herbalism-kit'];
+  for(const city of Object.keys(FOUR_CITY_STORES)){
+   for(const type of cityTypes){
+    const ids=merchantCatalogFor('city',type,city).map(item=>item.id);
+    for(const id of arcanist)expect(ids.includes(id),`${city} ${type} ${id}`).toBe(type==='arcanist'&&cityStoreTypes(city)!.includes('arcanist'));
+    for(const id of apothecary)expect(ids.includes(id),`${city} ${type} ${id}`).toBe(type==='apothecary'&&cityStoreTypes(city)!.includes('apothecary'));
+   }
+  }
+ });
+ it('rejects general-store checkout of spell scrolls, healing potions, or poison',()=>{
+  const general=recordMerchantVisit(fixture(),{type:'general',storeName:'Copper & Coils',keeperName:'Talan Voss'});
+  for(const id of ['spell-scroll-cantrip','spell-scroll-level-1','potion-of-healing','poison-basic','poisoner-s-kit']){
+   expect(()=>prepareMerchantCart(general,[{itemId:id,quantity:1}],`bad-${id}`)).toThrow();
+  }
  });
 });
