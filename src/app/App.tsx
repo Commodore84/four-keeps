@@ -2398,7 +2398,7 @@ export function App() {
           <img src="/four-keeps-emblem.svg" alt="" aria-hidden="true" className={portalScreen==='home'?'h-20 w-20 object-contain':'h-12 w-12 object-contain'}/>
           <span className="four-keeps-title">Four Keeps</span>
         </h1>
-        <p className="four-keeps-tagline text-center text-lg text-gold/90">Moments Fade. Legends Remain.</p>
+        <p className="four-keeps-tagline text-center text-lg text-gold/90">Adventure Without Limits</p>
       </header>
       {portalScreen!=='home'&&<button type="button" className="rounded-lg border border-white/25 px-3 py-2 text-sm" onClick={()=>setPortalScreen('home')}>← Home</button>}
       {portalScreen==='home'&&<section className="mx-auto w-full max-w-lg space-y-3" aria-label="Four Keeps landing page">
