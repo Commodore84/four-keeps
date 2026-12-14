@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Almendra+SC&family=Crimson+Pro:wght@400;500&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Almendra+SC&family=Caudex:wght@700&family=Crimson+Pro:wght@400;500&display=swap");
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -88,9 +88,9 @@ h1, h2, h3, h4, h5, h6, legend, nav a, select, option {
   filter: drop-shadow(0 2px 5px rgba(0,0,0,.24));
 }
 .four-keeps-home-card-title {
-  font-family: "Almendra SC", Georgia, serif;
+  font-family: "Caudex", Georgia, serif;
   font-size: clamp(1.8rem, 7vw, 2.45rem);
-  font-weight: 400;
+  font-weight: 700;
   line-height: 1.12;
   letter-spacing: .005em;
   color: #f6f0e5;
