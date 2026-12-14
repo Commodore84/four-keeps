@@ -2461,12 +2461,12 @@ export function App() {
         </article>}
         <div className="grid gap-4" aria-label="Main navigation">
           <button type="button" aria-label="Campaigns" onClick={()=>setPortalScreen('campaigns')} className="four-keeps-home-card flex min-h-32 w-full items-center gap-5 rounded-2xl px-5 py-6 text-left">
-            <span className="four-keeps-home-card-emblem"><BookOpen size={38} strokeWidth={1.45} aria-hidden="true"/></span>
+            <span className="four-keeps-home-card-emblem"><img src="/four-keeps-campaigns.svg" alt="" aria-hidden="true" className="h-full w-full object-contain"/></span>
             <span className="four-keeps-home-card-title min-w-0 flex-1">Campaigns</span>
             <span aria-hidden="true" className="four-keeps-home-card-chevron">›</span>
           </button>
           <button type="button" aria-label="Characters" onClick={()=>setPortalScreen('characters')} className="four-keeps-home-card flex min-h-32 w-full items-center gap-5 rounded-2xl px-5 py-6 text-left">
-            <span className="four-keeps-home-card-emblem"><UserRound size={38} strokeWidth={1.45} aria-hidden="true"/></span>
+            <span className="four-keeps-home-card-emblem"><img src="/four-keeps-characters.svg" alt="" aria-hidden="true" className="h-full w-full object-contain"/></span>
             <span className="four-keeps-home-card-title min-w-0 flex-1">Characters</span>
             <span aria-hidden="true" className="four-keeps-home-card-chevron">›</span>
           </button>
