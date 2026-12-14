@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="Open book leading to a castle">
+<defs><linearGradient id="g" x1="12" y1="15" x2="112" y2="116" gradientUnits="userSpaceOnUse"><stop stop-color="#F3D99B"/><stop offset=".53" stop-color="#D6AC61"/><stop offset="1" stop-color="#9C763D"/></linearGradient><linearGradient id="page" x1="62" y1="27" x2="64" y2="111" gradientUnits="userSpaceOnUse"><stop stop-color="#433829"/><stop offset="1" stop-color="#201E1C"/></linearGradient></defs>
+<path d="M64 34C50 20 30 22 11 29V105c20-8 41-9 53 5 12-14 33-13 53-5V29c-19-7-39-9-53 5Z" fill="url(#page)" stroke="url(#g)" stroke-width="5.5" stroke-linejoin="round"/>
+<path d="M64 34v76M16 38c18-7 33-7 48 4M112 38c-18-7-33-7-48 4" stroke="#E6C67E" stroke-width="2.5" opacity=".6"/>
+<path d="M17 97c20-7 35-3 47 9 12-12 28-16 47-9M12 110c18-6 37-4 52 6 15-10 34-12 52-6" stroke="url(#g)" stroke-width="3.5" stroke-linecap="round"/>
+<path d="M70 85c12-8 28-14 40-12l-3 23c-20-5-33 2-43 14" fill="#7B633F" opacity=".7"/>
+<path d="M64 109c-7-19 18-24 17-38-1-7-11-5-14-10 18-3 32 5 24 20-7 11-21 12-20 28Z" fill="url(#g)"/>
+<path d="M82 70V51h5v-6h5v6h6v-6h5v6h5v19H82Z" fill="#C7A25C" stroke="#F1D28D" stroke-width="1.8" stroke-linejoin="round"/>
+<path d="M90 70v-9a5 5 0 0 1 10 0v9" fill="#302B23"/><path d="M85 49v-8m0 0 10 3-10 3" stroke="#F1D28D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="m32 42 3 6 6 3-6 3-3 6-3-6-6-3 6-3 3-6Zm17 14 2 4 4 2-4 2-2 4-2-4-4-2 4-2 2-4Z" fill="#E6C67E"/>
+</svg>
