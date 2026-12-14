@@ -58,13 +58,13 @@ describe('varied first session opportunities and dockside arrival',()=>{
 });
 
 describe('provider output size and opening-only normalization',()=>{
- it('requests complete JSON and a larger budget for openings than ordinary turns',async()=>{
+ it('requests a larger budget for openings without the incompatible provider JSON mode',async()=>{
   const fetch=setup({openingOpportunities:opportunities});
   const a=res();await handler(request(),a);
   expect(a.code).toBe(200);
   const opening=JSON.parse(fetch.mock.calls[0][1].body);
   expect(opening.max_output_tokens).toBeGreaterThanOrEqual(3000);
-  expect(opening.text?.format?.type).toBe('json_object');
+  expect(opening.text).toBeUndefined();
   const b=res();await handler(request(false),b);
   const ordinary=JSON.parse(fetch.mock.calls[1][1].body);
   expect(ordinary.max_output_tokens).toBe(1700);
@@ -95,7 +95,7 @@ describe('one-shot safe recovery of an invalid AI opening',()=>{
   expect(result.body.narration).toContain('gangplank');
   expect(result.body.openingOpportunities).toEqual(opportunities);
   expect(fetch).toHaveBeenCalledTimes(2);
-  expect(JSON.parse(fetch.mock.calls[1][1].body).text.format.type).toBe('json_object');
+  expect(JSON.parse(fetch.mock.calls[1][1].body).text).toBeUndefined();
  });
  it('fails closed after one recovery and does not retry ordinary actions',async()=>{
   vi.stubEnv('FOUR_KEEPS_ACCESS_CODE','test-access-code-at-least-sixteen');
