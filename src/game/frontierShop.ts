@@ -91,9 +91,11 @@ export function merchantCatalogFor(tier:SettlementTier,type:MerchantType,locatio
  if(!availableMerchants(tier,location).includes(type))return [];
  const all=OFFICIAL_EQUIPMENT_2024.filter(item=>!isMagic(item));
  if(tier==='city'){
-  // Missing local specialties mean unavailable stock, not a general-store
-  // substitute. The same partition applies to named and unnamed cities.
-  return all.filter(item=>citySpecialistForItem(item)===type);
+  // Four named cities combine arms and armor in Outfitters. Legacy unnamed
+  // cities retain independent weaponsmith and armorer storefronts, but never
+  // restore the old universal general-store catalog.
+  const city=location?fourCityFor(location):null;
+  return all.filter(item=>(city?citySpecialistForItem(item):merchantTypeForItem(item))===type);
  }
  if(type==='trader')return all.filter(item=>['torch','rations','waterskin','candle','oil','tinderbox','bandages','potion-of-healing'].includes(item.id));
  if(tier==='village')return all.filter(item=>FRONTIER_SHOP_IDS.includes(item.id as (typeof FRONTIER_SHOP_IDS)[number])&&merchantTypeForItem(item)===type);
