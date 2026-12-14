@@ -85,7 +85,7 @@ import { CharacterCreator,readCharacterDrafts,characterDraftDisplayLabel } from 
 import {campaignFromCharacterDraft,characterDraftImportOptions} from '../game/characterImport';
 import { cloneElement, useCallback, useEffect, useRef, useState } from 'react';
 import { createBackup, parseBackup } from '../game/backup';
-import { BookOpen, Bird, Blocks, Castle, Compass, House, WandSparkles, Droplet, Map, RefreshCw, Send, Settings, Shield, Swords, UserRound, Users, Search, ChevronDown, MessageCircle, MapPin, GitBranch, Sparkles, MoreHorizontal, Footprints, EyeOff, SkipForward, CheckCircle2, Circle, ArrowUp, ArrowDown, X } from 'lucide-react';
+import {CircleHelp,  BookOpen, Bird, Blocks, Castle, Compass, House, WandSparkles, Droplet, Map, RefreshCw, Send, Settings, Shield, Swords, UserRound, Users, Search, ChevronDown, MessageCircle, MapPin, GitBranch, Sparkles, MoreHorizontal, Footprints, EyeOff, SkipForward, CheckCircle2, Circle, ArrowUp, ArrowDown, X } from 'lucide-react';
 import { addExchange, addNote, addRoll, beginDuel, adjustEquipment, rollDuelInitiative, chooseDuelEntry,chooseDuelDeployment, takeDuelTurnAction, utilizeCombatItem, takeCombatSkillAction, readyCombatAction, readyCombatMindSliver, resolveReadiedSpellReaction, resolveReadiedCombatReaction, resolveReadiedWeaponAttack, moveDuelToken, interactDuelBattlefieldOpening, useDuelFixtureAction, type DuelFixtureAction, moveOwl, owlHelp, owlTurnAction, tacticalRoute, tacticalOpportunityEnemies, publicCombatText, resolveEnemyOpportunity, moveTrainingDummy, resolveTrainingReaction, rollTrainingReaction, advanceDuelTestEnemyTurn, resolveDuelEnemyTurn, beginEnemyShove, beginEnemyGrapple, rollPlayerGrappleSave, beginPlayerGrappleEscape, rollPlayerGrappleEscape, rollPlayerShoveSave, standNighthawk, rollDuelAttack, shoveTrainingEnemy, hideNighthawk, searchForNighthawk, trainingMapSize, isTrainingPillar, trainingTerrain, trainingRouteCost, trainingCoverBlocksSight, canNighthawkHide, addSecondTrainingEnemy, selectTrainingTarget, grappleTrainingEnemy, escapeTrainingGrapple, concludeDuel, quitTrainingEncounter, newCampaign, awardExperience, levelUpRogue, levelUpArcaneTrickster, tricksterCantrips, tricksterSpells, isRitualSpell, castNighthawkSpell, castCombatMagicAction, resolveCombatSpellSave, resolveLaughterRepeatSave, availableCombatSpells, takeNighthawkRest, applyNighthawkDamage, minutesUntilLongRestEligible, advanceToLongRestEligibility, endNighthawkConcentration, spellRequiresConcentration, reconcileNighthawkScores, undoNighthawkScoreReconciliation, xpThresholds, type Campaign } from '../game/campaign';
 import { localCampaignStorage as baseCampaignStorage,subscribeCampaignSaveStatus,type CampaignSaveStatus } from '../game/storage';
 import {createCombatLabSessionStorage} from '../game/combatLabStorage';
@@ -207,6 +207,54 @@ const tabs = [
   { id: 'settings', label: 'Settings', Icon: Settings },
   { id: 'development', label: 'Developer', Icon: Blocks },
 ] as const satisfies ReadonlyArray<{id:NavigationTabId;label:string;Icon:typeof House}>;
+
+
+type FourKeepsHelpTopic={title:string;intro:string;steps:string[];note?:string};
+const FOUR_KEEPS_HELP_TOPICS:FourKeepsHelpTopic[]=[
+ {title:'Start a campaign',intro:'Create a complete level-one hero, then begin an independent adventure.',
+  steps:['From Home, open Characters and select Create Character.','Complete every required builder step and resolve any Review warnings.','Return Home, open Campaigns, and choose New Adventure.','Select your completed hero and begin. Existing campaigns are not overwritten.'],
+  note:'Each campaign remembers its own events; editing the original character draft does not rewrite an active adventure.'},
+ {title:'Play with the Dungeon Master',intro:'Adventure is the main in-world conversation. Describe intentions in ordinary language.',
+  steps:['Say what your character attempts: talk to someone, investigate, travel, rest, or use equipment.','The DM describes the results and may request a roll when an outcome is uncertain.','Use the on-screen controls for tactical combat, shop inventory, and other structured actions when presented.','Ask the DM what is visible or who is nearby; you do not need special command syntax.'],
+  note:'The DM can be creative, but game rules, resources, and inventory must still be tracked by the app.'},
+ {title:'Shop and equipment',intro:'Finding a merchant and opening their inventory are separate actions.',
+  steps:['Ask for directions to a shop, travel there, and interact with its proprietor.','Once at a shop, choose Browse Shop to open its actual available stock.','Check prices, cart contents, gold and carrying capacity before confirming a purchase.','General stores sell supplies; Outfitters sell weapons and armor; Apothecaries sell alchemical goods; Arcanists sell spell scrolls and arcane gear.'],
+  note:'Not every city has every specialist. Closing the storefront should not mean leaving the shop in the story.'},
+ {title:'Combat, checks and rests',intro:'The game uses 2024 D&D rules where the current mechanics are implemented.',
+  steps:['When an encounter begins, follow the setup and initiative prompts.','Use available actions, movement and bonus actions on the encounter map.','React when the game requests a reaction or a saving throw.','Rest through the Adventure conversation; resource recovery depends on the type of rest.'],
+  note:'Some classes, spells and advanced mechanics are still being developed. Do not assume unsupported effects have been applied.'},
+ {title:'Journal and world memory',intro:'Track discovered people, places, quests and the history of your campaign.',
+  steps:['Open Journal from the hamburger menu.','Check People for named NPCs and Places for locations you have discovered.','Check Quests for objectives and Adventures for the encounter record.','Return to a shop or NPC to test whether established names and details persist.'],
+  note:'Only established facts should be treated as known. Rumors and unconfirmed claims may not be reliable.'},
+ {title:'Party, Table and map',intro:'Different tabs separate in-character play from planning and reference.',
+  steps:['Use Party/Player for your character and companions.','Use Table for out-of-game discussion with the DM.','Use Map to inspect the world and available regional details; describe travel through Adventure.','Use the navigation menu to move between screens without ending the campaign.'],
+  note:'The world map is not a free-travel shortcut; narrative travel still happens in Adventure.'},
+ {title:'Saving, backups and refreshing',intro:'Campaign and character data are stored locally on this device.',
+  steps:['Look for saved-state indicators after important gameplay actions.','Use Settings to export a campaign backup before clearing browser data or switching devices.','Use the Home Refresh button or hamburger-menu Refresh to reload the application.','If a DM request fails, use an available retry action rather than creating a replacement campaign.'],
+  note:'Deleting website data, removing a PWA, or using another device can make local saves unavailable unless you have a backup.'},
+ {title:'When something does not work',intro:'Use these checks before abandoning a playtest.',
+  steps:['Refresh and reopen the existing campaign.','Verify that a purchase, quest change, or combat action actually appears in the appropriate screen.','If the DM loses a shop identity, check Journal People and Places for its recorded name.','If an issue persists, report the action, what happened, and what you expected; a screenshot helps.'],
+  note:'Development tools and Combat Lab are for testing, not for normal campaign progress.'},
+];
+function FourKeepsHelp(){
+ const [search,setSearch]=useState('');
+ const filtered=FOUR_KEEPS_HELP_TOPICS.filter(t=>(t.title+' '+t.intro+' '+t.steps.join(' ')+' '+(t.note??'')).toLowerCase().includes(search.trim().toLowerCase()));
+ return <section aria-label="Four Keeps help center" className="space-y-4 pb-6">
+  <div className="space-y-1"><h2 className="font-serif text-2xl">Help &amp; Player Guide</h2><p className="text-sm text-parchment/70">Practical help for creating a hero, playing your adventure and keeping your campaign safe.</p></div>
+  <label className="block space-y-1"><span className="text-xs text-parchment/75">Find a topic</span><input type="search" aria-label="Search help topics" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search shops, journal, saving…" className="w-full rounded-lg border border-white/25 bg-panel px-3 py-3 text-base"/></label>
+  <div className="rounded-xl border border-gold/25 bg-panel p-3 text-sm"><strong className="text-gold">Quick start</strong><p className="mt-1 text-parchment/80">Characters → Create Character → Review → Campaigns → New Adventure → Adventure.</p></div>
+  <div className="space-y-2">
+   {filtered.length===0&&<p role="status" className="text-sm text-parchment/65">No topics match. Try “shop”, “map”, “journal”, or “save”.</p>}
+   {filtered.map((topic,i)=><details key={topic.title} open={search.trim().length>0?undefined:i===0} className="rounded-xl border border-white/20 bg-panel p-3">
+    <summary className="cursor-pointer py-1 font-semibold text-parchment">{topic.title}</summary>
+    <p className="mt-3 text-sm leading-6 text-parchment/80">{topic.intro}</p>
+    <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-6 text-parchment/85">{topic.steps.map((step,index)=><li key={index}>{step}</li>)}</ol>
+    {topic.note&&<p className="mt-3 border-t border-white/10 pt-3 text-xs leading-5 text-parchment/65">{topic.note}</p>}
+   </details>)}
+  </div>
+  <p className="text-xs leading-5 text-parchment/60">Four Keeps is an evolving solo D&amp;D playtest. The Help guide describes available workflows, not a guarantee that every 2024 rule has been implemented.</p>
+ </section>;
+}
 
 function Adventure({ campaign, fullHistory, onToggleHistory, onAdventureChange, onTacticalDm, onInspectScene, onStartOpening, onRetryAction, onShopClose, onShopOpen, onShopPrepare, onShopRevise, onShopSettle, onShopDiscuss, saving, openingError, narrationSpeed, showDmRecommendations=true, development = false }: { campaign: Campaign | null; fullHistory: boolean; onToggleHistory: () => void; onAdventureChange:(next:Campaign,message:string)=>Promise<boolean>|boolean|void; onTacticalDm:(message?:string)=>Promise<void>; onInspectScene:(message:string)=>void; onStartOpening:()=>Promise<void>; onRetryAction:()=>Promise<void>; onShopClose:()=>Promise<void>; onShopOpen:()=>Promise<void>; onShopPrepare:(items:{itemId:string;quantity:number}[],merchant:import('../game/frontierShop').MerchantType)=>Promise<void>; onShopRevise:(items:{itemId:string;quantity:number}[])=>Promise<void>;onShopSettle:(confirmed:boolean)=>Promise<void>; onShopDiscuss:(items:{itemId:string;quantity:number}[],merchant:import('../game/frontierShop').MerchantType)=>Promise<void>; saving:boolean; openingError:string|null; narrationSpeed:NarrationSpeed;showDmRecommendations?:boolean; development?:boolean }) {
   const shopRef = useRef<HTMLDivElement>(null);
@@ -610,6 +658,7 @@ export function App() {
   const [labPartySize,setLabPartySize]=useState(1);
   const [partySetupProfiles,setPartySetupProfiles]=useState<PartySetupProfile[]>(()=>DEFAULT_PARTY_PROFILES.map(p=>({...p})));
   const [portalScreen,setPortalScreen] = useState<'home'|'characters'|'campaigns'|'new'|'help'|'adventure'>('home');
+  const [helpReturnToAdventure,setHelpReturnToAdventure]=useState(false);
   const [dmEquipmentRecommendations,setDmEquipmentRecommendations]=useState(()=>localStorage.getItem('four-keeps-dm-equipment-recommendations')!=='off');
   const changeDmEquipmentRecommendations=(enabled:boolean)=>{setDmEquipmentRecommendations(enabled);localStorage.setItem('four-keeps-dm-equipment-recommendations',enabled?'on':'off');};
   const [narrationSpeed,setNarrationSpeed]=useState<NarrationSpeed>(()=>{const value=localStorage.getItem('four-keeps-narration-speed');return value==='slow'||value==='fast'||value==='instant'?value:'normal';});
@@ -2400,7 +2449,7 @@ export function App() {
         </h1>
         <p className="four-keeps-tagline text-center text-lg text-gold/90">Adventure Without Limits</p>
       </header>
-      {portalScreen!=='home'&&<button type="button" className="rounded-lg border border-white/25 px-3 py-2 text-sm" onClick={()=>setPortalScreen('home')}>← Home</button>}
+      {portalScreen!=='home'&&<button type="button" className="rounded-lg border border-white/25 px-3 py-2 text-sm" onClick={()=>{if(portalScreen==='help'&&helpReturnToAdventure){setPortalScreen('adventure');setHelpReturnToAdventure(false);}else setPortalScreen('home');}}>{portalScreen==='help'&&helpReturnToAdventure?'← Back to Game':'← Home'}</button>}
       {portalScreen==='home'&&<section className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-4" aria-label="Four Keeps landing page">
         {featuredCampaign&&<article className="space-y-3 rounded-xl border border-gold/50 bg-panel p-4" aria-label="Continue your adventure">
           <p className="text-[11px] font-semibold uppercase tracking-[.16em] text-gold">Continue your adventure</p>
@@ -2423,11 +2472,11 @@ export function App() {
           </button>
         </div>
         <div className="mt-auto space-y-2 pt-8">
-          <nav aria-label="Home utilities" className="flex items-center justify-center gap-7 text-sm text-parchment/70">
-            <button type="button" onClick={()=>{setActiveView('settings');setPortalScreen('adventure');}} className="flex min-h-11 items-center gap-2 px-2"><Settings size={19}/>Settings</button>
-            <button type="button" onClick={()=>setPortalScreen('help')} className="min-h-11 px-2">Help</button>
+          <nav aria-label="Home utilities" className="flex flex-col items-center gap-0.5 text-xs text-parchment/65">
+            <button type="button" onClick={()=>{setActiveView('settings');setPortalScreen('adventure');}} className="flex min-h-10 items-center justify-center gap-2 px-4"><Settings size={15}/>Settings</button>
+            <button type="button" onClick={()=>{setHelpReturnToAdventure(false);setPortalScreen('help');}} className="flex min-h-10 items-center justify-center gap-2 px-4"><CircleHelp size={15}/>Help</button>
+            <button type="button" onClick={()=>window.location.reload()} aria-label="Refresh Four Keeps" className="flex min-h-10 items-center justify-center gap-2 px-4 text-parchment/60"><RefreshCw size={15}/>Refresh</button>
           </nav>
-          <button type="button" onClick={()=>window.location.reload()} aria-label="Refresh Four Keeps" className="mx-auto flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm text-parchment/60 active:text-parchment"><RefreshCw size={16}/>Refresh</button>
         </div>
       </section>}
       {portalScreen==='characters'&&<div className="space-y-3"><h2 className="font-serif text-2xl">My Characters</h2><CharacterCreator onBeginAdventure={(draftId)=>{const selected=readCharacterDrafts().find(item=>item.id===draftId);if(!selected)return;setSelectedCharacterDraft(draftId);setNewTitle(`${selected.identity.name || "New Hero"}’s Adventure`);setPortalScreen('new');}}/></div>}
@@ -2457,7 +2506,7 @@ export function App() {
         </div>)}
         <button type="button" onClick={()=>setPortalScreen('new')} className="flex w-full flex-col items-center gap-2 rounded-xl border border-dashed border-white/30 p-6 text-center"><span className="text-2xl text-gold">+</span><span className="font-semibold">New Adventure</span><span className="text-sm text-parchment/60">Choose a character to begin</span></button>
       </section>}
-      {portalScreen==='help'&&<section className="space-y-3"><h2 className="font-serif text-2xl">Help</h2><p className="text-sm text-parchment/75">Create a character in My Characters. Start or resume a saved campaign through New Adventure or My Campaigns. Campaigns and character drafts are saved locally on this device; export campaign backups from Settings.</p><p className="text-sm text-parchment/60">Additional rules reference and tutorials are planned.</p></section>}
+      {portalScreen==='help'&&<FourKeepsHelp/>}
       {notice&&<p role="status" className="text-sm text-gold">{notice}</p>}
       {saveStatus&&saveStatus.campaignId===campaign?.id&&<p aria-label="Campaign save status" className={saveStatus.state==='failed'?'text-sm text-red-300':'text-xs text-parchment/70'}>{saveStatus.state==='saving'?'Saving adventure…':saveStatus.state==='saved'?'Adventure saved on this device.':'Adventure save failed. Check the error message above. Do not close this tab until the issue is resolved.'}</p>}
     </div>
@@ -2479,6 +2528,7 @@ export function App() {
             setActiveView(id);setNavigationOpen(false);setNotice('');
           }} aria-current={id!=='home'&&activeView===id?'page':undefined} className={`flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-sm ${id!=='home'&&activeView===id?'bg-gold/15 text-gold':'text-parchment hover:bg-white/10'}`}><Icon size={19}/>{label}</button>)}
           <div className="my-1 border-t border-white/15"/>
+          <button type="button" onClick={()=>{setNavigationOpen(false);setHelpReturnToAdventure(true);setPortalScreen('help');}} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-parchment hover:bg-white/10"><CircleHelp size={19}/>Help</button>
           <button type="button" onClick={()=>window.location.reload()} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-parchment hover:bg-white/10" aria-label="Refresh App"><RefreshCw size={19}/>Refresh</button>
           {campaign?.combatLab&&<><div className="my-1 border-t border-gold/30"/><button type="button" aria-label="Return to adventure" onClick={()=>{setNavigationOpen(false);returnFromCombatLab();}} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-gold hover:bg-white/10"><Compass size={19}/><span className="min-w-0"><span className="block font-semibold">Return to Adventure</span><span className="block truncate text-[10px] text-parchment/65">Leave TEST · {campaign.combatLab.seed}</span></span></button></>}
         </nav>}
