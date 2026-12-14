@@ -195,12 +195,21 @@ function merchantOfferedBrowse(dmNarration:string,playerMessage:string):boolean 
 /** For older saved conversations, recover the browse invitation from the visible last DM turn. */
 export function merchantBrowseInvitationAvailable(campaign:Campaign):boolean {
  if(campaign.merchantShopOpen||campaign.pendingMerchantPurchase||!campaign.characterIdentity||campaign.adventureSession?.site!=='frontier'||campaign.adventureSession.status!=='exploring')return false;
- if(settlementTier(campaign)==='city'&&fourCityFor(campaign.location)&&!activeCityMerchant(campaign))return false;
- if(campaign.merchantBrowseOffer)return true;
- if(campaign.merchantConversation?.active===false)return false;
+ // A genuine shopkeeper conversation may precede the DM's optional store-name
+ // metadata. Allow browsing those already-established merchant scenes, but not
+ // a generic city arrival, directions request, or passerby outside a shop.
  const entries=campaign.journal.filter(entry=>entry.kind==='dm'||entry.kind==='player');
  const latest=entries.at(-1),previous=entries.at(-2);
- return latest?.kind==='dm'&&previous?.kind==='player'&&merchantOfferedBrowse(latest.text,previous.text)||false;
+ const conversationalShop=campaign.merchantConversation?.active===true&&
+   campaign.merchantConversation.location===campaign.location&&
+   campaign.merchantConversation.site==='frontier'&&
+   latest?.kind==='dm'&&previous?.kind==='player'&&
+   merchantOfferedBrowse(latest.text,previous.text);
+ if(settlementTier(campaign)==='city'&&fourCityFor(campaign.location)&&
+   !activeCityMerchant(campaign)&&!conversationalShop)return false;
+ if(campaign.merchantBrowseOffer)return true;
+ if(campaign.merchantConversation?.active===false)return false;
+ return Boolean(latest?.kind==='dm'&&previous?.kind==='player'&&merchantOfferedBrowse(latest.text,previous.text));
 }
 /** Human-readable merchant identity for the opt-in action; never invent a business name. */
 export function merchantStoreType(campaign:Campaign,dmNarration?:string):MerchantType {
