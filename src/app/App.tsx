@@ -1061,7 +1061,7 @@ export function App() {
      ...(fourCityFor(campaign.location)&&campaign.merchantConversation?{merchantConversation:{...campaign.merchantConversation,active:false}}:{}),journal:[...campaign.journal,{id:'merchant-leave-'+crypto.randomUUID(),kind:'dm' as const,text:'The merchant gives you a nod as you step away from the counter. “Let me know if you need anything else.”',createdAt:new Date().toISOString()}]});}catch(error){setNotice('Shop error: '+String(error));}finally{setSaving(false);}
   }
   async function openMerchantShop(){
-    if(!campaign||saving||!merchantBrowseInvitationAvailable(campaign)||!activeCityMerchant(campaign)||campaign.pendingMerchantPurchase)return;
+    if(!campaign||saving||!merchantBrowseInvitationAvailable(campaign)||campaign.pendingMerchantPurchase)return;
     setSaving(true);
     try{await saveMerchantShop({...campaign,merchantShopOpen:true,merchantBrowseOffer:false,merchantShopType:merchantStoreType(campaign)});setNotice('');}
     catch(error){setNotice('Shop error: '+String(error));}finally{setSaving(false);}
@@ -1291,7 +1291,7 @@ export function App() {
       const lastDmTurn=[...campaign.journal].reverse().find(entry=>entry.kind==='dm')?.text??'';
       const establishedMerchant=isEstablishedMerchantConversation(campaign);
       const cityShop=fourCityFor(campaign.location);
-      const atCityStore=cityShop?activeCityMerchant(campaign):true;
+      const atCityStore=cityShop?(activeCityMerchant(campaign)||merchantBrowseInvitationAvailable(campaign)):true;
       const currentMerchant=campaign.merchantConversation?.shopType??campaign.merchantShopType??'general';
       const explicitStore=/\b(?:blacksmith|weaponsmith|smithy|armorer|armourer|outfitter|weapon shop|armor shop)\b/i.test(draft)?'outfitter':
         /\b(?:alchemist|apothecary|potion shop)\b/i.test(draft)?'apothecary':
