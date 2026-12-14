@@ -69,7 +69,7 @@ export function recordMerchantVisit(campaign:Campaign,visit:unknown):Campaign{
  // Re-visiting merges these identities rather than adding duplicates.
  const world=mergeWorld(campaign.world,{
   npcs:[{name:shop.keeperName,role:shop.type==='outfitter'?'Outfitter':shop.type,
-    location:city,relationship:'Neutral',notes:['Proprietor of '+shop.storeName]}],
+    location:city,relationship:'Neutral',notes:['Works at '+shop.storeName,'Proprietor of '+shop.storeName]}],
   places:[{name:shop.storeName,description:shop.type==='general'?'General store':shop.type==='outfitter'?'Outfitter':shop.type==='apothecary'?'Apothecary':'Arcane supplier',
     notes:['Located in '+city,'Proprietor: '+shop.keeperName]}]
  });
