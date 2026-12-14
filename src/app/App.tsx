@@ -1058,12 +1058,14 @@ export function App() {
   async function closeMerchantShop(){
     if(!campaign||saving||campaign.pendingMerchantPurchase)return;
     setSaving(true);try{await saveMerchantShop({...campaign,merchantShopOpen:false,merchantBrowseOffer:false,
-     ...(fourCityFor(campaign.location)&&campaign.merchantConversation?{merchantConversation:{...campaign.merchantConversation,active:false}}:{}),journal:[...campaign.journal,{id:'merchant-leave-'+crypto.randomUUID(),kind:'dm' as const,text:'The merchant gives you a nod as you step away from the counter. “Let me know if you need anything else.”',createdAt:new Date().toISOString()}]});}catch(error){setNotice('Shop error: '+String(error));}finally{setSaving(false);}
+     // Closing the inventory view is not leaving the physical merchant scene.
+     journal:[...campaign.journal,{id:'merchant-leave-'+crypto.randomUUID(),kind:'dm' as const,text:'The merchant gives you a nod as you step away from the counter. “Let me know if you need anything else.”',createdAt:new Date().toISOString()}]});}catch(error){setNotice('Shop error: '+String(error));}finally{setSaving(false);}
   }
   async function openMerchantShop(){
     if(!campaign||saving||!merchantBrowseInvitationAvailable(campaign)||campaign.pendingMerchantPurchase)return;
     setSaving(true);
-    try{await saveMerchantShop({...campaign,merchantShopOpen:true,merchantBrowseOffer:false,merchantShopType:merchantStoreType(campaign)});setNotice('');}
+    try{await saveMerchantShop({...campaign,merchantShopOpen:true,merchantBrowseOffer:false,merchantShopType:merchantStoreType(campaign),
+     merchantConversation:{location:campaign.location,site:'frontier',active:true,shopType:merchantStoreType(campaign)}});setNotice('');}
     catch(error){setNotice('Shop error: '+String(error));}finally{setSaving(false);}
   }
   async function prepareShopPurchase(items:{itemId:string;quantity:number}[],merchant:import('../game/frontierShop').MerchantType){
