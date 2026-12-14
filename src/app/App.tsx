@@ -1306,7 +1306,7 @@ export function App() {
         try{
           const mentionedMerchant=/\b(?:blacksmith|weaponsmith|smithy)\b/i.test(draft)?'weaponsmith':/\b(?:armorer|armourer)\b/i.test(draft)?'armorer':/\b(?:alchemist|apothecary)\b/i.test(draft)?'apothecary':/\b(?:outfitter)\b/i.test(draft)?'outfitter':/\b(?:general store|shopkeeper)\b/i.test(draft)?'general':campaign.merchantShopType??'general';
           const activeType=cityShop?currentMerchant:mentionedMerchant;
-          const saved=addExchange({...campaign,merchantShopOpen:false,merchantBrowseOffer:true,merchantShopType:activeType as import('../game/frontierShop').MerchantType,merchantConversation:{location:campaign.location,site:'frontier',active:true,shopType:activeType as import('../game/frontierShop').MerchantType}},draft,'The merchant gestures toward the shelves. “Have a look. Take your time, and let me know if anything catches your eye.”');
+          const saved=addExchange({...campaign,merchantShopOpen:false,merchantBrowseOffer:true,merchantShopType:activeType as import('../game/frontierShop').MerchantType,merchantConversation:{location:campaign.location,site:'frontier',active:true,shopType:activeType as import('../game/frontierShop').MerchantType}},draft,'You can browse the shop’s stock. Select Browse Shop to see what is available.');
           await localCampaignStorage.save(saved);setCampaign(saved);setCampaigns(items=>items.map(c=>c.id===saved.id?saved:c));setDraft('');
         }catch(error){setNotice('Shopkeeper: '+String(error));}finally{setSaving(false);}
         return;
@@ -1325,7 +1325,7 @@ export function App() {
           const requestedItem=intent?frontierShopStock.find(item=>item.id===intent.itemId):undefined;
           const itemMerchant=intent && (requestedItem?.category==='ammunition'||!merchantCatalogFor(settlementTier(campaign),defaultMerchant).some(item=>item.id===intent.itemId))?merchantForItem(campaign,intent.itemId)??defaultMerchant:defaultMerchant;
           const mentionedMerchant=/\b(?:blacksmith|weaponsmith|smithy)\b/i.test(draft)?'weaponsmith':/\b(?:armorer|armourer)\b/i.test(draft)?'armorer':/\b(?:alchemist|apothecary)\b/i.test(draft)?'apothecary':/\b(?:outfitter)\b/i.test(draft)?'outfitter':itemMerchant;
-          const reply='The merchant listens to your request. “Let me show you what I have in stock, and we can work out what you need.”';
+          const reply='The shop’s inventory is ready to browse. Select Browse Shop to see what is available.';
           const activeType=cityShop?currentMerchant:mentionedMerchant;
           const saved=addExchange({...campaign,merchantShopOpen:false,merchantBrowseOffer:true,
             merchantShopType:activeType as import('../game/frontierShop').MerchantType,
