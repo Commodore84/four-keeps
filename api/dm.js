@@ -588,9 +588,15 @@ export default async function handler(req, res) {
     // Only actual travel/entry may establish a shop identity.
     // Neither a dockside opening nor an informal request to browse travels the player.
     const visitText=String(message??'');
+    // Contextual travel is still travel: "let's start with the closest one"
+    // following directions to a specific nearby shop is not a question about
+    // its location. Require an earlier shop recommendation, plus the DM's
+    // structured visit with a named shopkeeper before committing the visit.
+    const nearestShopChosen=/\b(?:start with|try|check out|go to|head to|visit|approach)\b[\s\S]{0,90}\b(?:closest|nearest|that (?:shop|store|one))\b/i.test(visitText)&&
+      safeHistory.slice(-4).some(turn=>turn.role==='assistant'&&/\b(?:shop|store|merchant|outfitter|apothecary|arcanist)\b/i.test(turn.content));
     const travelToShop=!opening&&(
       !/\b(?:where|which shop|whereabouts|how do i find|directions to|who sells|looking for a place)\b/i.test(visitText)&&
-      /\b(?:enter|step into|walk into|walk to|go to|head to|travel to|visit|stop by|drop by|return to|arrive at|approach|shop at)\b/i.test(visitText));
+      (/\b(?:enter|step into|walk into|walk to|go to|head to|travel to|visit|stop by|drop by|return to|arrive at|approach|shop at)\b/i.test(visitText)||nearestShopChosen));
     let merchantVisit=null;
     if(travelToShop&&requestVisit&&cityShopContext&&typeof requestVisit==='object'&&!Array.isArray(requestVisit)&&
        allowedShopTypes.has(requestVisit.type)&&
