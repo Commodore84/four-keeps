@@ -1479,7 +1479,7 @@ export function App() {
   async function sendToDM(override?:Campaign, messageOverride?:string, alreadySaving=false) {
     const current=override??campaign;
     if(current?.pendingTrapSave){setNotice('Resolve the pending trap save first.');return;}
-    const message=messageOverride??(current?.pendingAdventureAction?.message??draft);
+    const message=messageOverride??(draft.trim()||current?.pendingAdventureAction?.message||'');
     if (current?.pendingClarification && !current.pendingClarification.answer) {setNotice('Answer the Dungeon Master clarification before continuing.');return;}
     if ((!alreadySaving && saving) || adventureRequestRef.current || !current || !message.trim() || current.pendingCheck || current.postCombatFollowUp || current.adventureSession?.pendingEncounter || current.characterIdentity && current.adventureSession?.status==='encounter') return;
     if (!accessCode) { setNotice('Enter your game access code first.'); return; }
@@ -1488,8 +1488,12 @@ export function App() {
     setNotice('');
     try {
       const aiSession=Boolean(current.characterIdentity && current.adventureSession);
-      const actionId=aiSession?(current.pendingAdventureAction?.id??crypto.randomUUID()):undefined;
-      const prepared=aiSession?prepareAdventureAction(current,message,actionId!):current;
+      const resuming=!!current.pendingAdventureAction && current.pendingAdventureAction.message===message.trim();
+      // A new deliberate message supersedes an uncommitted failed narration request.
+      // Only the pending action envelope is discarded; no world changes were applied.
+      const actionable=aiSession&&current.pendingAdventureAction&&!resuming?{...current,pendingAdventureAction:undefined}:current;
+      const actionId=aiSession?(resuming?current.pendingAdventureAction!.id:crypto.randomUUID()):undefined;
+      const prepared=aiSession?prepareAdventureAction(actionable,message,actionId!):current;
       if(aiSession && prepared!==current) {
         await localCampaignStorage.save(prepared);
         setCampaign(prepared);
@@ -1497,13 +1501,21 @@ export function App() {
       }
       const memory=adventureMemory(prepared);
       const history=memory.recentConversation;
-      const response = await requestDm({ method: 'POST', headers: { 'Content-Type': 'application/json', 'x-four-keeps-access': accessCode },
+      const dmRequest:RequestInit = { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-four-keeps-access': accessCode },
         body: JSON.stringify({ message:aiSession?prepared.pendingAdventureAction!.message:message, clarification:prepared.pendingClarification??null, actionId, character:statsWithTemporaryEffects(current) ?? prototypeNighthawk, gameState:{ questPayouts:current.questPayouts??[],quests:questDmContext(current),openingOpportunities:openingOpportunityContext(current),campaignThreads:threadDmContext(current),magicWishlist:magicWishlistNames(current.id),magicSaleInventory:(current.inventoryLedger?.gear??[]).filter(item=>item.quantity>0).slice(0,40).map(item=>({name:item.name,quantity:item.quantity})), ...campaignPlayerContext(current), lucky:luckPoints(current), adventureSession:current.adventureSession??null, scene:memory.scene, merchant:frontierMerchantContext(current), partyAllies:partyAdventureContext(current).members,partyInteractions:partyInteractionBrief(current), tableStrategy:readTablePlan(current.id), characterIdentity:current.characterIdentity??null, location:current.location, combat:current.combat??null,
  bastion:current.bastion?{name:current.bastion.name,region:current.bastion.region,biome:current.bastion.biome,
  status:current.bastion.status,description:current.bastion.description,visited:current.bastion.visited,
  defenders:current.bastion.defenders,facilities:current.bastion.facilities.map(f=>({name:f.name,kind:f.kind,size:f.size,zone:f.zone})).slice(0,30),
  orders:current.bastion.orders.slice(-6).map(o=>({type:o.type,request:o.request,status:o.status})),
- pendingEvents:current.bastion.events.slice(-4).map(e=>({name:e.name,roll:e.roll,turn:e.turn}))}:null, familiar:current.familiar ?? null, elapsedMinutes:current.elapsedMinutes ?? 0, concentration:current.concentration??null, spellEffects:(current.spellEffects??[]).slice(-12), recentEvents:current.journal.filter(e=>e.kind==='system').slice(-8).map(e=>e.text) }, history, worldFacts: memory.establishedFacts, world: current.world ?? emptyWorld(), anchamida:current.characterBuild?{predefined:anchamidaLocations.map(s=>({id:s.id,name:s.name,x:s.x,y:s.y,notes:s.notes})),discovered:current.mapDiscovered??[],dynamic:current.mapDynamicSites??[]}:null, adventureMemory:memory }) });
+ pendingEvents:current.bastion.events.slice(-4).map(e=>({name:e.name,roll:e.roll,turn:e.turn}))}:null, familiar:current.familiar ?? null, elapsedMinutes:current.elapsedMinutes ?? 0, concentration:current.concentration??null, spellEffects:(current.spellEffects??[]).slice(-12), recentEvents:current.journal.filter(e=>e.kind==='system').slice(-8).map(e=>e.text) }, history, worldFacts: memory.establishedFacts, world: current.world ?? emptyWorld(), anchamida:current.characterBuild?{predefined:anchamidaLocations.map(s=>({id:s.id,name:s.name,x:s.x,y:s.y,notes:s.notes})),discovered:current.mapDiscovered??[],dynamic:current.mapDynamicSites??[]}:null, adventureMemory:memory }) };
+      // Replay only an uncommitted narrative request, with the same action ID.
+      // Never retry shopping, combat, rolls, or other stateful operations here.
+      let response:Response;
+      for(let attempt=0;;attempt++){
+        try {response=await requestDm(dmRequest);}
+        catch(error){if(!aiSession||attempt>=1)throw error;continue;}
+        if(response.ok||!aiSession||attempt>=1||![429,500,502,503,504].includes(response.status))break;
+      }
       const result: { timeAdvanceMinutes?:number; narration?: string; narrationSegments?:unknown;newFacts?: string[]; worldUpdates?: unknown; questActions?:unknown; threadActions?:unknown; checkRequest?: { skill:string; tool?:string; mode:'normal'|'advantage'|'disadvantage'; reason:string; token:string;sceneCheck?:unknown } | null; combatStart?:{enemyName:string;battlefield?:unknown;templateId?:string}|null; npcRecruitmentOffer?:{name:string;classId:string;willing:true}|null; magicSaleOffer?:{buyer:string;questId:string;itemName:string;quantity:number;proceedsCp:number}|null; merchantDiscount?:{itemId:string;percent:number}|null; clarificationRequest?:{question:string}|null; travelDestination?:string|null; mapActions?:unknown; sceneAction?:unknown; merchantVisit?:unknown; error?: string } = await response.json();
       if (!response.ok || !result.narration) throw new Error(result.error || 'DM request failed');
       // Inventory is structured data for the opt-in storefront, never generated DM prose.
@@ -3101,7 +3113,7 @@ export function App() {
           </div>}
         {activeView !== "settings" && activeView !== "map" && activeView !== "bastion" && !(activeView==="adventure"&&(campaign?.combat||campaign?.merchantShopOpen)) && <form className={"flex items-end gap-2 bg-ink px-5 pt-1"} onSubmit={(event) => { event.preventDefault(); if(activeView==='table'){void tablePanelRef.current?.send(tableDraft);return;} void (campaign?.pendingClarification ? submitClarification() : dmMode ? submitAdventure() : saveNote()); }}>
           <label htmlFor="dm-input" className="sr-only">{activeView==='table'?'Talk to the table':'Message the Dungeon Master'}</label>
-          {activeView==='adventure' && campaign?.pendingAdventureAction && !campaign.pendingClarification && !saving && <button type="button" onClick={()=>void sendToDM(campaign,campaign.pendingAdventureAction!.message)} aria-label="Retry unfinished action" title="Retry unfinished action" className="flex h-11 shrink-0 items-center rounded-lg border border-gold/30 px-2 text-xs text-gold/85">Retry</button>}
+          
           <textarea id="dm-input" aria-label={activeView==='table'?'Talk to the table':'Message the Dungeon Master'} maxLength={activeView==='table'?1200:undefined} value={activeView==='table'?tableDraft:draft} onChange={(event) => { if(activeView==='table')setTableDraft(event.target.value);else setDraft(event.target.value);setNotice(''); }} rows={1} placeholder={activeView==='table'?'Talk to the table…':campaign ? (campaign.characterIdentity && !campaign.journal.some(entry=>entry.kind==='dm') ? 'Waiting for your opening scene…' : campaign.pendingClarification ? 'Reply to the Dungeon Master…' : dmMode ? 'What does Nighthawk do?' : 'Write a journal note…') : 'Create a campaign first'} disabled={activeView==='table'?(!campaign||tablePending):(!campaign || saving || !!campaign.pendingCheck || !!pendingAdventureSpell || !!pendingRest || (!!campaign.characterIdentity && !campaign.journal.some(entry=>entry.kind==='dm')))} className="max-h-28 min-h-11 min-w-0 flex-1 resize-none rounded-xl border border-white/20 bg-panel px-3 py-2 text-base leading-6 text-parchment placeholder:text-parchment/45 focus:border-gold focus:outline-none"/>
           <button type="submit" disabled={activeView==='table'?(!tableDraft.trim()||!campaign||tablePending||!accessCode):(!draft.trim() || !campaign || saving || !!campaign.pendingClarification?.answer || (!!campaign.characterIdentity && !campaign.journal.some(entry=>entry.kind==='dm')) || !!campaign.pendingCheck || !!pendingAdventureSpell || !!campaign.characterIdentity && (campaign.adventureSession?.status==='encounter'||!!campaign.adventureSession?.pendingEncounter))} aria-label={activeView==='table'?'Send to Table':'Send message to Dungeon Master'} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gold text-ink disabled:opacity-40"><Send size={19}/></button>
         </form>}
