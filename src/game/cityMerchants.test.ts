@@ -36,8 +36,15 @@ describe('four independent city merchant identities',()=>{
   expect(first.merchantBrowseOffer).toBe(true);
   expect(first.world?.npcs.some(n=>n.name==='Neris Wold'&&n.notes.includes('Works at The Copperspoon'))).toBe(true);
   expect(first.knownNpcNames).toContain('Neris Wold');
+  // Journal People and Places are built from this persistent world ledger.
+  expect(first.world?.places.some(p=>p.name==='The Copperspoon'&&p.notes.includes('Proprietor: Neris Wold')&&p.notes.includes('Located in Dasahi'))).toBe(true);
   const reentered=recordMerchantVisit(first,{type:'general',storeName:'The Copperspoon',keeperName:'Neris Wold'});
   expect(reentered.merchantStores).toEqual(first.merchantStores);
+  expect(reentered.world?.npcs.filter(n=>n.name==='Neris Wold')).toHaveLength(1);
+  expect(reentered.world?.places.filter(p=>p.name==='The Copperspoon')).toHaveLength(1);
+  const restored=JSON.parse(JSON.stringify(reentered));
+  expect(isCampaign(restored)).toBe(true);
+  expect(restored.world.places.find((p:{name:string})=>p.name==='The Copperspoon').notes).toContain('Proprietor: Neris Wold');
   expect(()=>recordMerchantVisit(first,{type:'general',storeName:'Changed Again',keeperName:'Neris Wold'})).toThrow('established names');
   expect(()=>recordMerchantVisit(first,{type:'outfitter',storeName:'The Copperspoon',keeperName:'Somebody Else'})).toThrow('conflicts');
   const city=recordMerchantVisit({...first,location:'Chasha’r'}, {type:'outfitter',storeName:'The Golden Anvil',keeperName:'Harl Mesk'});
