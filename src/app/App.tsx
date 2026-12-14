@@ -2440,7 +2440,7 @@ export function App() {
   const sceneInterrupt=!!(selectedFixtureId||sceneCombat?.playerOpportunity||sceneCombat?.pendingEnemyShove||sceneCombat?.pendingEnemyGrapple||sceneCombat?.pendingPlayerEscape||sceneCombat?.reactionAttack);
   const sceneDetailsVisible=!!sceneMode&&(sceneDetailsOpen||sceneInterrupt);
   const featuredCampaign=campaigns.length?[...campaigns].sort((a,b)=>(Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0))[0]:null;
-  if(portalScreen!=='adventure')return <div className="min-h-dvh bg-ink text-parchment">
+  if(portalScreen!=='adventure')return <div className="h-dvh overflow-y-auto overscroll-contain touch-pan-y bg-ink text-parchment" style={{WebkitOverflowScrolling:'touch'}} aria-label="Page content">
     <div className={`mx-auto min-h-dvh w-full max-w-3xl px-5 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(2rem,env(safe-area-inset-top))] ${portalScreen==='home'?'flex flex-col gap-5':'space-y-5'}`}>
       <header className={portalScreen==='home'?'flex flex-col items-center gap-2 border-b border-gold/20 pb-5 pt-3':'flex flex-col items-center gap-2 border-b border-gold/20 pb-5'}>
         <h1 className={portalScreen==='home'?'flex flex-col items-center gap-2 text-center text-3xl font-semibold text-white':'flex items-center justify-center gap-3 text-center text-2xl font-semibold text-white'}>
