@@ -621,3 +621,22 @@ describe('city storefront recovery after an unnamed but established merchant enc
   expect(merchantBrowseInvitationAvailable(trackMerchantConversation(directions,'Where is the nearest shop?','A merchant walks past and points to the market lane.'))).toBe(false);
  });
 });
+
+describe('reopening a city merchant after closing inventory',()=>{
+ it('understands the exact natural request and recovers a legacy closed-shop save',()=>{
+  const initial={...fixture(),location:'Dasahi',merchantSettlementTier:'city' as const,merchantShopType:'general' as const};
+  const player='Changed my mind, let me look again at the list of things you sell';
+  const dm='You remain inside the general shop beneath the brass-lantern sign, with shelves of ordinary goods. The merchant says, "Of course. If you want to browse what I have on hand, we can do that."';
+  expect(classifyMerchantIntent(player)).toBe('browse');
+  const legacy=addExchange({...initial,merchantConversation:{location:'Dasahi',site:'frontier' as const,active:false,shopType:'general' as const}},player,dm);
+  expect(merchantBrowseInvitationAvailable(legacy)).toBe(true);
+  expect(merchantBrowseInvitationAvailable(JSON.parse(JSON.stringify(legacy)))).toBe(true);
+  expect(merchantBrowseInvitationAvailable({...legacy,merchantShopOpen:true})).toBe(false);
+ });
+ it('does not infer a storefront from a request for directions or being outside',()=>{
+  const city={...fixture(),location:'Dasahi',merchantSettlementTier:'city' as const};
+  const message='Where can I find a list of things the shop sells?';
+  const outside=addExchange(city,message,'A merchant points toward the market street. You remain outside the shop.');
+  expect(merchantBrowseInvitationAvailable(outside)).toBe(false);
+ });
+});
