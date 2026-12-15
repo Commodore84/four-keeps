@@ -332,7 +332,7 @@ export function resolveCombatSpellSave(campaign:Campaign):Campaign {
   next.stats={...stats,damage:stats.damage+damage,finishingBlows:stats.finishingBlows+((second?secondEnemy?.hp===0:enemyHp===0)?1:0)};}
  const now=new Date().toISOString();
  const message=target+' rolls '+roll+(penalty?' - '+penalty:' + 0')+' = '+total+' vs spell save DC '+dc+' for '+pending.spell+': '+(success?'SUCCESS.':'FAILURE.')+(damage?' '+damage+' psychic damage.':'')+(!success&&pending.spell==='Tasha’s Hideous Laughter'?' Target falls Prone; incapacitation and repeat saves await full condition engine.':'')+(bothDown?' Encounter complete.':'');
- const committed=appendCombatCalculation({...campaign,combat:next,updatedAt:now,journal:[...campaign.journal,{id:crypto.randomUUID(),kind:'system',text:message,createdAt:now}]},{id:crypto.randomUUID(),kind:'saving-throw',label:pending.spell+' spell save',dice:[roll],selected:roll,modifier:-penalty,total,dc,outcome:success?'success':'failure',components:[{label:'Enemy save bonus',value:0},{label:'Mind Sliver penalty',value:-penalty}],createdAt:now});
+ const committed=appendCombatCalculation({...campaign,combat:next,updatedAt:now,journal:[...campaign.journal,{id:crypto.randomUUID(),kind:'system',text:message,createdAt:now}]} as Campaign,{id:crypto.randomUUID(),kind:'saving-throw',label:pending.spell+' spell save',dice:[roll],selected:roll,modifier:-penalty,total,dc,outcome:success?'success':'failure',components:[{label:'Enemy save bonus',value:0},{label:'Mind Sliver penalty',value:-penalty}],createdAt:now});
  return damage>0?resolveLaughterDamageSave(committed,pending.target,damage):committed;
 }
 /** A creature affected by Hideous Laughter repeats its Wisdom save with Advantage whenever it takes damage. */
