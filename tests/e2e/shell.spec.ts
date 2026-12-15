@@ -163,7 +163,7 @@ test('compact home launcher retains branding and routes while showing a saved ad
  await expect(page.getByLabel('Four Keeps landing page').getByRole('button',{name:/Campaigns/})).toBeVisible();
  await expect(page.getByLabel('Four Keeps landing page').getByRole('button',{name:/Characters/})).toBeVisible();
  await expect(page.getByLabel('Continue your adventure')).toHaveCount(0);
- await expect(page.getByRole('heading',{name:'Four Keeps'}).locator('img')).toHaveAttribute('src','/four-keeps-emblem.svg');
+ await expect(page.getByRole('heading',{name:'Four Keeps'}).locator('img')).toHaveAttribute('src','/four-keeps-emblem-crisp.svg');
  await expect(page.getByRole('heading',{name:'Four Keeps'}).locator('.four-keeps-title')).toHaveCSS('font-family',/Almendra/);
  await expect(page.locator('.four-keeps-tagline')).toHaveCSS('font-family',/Crimson Pro/);
  await page.screenshot({path:'test-results/four-keeps-option-a-empty-iphone.png',fullPage:false});
