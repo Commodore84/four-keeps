@@ -7,10 +7,12 @@ import {MAGIC_ITEMS} from './magicWishlist';
 import {OFFICIAL_EQUIPMENT_2024} from './officialEquipment2024';
 import {merchantPurchaseStep} from './frontierShop';
 import {totalScores,emptyAbilityDraft} from './creationAbilities';
+import {forecastSummary} from './creationForecastSummary';
+import {emptyForecast} from './creationForecast';
 import type {Campaign} from './campaign';
 
 export function builderRecommendationPreview(draft:CharacterDraft) {
- if(reviewErrors(draft).length)return {equipment:[],magic:[]};
+ if(reviewErrors(draft).length)return {equipment:[],magic:[],planned:[]};
  const review=reviewCharacter(draft);
  const campaign=newCampaign('Builder recommendation preview','builder-preview-'+draft.id);
  const scores=totalScores(draft.selections.abilities??emptyAbilityDraft());
@@ -31,5 +33,7 @@ export function builderRecommendationPreview(draft:CharacterDraft) {
   const recommendation=magicItemRecommendation(preview,item);
   return recommendation?[{id:item.id,name:item.name,stars:recommendation.stars,reason:recommendation.reason,availability:'Future magic-item goal; not starting equipment'}]:[];
  }).sort((a,b)=>b.stars-a.stars||a.name.localeCompare(b.name)).slice(0,4);
- return {equipment,magic};
+ const planned=forecastSummary(identity.classId,scores,draft.forecast??emptyForecast(),{speciesId:draft.selections.speciesId,lineageId:draft.selections.lineageId,allowCompatibleLegacy:draft.rules.allowCompatibleLegacy})
+  .filter(entry=>Boolean(entry.choice)).slice(0,4).map(entry=>({level:entry.level,choice:entry.choice??'',changes:entry.changes}));
+ return {equipment,magic,planned};
 }
