@@ -1,2 +1,5 @@
 # Four Keeps V47 Run 2
 House rule: active class-based companions each earn the full verified XP award, once. Non-classed hirelings and inactive companions do not; recruits start at 0 XP with no retroactive award. The character XP amount is not multiplied. XP thresholds are deterministic and may cross several levels. Only a completed safe long rest records advancement review eligibility; neither XP nor rest automatically grants features. The DM receives read-only advancement context, and the character sheet displays eligible levels. Quest XP is optional (1–5000), set at discovery, and awarded idempotently on verified completion. Legacy saves remain valid with optional fields. Actual level-up constraints and companion mechanics above level three are not changed in this run.
+
+## Verified release gate
+Candidate 846f6e5f4f146eb68998af4b1b28fbc72330dcf0 passed full TypeScript/build and Vitest plus all four Chromium iPhone Playwright shards in GitHub Actions run 49630570051. WebKit and physical iPhone are not covered by this GitHub workflow. This release-marker commit must pass its own exact-SHA workflow before alias assignment.
