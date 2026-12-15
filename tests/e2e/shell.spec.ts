@@ -1194,7 +1194,7 @@ test('mobile hamburger navigation includes magic items and separate developer to
  await expect(page.getByRole('navigation',{name:'Primary navigation'})).toHaveCount(0);
  await menu.click();
  const nav=page.getByRole('navigation',{name:'Primary navigation'});
- await expect(nav.getByRole('button')).toHaveCount(11);
+ await expect(nav.getByRole('button')).toHaveCount(12);
  await expect(nav.getByRole('button',{name:'Keep',exact:true})).toBeVisible();
  await expect(nav.getByRole('button',{name:'Magic Items',exact:true})).toBeVisible();
  await expect(nav.getByRole('button',{name:'Home',exact:true})).toBeVisible();
@@ -1231,7 +1231,7 @@ test('iPhone navigation icons and custom order survive reload and reset',async({
  await menu.click();
  const nav=page.getByRole('navigation',{name:'Primary navigation'});
  await expect(nav.getByRole('button')).toHaveText([
-   'Adventure','Home','Table','Keep','Player','Journal','Magic Items','Map','Settings','Developer','Refresh',
+   'Adventure','Home','Table','Keep','Player','Journal','Magic Items','Map','Settings','Developer','Help','Refresh',
  ]);
  await expect(nav.getByRole('button',{name:'Home'}).locator('svg.lucide-house')).toHaveCount(1);
  await expect(nav.getByRole('button',{name:'Player'}).locator('svg.lucide-user-round')).toHaveCount(1);
@@ -1243,13 +1243,13 @@ test('iPhone navigation icons and custom order survive reload and reset',async({
  await navigate(page,'Settings');
  await page.getByRole('button',{name:'Open navigation menu'}).click();
  await expect(page.getByRole('navigation',{name:'Primary navigation'}).getByRole('button')).toHaveText([
-   'Adventure','Home','Table','Keep','Player','Journal','Magic Items','Map','Settings','Developer','Refresh',
+   'Adventure','Home','Table','Keep','Player','Journal','Magic Items','Map','Settings','Developer','Help','Refresh',
  ]);
  await page.getByRole('button',{name:'Close navigation menu'}).click({position:{x:320,y:350}});
  await page.getByLabel('Navigation order settings').getByRole('button',{name:'Reset order'}).click();
  await page.getByRole('button',{name:'Open navigation menu'}).click();
  await expect(page.getByRole('navigation',{name:'Primary navigation'}).getByRole('button')).toHaveText([
-   'Home','Adventure','Table','Player','Keep','Journal','Magic Items','Map','Settings','Developer','Refresh',
+   'Home','Adventure','Table','Player','Keep','Journal','Magic Items','Map','Settings','Developer','Help','Refresh',
  ]);
 });
 
@@ -1299,7 +1299,7 @@ test('characters can be deleted with confirmation without deleting an adventure'
  await page.getByRole('button',{name:'Characters',exact:true}).click();
  await page.getByRole('button',{name:'Create character'}).click();
  await page.getByRole('button',{name:'All characters'}).click();
- const row=page.getByRole('button',{name:/Unnamed character.*Resume draft/});
+ const row=page.getByRole('button',{name:/Unnamed Character.*Resume draft/});
  await expect(row).toBeVisible();
  await page.getByRole('button',{name:'Delete character'}).click();
  await expect(page.getByRole('group',{name:'Confirm character deletion'})).toBeVisible();
