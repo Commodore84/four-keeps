@@ -62,7 +62,9 @@ jobs:
           path: ~/.cache/ms-playwright
           key: chromium-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - name: Install Chromium for iPhone-emulated browser tests
-        run: npx playwright install --with-deps chromium
+        # Hosted Ubuntu image includes Chromium runtime dependencies. Avoid unrelated
+        # apt repositories (notably packages.microsoft.com) that can return 403.
+        run: npx playwright install chromium
       # Fully parallel is required: large spec files must distribute by test,
       # not concentrate 85 class tests in one worker.
       - name: Full iPhone-emulated Playwright suite shard
