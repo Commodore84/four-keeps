@@ -2,7 +2,7 @@ import type {Campaign} from './campaign';
 import {abilityModifier,skillAbility,skillModifier,type Skill} from './checks';
 
 export interface RulesExplanation {
- id:'check'|'roll'|'attack'|'spell-save'|'magic'|'xp';
+ id:string;
  title:string;
  summary:string;
  facts:string[];
@@ -12,6 +12,21 @@ export interface RulesExplanation {
  * Missing historical dice provenance is reported rather than reconstructed. */
 export function rulesExplanations(campaign:Campaign):RulesExplanation[] {
  const result:RulesExplanation[]=[];
+ // Snapshots come from the live deterministic resolver, not parsed DM prose.
+ for(const entry of (campaign.combatCalculations??[]).slice(-8).reverse()){
+  const dice=entry.dice.join(' / ');
+  const used=entry.selected!==undefined?' → selected '+entry.selected:'';
+  const sum=entry.modifier===undefined?' = '+entry.total:' '+signed(entry.modifier)+' = '+entry.total;
+  const facts=[
+   'Saved dice: '+dice+used+sum+'.',
+   ...(entry.components??[]).filter(c=>c.value!==0||entry.kind==='saving-throw').map(c=>c.label+': '+signed(c.value)+'.'),
+   ...(entry.dc===undefined?[]:['Recorded DC: '+entry.dc+'.']),
+   ...(entry.outcome?['Engine result: '+entry.outcome+'.']:[]),
+   ...(entry.kind==='attack'?['Enemy Armor Class remains hidden.']:[]),
+   'Recorded during the actual action; this explanation never rerolls or changes the result.'
+  ];
+  result.push({id:'calculation-'+entry.id,title:entry.kind==='attack'?'Recorded attack':entry.kind==='damage'?'Recorded damage':'Recorded saving throw',summary:entry.label+' · '+entry.total,facts});
+ }
  const p=campaign.pendingCheck,ch=campaign.character;
  if(p) {
   const skill=Object.prototype.hasOwnProperty.call(skillAbility,p.skill)?p.skill as Skill:null;
