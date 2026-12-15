@@ -12,7 +12,11 @@ const CATEGORY_ORDER=['Equipment packs','Armor and shields','Simple melee weapon
 const entry=(id:string)=>CATALOG.find(item=>item.id===id);
 const price=(cart:Cart)=>Object.entries(cart).reduce((sum,[id,n])=>sum+(entry(id)?.costCp??0)*n,0);
 export function startingEquipmentShopAvailable(eq:EquipmentDraft,classId:string,backgroundId:string):boolean{
- return [CLASS_PACKAGES[classId]?.[eq.classPackage??-1],BACKGROUND_PACKAGES[backgroundId]?.[eq.backgroundPackage??-1]].some(pkg=>pkg&&pkg.gold>0&&!Object.keys(pkg.items).length);
+ const classChoice=CLASS_PACKAGES[classId]?.[eq.classPackage??-1];
+ const backgroundChoice=BACKGROUND_PACKAGES[backgroundId]?.[eq.backgroundPackage??-1];
+ // Wait for both choices before opening a combined wallet: choosing the second
+ // package resets draft purchases in the existing builder flow.
+ return Boolean(classChoice&&backgroundChoice&&[classChoice,backgroundChoice].some(pkg=>pkg.gold>0&&!Object.keys(pkg.items).length));
 }
 /** Apply the whole cart atomically, keeping exact copper prices and saved item IDs. */
 export function checkoutStartingEquipment(eq:EquipmentDraft,classId:string,backgroundId:string,cart:Cart):EquipmentDraft{
