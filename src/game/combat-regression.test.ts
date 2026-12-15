@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   beginDuel, rollDuelInitiative, canNighthawkHide, hideNighthawk, moveDuelToken, moveOwl, newCampaign,
   owlHelp, rollDuelAttack, resolveDuelEnemyTurn, takeDuelTurnAction, trainingCoverBlocksSight,
@@ -242,4 +242,29 @@ describe('training encounter equipment reset', () => {
     expect(second.combat?.daggersAvailable).toBe(2);
     expect(second.combat?.daggersThrown).toBe(0);
   });
+});
+
+describe('V46 calculation capture at deterministic combat resolution',()=>{
+ it('records exactly the attack and damage equations committed by the engine',()=>{
+  const dice=vi.spyOn(crypto,'getRandomValues').mockImplementation(((a:Uint32Array)=>{a[0]=19;return a;}) as typeof crypto.getRandomValues);
+  try{
+   const prepared=takeDuelTurnAction(arena(),'shortbow');
+   const hit=rollDuelAttack(prepared,'hit');
+   const attack=hit.combatCalculations?.at(-1);
+   expect(attack?.kind).toBe('attack');
+   expect(attack?.dice).toEqual([20]);
+   expect(attack?.total).toBe(hit.combat?.attack?.total);
+   expect(attack?.outcome).toBe('hit');
+   expect(attack?.components?.[0]?.value).toBe(attack?.modifier);
+   expect(JSON.stringify(attack)).not.toContain('targetAC');
+   expect(JSON.stringify(attack)).not.toContain('"ac"');
+   const damaged=rollDuelAttack(hit,'damage',false);
+   const record=damaged.combatCalculations?.at(-1);
+   expect(record?.kind).toBe('damage');
+   expect(record?.total).toBe(damaged.combat?.attack?.damage);
+   expect(record!.dice.reduce((a,b)=>a+b,0)+(record!.modifier??0)).toBe(record?.total);
+   expect(hit.combatCalculations).toHaveLength(1);
+   expect(damaged.combatCalculations).toHaveLength(2);
+  }finally{dice.mockRestore();}
+ });
 });
