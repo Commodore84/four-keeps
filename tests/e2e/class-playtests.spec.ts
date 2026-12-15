@@ -6,6 +6,42 @@ async function navigate(page:Page,tab:'Adventure'|'Player'|'Journal'|'Map'|'Keep
  if(await menu.getAttribute('aria-expanded')!=='true')await menu.click();
  await page.getByRole('navigation',{name:'Primary navigation'}).getByRole('button',{name:tab,exact:true}).click();
 }
+test('iPhone personal ambitions refine existing magic picks and provide a reversible builder feedback loop',async({page})=>{
+ test.setTimeout(120000);
+ await createAndImport(page,'rogue');
+ const original=await saved(page);
+ if(await page.getByRole('button',{name:'Open navigation menu'}).getAttribute('aria-expanded')!=='true')await page.getByRole('button',{name:'Open navigation menu'}).click();
+ await page.getByRole('navigation',{name:'Primary navigation'}).getByRole('button',{name:'Magic Items'}).click();
+ await page.getByRole('button',{name:'Edit character ambitions'}).click();
+ const creator=page.getByLabel('Character creator',{exact:true});
+ await expect(creator.getByLabel('Playstyle and ambitions')).toBeVisible();
+ await creator.getByRole('checkbox',{name:'Treasure hunting'}).check();
+ await creator.getByRole('textbox',{name:'Character ambitions'}).fill('Recover lost relics and become an expert treasure hunter.');
+ await creator.getByRole('button',{name:'Continue to review'}).click();
+ const preview=creator.getByLabel('Personalized builder recommendations');
+ await expect(preview).toBeVisible();
+ await expect(preview).toContainText('Magic-item goals');
+ await preview.getByRole('button',{name:'Review equipment & shop'}).click();
+ await expect(creator.getByLabel('Starting equipment')).toBeVisible();
+ await creator.getByRole('button',{name:/9\. Review/}).click();
+ await expect(preview).toBeVisible();
+ await page.getByRole('button',{name:/Home/}).click();
+ await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+ await page.getByRole('button',{name:'Continue Adventure'}).click();
+ const after=await saved(page);
+ expect(after.inventoryLedger).toEqual(original.inventoryLedger);
+ expect(after.characterBuild?.selections).toEqual(original.characterBuild?.selections);
+ if(await page.getByRole('button',{name:'Open navigation menu'}).getAttribute('aria-expanded')!=='true')await page.getByRole('button',{name:'Open navigation menu'}).click();
+ await page.getByRole('navigation',{name:'Primary navigation'}).getByRole('button',{name:'Magic Items'}).click();
+ await page.getByRole('button',{name:'Expand magic item search'}).click();
+ await page.getByRole('textbox',{name:'Search magic items'}).fill('Gloves of Thievery');
+ const row=page.getByLabel('Magic Item Compendium').getByRole('article');
+ await expect(row).toContainText('Gloves of Thievery');
+ await row.getByRole('button',{name:/DM recommendation:.*Gloves of Thievery/}).click();
+ await expect(row.getByRole('note')).toContainText('treasure-hunting ambitions');
+ expect((await saved(page)).inventoryLedger).toEqual(original.inventoryLedger);
+});
+
 async function openDevelopment(page:Page){
  await navigate(page,'Settings');
  await navigate(page,'Developer');
