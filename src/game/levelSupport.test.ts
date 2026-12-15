@@ -11,8 +11,8 @@ function imported(classId:string,level:number,xp=6500):Campaign{
 }
 describe('V47 Run 4 mechanically gated class progression',()=>{
  it('lists exactly all twelve classes with an explicit level-five status',()=>{
-  expect(CLASSesSafe()).toHaveLength(12);
-  expect(levelFiveSupport().map(s=>s.classId)).toEqual(CLASSesSafe());
+  expect(CLASsesSafe()).toHaveLength(12);
+  expect(levelFiveSupport().map(s=>s.classId)).toEqual(CLASsesSafe());
   expect(levelFiveSupport().filter(s=>s.mechanics==='supported').map(s=>s.classId)).toEqual(['rogue']);
  });
  it('blocks unsafe level-two advancement rather than granting HP without class mechanics',()=>{
