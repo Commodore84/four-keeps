@@ -41,7 +41,7 @@ export function CharacterStartingShop({draftId,equipment,classId,backgroundId,sc
   const currency={PP:0,GP:Math.floor(funds/100),EP:0,SP:Math.floor(funds%100/10),CP:funds%10};
   const lowerScores={str:scores.Str,dex:scores.Dex,con:scores.Con,int:scores.Int,wis:scores.Wis,cha:scores.Cha};
   return {...base,location:'Starting Equipment',merchantShopType:'general' as const,
-   character:{...base.character,classId,scores:lowerScores},
+   character:{...base.character!,classId,scores:lowerScores},
    inventoryLedger:{currency,gear:[]}};
  },[draftId,classId,funds,scores.Str,scores.Dex,scores.Con,scores.Int,scores.Wis,scores.Cha]);
  const checkout=(lines:{itemId:string;quantity:number}[])=>{
