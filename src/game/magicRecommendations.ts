@@ -1,3 +1,4 @@
+import {personalizeRecommendation} from './personalizedRecommendations';
 import type {Campaign} from './campaign';
 import type {MagicItem} from './magicWishlist';
 import type {EquipmentRecommendation} from './merchantRecommendations';
@@ -9,7 +10,7 @@ const casterClasses=new Set(['bard','cleric','druid','sorcerer','warlock','wizar
  * Unknown rules interactions do not get a speculative recommendation.
  * No changes to loot odds, wish lists, character state or inventory.
  */
-export function magicItemRecommendation(campaign:Campaign|null,item:MagicItem):EquipmentRecommendation|null {
+function baseMagicItemRecommendation(campaign:Campaign|null,item:MagicItem):EquipmentRecommendation|null {
  if(!campaign?.character||!campaign.characterIdentity||item.rarity.includes(',')||item.rarity.includes('Varies'))return null;
  const cls=normalize(campaign.characterIdentity.classId),stats=campaign.character;
  const name=normalize(item.name);
@@ -100,4 +101,9 @@ export function magicItemRecommendation(campaign:Campaign|null,item:MagicItem):E
    return cls==='bard'?pick(3,'Class-specific magic for your bardic spellcasting and performance.'):null;
  // High rarity alone is not evidence of relevance.
  return null;
+}
+
+export function magicItemRecommendation(campaign:Campaign|null,item:MagicItem):EquipmentRecommendation|null {
+ const base=baseMagicItemRecommendation(campaign,item);
+ return campaign?personalizeRecommendation(campaign,item.name,base,'magic'):null;
 }
