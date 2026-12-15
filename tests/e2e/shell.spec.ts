@@ -2053,3 +2053,31 @@ test('DM-adjudicated time advances the visible watch and persists after reload',
  await page.getByRole('button',{name:'Continue Adventure'}).click();
  await expect(page.getByRole('region',{name:'Anchamida calendar'})).toContainText('Highsun');
 });
+
+
+test('rules explanations show saved dice without guessing outcomes and survive an iPhone reload',async({page})=>{
+ await page.goto('/four-keeps/');
+ await createLegacyCampaign(page,'Rules audit mobile');
+ await navigate(page,'Journal');
+ const empty=page.getByLabel('Rules explanations');
+ await expect(empty).toBeVisible();
+ await expect(empty).toContainText('no recorded calculations yet');
+ await navigate(page,'Player');
+ const skills=page.getByLabel('Abilities, saving throws and skills');
+ await skills.getByRole('button',{name:/^Stealth/}).click();
+ await expect(page.getByText('Dice rolled and result saved.',{exact:false})).toBeVisible();
+ await navigate(page,'Journal');
+ const rules=page.getByLabel('Rules explanations');
+ await rules.locator('summary').first().click();
+ const savedRoll=rules.getByText('Last recorded check or saving throw');
+ await expect(savedRoll).toBeVisible();
+ await savedRoll.locator('xpath=..').locator('summary').click();
+ await expect(rules).toContainText('historical bonus components and target DC are not available');
+ await page.reload();
+ await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+ await page.getByRole('button',{name:'Continue Adventure'}).click();
+ await navigate(page,'Journal');
+ const restored=page.getByLabel('Rules explanations');
+ await restored.locator('summary').first().click();
+ await expect(restored).toContainText('Last recorded check or saving throw');
+});
