@@ -18,11 +18,16 @@
 - 1,512 unit tests and all four Chromium iPhone Playwright shards passed on code SHA e1302dce751faf73079e2393b8f25dfbfce1e3df (run 49553320886). CI Chromium install no longer depends on unrelated Ubuntu Microsoft apt repository.
 - This documentation-only release commit is marked [deploy]. Verify its exact-SHA CI before assigning the live playtest alias.
 
-## Next run — Adventure conclusions and epilogues
-Provide meaningful, state-grounded adventure conclusions, lasting outcomes and optional epilogues without prematurely ending ongoing campaigns.
+## Run 5 — Rules explanations and mechanical transparency (verified candidate)
+- Four Keeps remains a continuous, open-ended D&D game; ordinary encounters resolve organically, with earned XP, rewards and persistent world state. No formal adventure-ending/epilogue feature or forced conclusion screen.
+- Read-only, expandable Rules breakdown uses committed campaign data for pending checks (ability, proficiency/expertise, dice), historic roll equations, attacks, damage, spell saves, spellcasting/resources, and XP.
+- Hidden DCs, enemy AC, historical bonus provenance and unresolved spell effects are never invented or adjudicated by AI. Older saves remain valid without migration.
+- Available in Adventure, Journal (below sticky tabs) and expanded combat-scene controls. No new rules, purchases, rolls, data changes, or nested scrolling.
+- Detailed source-by-source audit: docs/V46_RUN5_RULES_AUDIT.md.
+- Candidate 3eb80836dcbd381365e12b162baeec83191fcfc3 passed TypeScript/build, unit and all four Chromium iPhone shards (Actions 49599015725). This [deploy] release-metadata commit must itself pass exact-SHA release CI before alias assignment.
 
-## Later run — Rules explanations and transparency
-Expose mechanical reasons for rolls, modifiers, restrictions and consequences. Cite validated engine outcomes instead of allowing AI to invent rule results.
+## Next recommended scope
+Field-test the Rules breakdown on physical iPhone, then address any specific gaps where the engine does not yet persist enough numerical provenance. Expand deterministic recording only when warranted by confirmed test evidence; retain organic ongoing play.
 
 All initiatives are separate and must preserve previous mechanics, persisted campaigns and iPhone usability.
 
