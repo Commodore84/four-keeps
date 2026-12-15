@@ -1,4 +1,8 @@
 import {describe,expect,it} from 'vitest';
+import {createElement} from 'react';
+import {renderToString} from 'react-dom/server';
+import {MerchantShop} from './MerchantShop';
+import {newCampaign} from '../game/campaign';
 import {checkoutStartingEquipment,startingEquipmentShopAvailable} from './CharacterStartingShop';
 import {emptyEquipment,remainingCp,inventory,carryingWeight,ITEM_BY_ID} from '../game/creationEquipment';
 
@@ -39,6 +43,25 @@ describe('character builder full starting shop',()=>{
   expect(()=>checkoutStartingEquipment(first,'rogue','criminal',{dagger:1.5})).toThrow('Invalid');
   expect(()=>checkoutStartingEquipment(first,'rogue','criminal',{})).toThrow('Add equipment');
   expect(first.purchases).toEqual({});
+ });
+ it('renders the actual in-game MerchantShop interface with the full starting catalog',()=>{
+  const campaign=newCampaign('Builder Test','builder-test');
+  const html=renderToString(createElement(MerchantShop,{
+   campaign,saving:false,onClose:()=>{},onPrepare:async()=>{},onRevise:async()=>{},
+   onSettle:async()=>{},onDiscuss:async()=>{},onSupplyChange:()=>{},
+   showDmRecommendations:false,
+   startingShop:{fundsCp:15000,weight:0,capacity:120,owned:{},onCheckout:()=>{}},
+  }));
+  expect(html).toContain('Starting Equipment Shop');
+  expect(html).toContain('Search merchandise');
+  expect(html).toContain('Jump to merchandise sections');
+  expect(html).toContain('Merchant inventory');
+  expect(html).toContain('Compact purchase summary');
+  expect(html).toContain('Purchase Starting Equipment');
+  expect(html).toContain('Acid');
+  expect(html).toContain('Potion of Healing');
+  expect(html).not.toContain('Discuss order with DM');
+  expect(html).not.toContain('City supplier orders');
  });
  it('uses official equipment IDs and prevents shopping before a GP choice',()=>{
   const packaged={...emptyEquipment(),classPackage:0,backgroundPackage:0};
