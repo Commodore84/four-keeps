@@ -73,7 +73,6 @@ export function MerchantShop({campaign,saving,onClose,onPrepare,onRevise,onSettl
  const [search,setSearch]=useState('');
  const [sort,setSort]=useState<'name'|'price-up'|'price-down'>('name');
  const [activeCategory,setActiveCategory]=useState<string|null>(null);
- const [compareIds,setCompareIds]=useState<string[]>([]);
  const categoryStripRef=useRef<HTMLElement>(null);
  const inventoryRef=useRef<HTMLDivElement>(null);
  const [explainedPick,setExplainedPick]=useState<string|null>(null);
@@ -92,12 +91,6 @@ export function MerchantShop({campaign,saving,onClose,onPrepare,onRevise,onSettl
   return {item,quantity,unit,stock,owned,packIncluded:includedByPacks.get(item.id)};
  });
  const selected=lines.filter(line=>line.quantity>0);
- const matchedOwned=(item:typeof lines[number]['item'])=>{
-   const category=item.armorGroup?'armor':item.weaponGroup?'weapon':item.category.toLowerCase();
-   return lines.filter(other=>other.item.id!==item.id&&other.owned>0&&(category==='armor'?Boolean(other.item.armorGroup):category==='weapon'?Boolean(other.item.weaponGroup):other.item.category.toLowerCase()===category)).slice(0,3);
- };
- const compared=compareIds.map(id=>lines.find(line=>line.item.id===id)).filter((line):line is typeof lines[number]=>!!line);
- const toggleCompare=(id:string)=>setCompareIds(previous=>previous.includes(id)?previous.filter(value=>value!==id):[...previous.slice(-1),id]);
  const query=search.trim().toLowerCase();
  const visible=lines.filter(line=>{
   const item=line.item;
@@ -215,19 +208,6 @@ export function MerchantShop({campaign,saving,onClose,onPrepare,onRevise,onSettl
    {grouped.map(([group],index)=><button key={group} type="button" onClick={()=>{setActiveCategory(group);const container=inventoryRef.current;const section=document.getElementById('merchant-group-'+index);if(container&&section)container.scrollTo({top:container.scrollTop+section.getBoundingClientRect().top-container.getBoundingClientRect().top,behavior:'smooth'});}} aria-current={activeCategory===group?'location':undefined} className={'shrink-0 rounded-md border px-2 py-1 text-xs '+(activeCategory===group?'border-gold bg-gold/20 text-gold':'border-gold/40 text-gold')}>{group}</button>)}
   </nav></div>
   <div ref={inventoryRef} onScroll={syncCategoryFromInventory} className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-lg border border-white/20 bg-[#242a30] focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold" role="region" aria-label="Merchant inventory" tabIndex={0}>
-    {compared.length>0&&<section aria-label="Compare merchandise" className="border-b border-gold/40 bg-panel p-2 text-xs">
-     <div className="mb-2 flex items-center justify-between gap-2"><h3 className="font-semibold text-gold">Compare items ({compared.length}/2)</h3><button type="button" className="rounded border border-white/30 px-2 py-1" onClick={()=>setCompareIds([])}>Clear comparison</button></div>
-     {compared.length===1&&<p className="mb-2 text-parchment/75">Choose Compare on another item for a side-by-side view.</p>}
-     <div className="grid grid-cols-2 gap-2">{compared.map(({item,unit,stock,owned})=><div key={item.id} aria-label={'Comparing '+item.name} className="min-w-0 space-y-1 rounded border border-white/20 p-2">
-      <p className="font-semibold text-parchment">{item.name}</p>
-      <p className="text-gold">{formatFrontierPrice(unit*merchantPurchaseStep(item.id))}{merchantPurchaseStep(item.id)>1?' / '+merchantPurchaseStep(item.id):''}</p>
-      <p>{(item.weight*merchantPurchaseStep(item.id)).toFixed(1)} lb · {stock} in stock · {owned} owned</p>
-      <p className="text-parchment/75">{merchantItemFacts(item).join(' · ')}</p>
-      {showDmRecommendations&&(()=>{const pick=equipmentRecommendation(campaign,item,stock);return pick?<p className="text-gold">{pick.stars}/3 recommendation: {pick.reason}</p>:null;})()}
-      {(()=>{const warning=merchantTrainingWarning(campaign,item);return warning?<p className="text-red-300">{warning}</p>:null;})()}
-      <button type="button" className="rounded border border-gold/50 px-2 py-1 text-gold" onClick={()=>{const row=document.getElementById('merchant-item-'+item.id);const container=inventoryRef.current;if(row&&container)container.scrollTo({top:container.scrollTop+row.getBoundingClientRect().top-container.getBoundingClientRect().top,behavior:'smooth'});}}>View item</button>
-     </div>)}</div>
-    </section>}
    {grouped.map(([group,entries])=><section key={group} id={"merchant-group-"+grouped.findIndex(([name])=>name===group)} aria-label={group} data-merchant-section={group} className="scroll-mt-0 border-b border-white/20"><h4 className={'border-l-4 px-3 py-2 font-semibold '+(/ammunition/i.test(group)?'border-[#7094b2] bg-[#273744] text-[#b8d6ed]':/armor|shield/i.test(group)?'border-[#8d9eb4] bg-[#303a47] text-[#d3dfef]':/weapon/i.test(group)?'border-[#ba866d] bg-[#3a302f] text-[#f0c6b3]':/potion|alchem|food|drink/i.test(group)?'border-[#ac9870] bg-[#38362d] text-[#e8d8a9]':/climb|camp|travel|container|lighting/i.test(group)?'border-[#7d9e87] bg-[#293a34] text-[#c2e2cb]':'border-[#9684ae] bg-[#34303e] text-[#ddd0ed]')}>{group} ({entries?.length??0})</h4>
    {entries?.map(({item,quantity,unit,stock,owned,packIncluded})=><div key={item.id} id={'merchant-item-'+item.id} className="scroll-mt-0 space-y-0.5 border-t border-white/10 bg-[#272c32] px-2 py-1.5" aria-label={item.name}>
     <div className="flex items-baseline justify-between gap-x-2 text-sm" aria-label={item.name+' availability'}>
@@ -240,7 +220,7 @@ export function MerchantShop({campaign,saving,onClose,onPrepare,onRevise,onSettl
      <span className="shrink-0 tabular-nums text-gold">{formatFrontierPrice(unit*(merchantPurchaseStep(item.id)))}{merchantPurchaseStep(item.id)>1?' / '+merchantPurchaseStep(item.id):''}</span>
     </div>
     {explainedTraining===item.id&&(()=>{const warning=merchantTrainingWarning(campaign,item);return warning?<p role="note" aria-label={item.name+' training explanation'} className="rounded border border-red-400/50 bg-ink/80 p-2 text-xs leading-relaxed text-parchment">{warning}</p>:null;})()}
-    {showDmRecommendations&&explainedPick===item.id&&(()=>{const pick=equipmentRecommendation(campaign,item,stock);return pick?<p role="note" className="rounded border border-gold/50 bg-ink/80 p-2 text-xs leading-relaxed text-parchment"><strong className="mr-1">{pick.stars===3?'Top match':pick.stars===2?'Strong match':'Situational match'} ({pick.stars}/3).</strong>{pick.reason}{matchedOwned(item).length>0&&<span className="mt-1 block border-t border-white/15 pt-1 text-parchment/75">Your related gear: {matchedOwned(item).map(other=>other.item.name+(other.item.armorGroup&&other.item.baseAC?' (base AC '+other.item.baseAC+')':'')).join(', ')}. Compare protection, properties, and cost before replacing anything.</span>}{matchedOwned(item).length===0&&<span className="mt-1 block text-parchment/65">No directly comparable owned gear in this merchant’s catalog.</span>}</p>:null;})()}
+    {showDmRecommendations&&explainedPick===item.id&&(()=>{const pick=equipmentRecommendation(campaign,item,stock);return pick?<p role="note" className="rounded border border-gold/50 bg-ink/80 p-2 text-xs leading-relaxed text-parchment"><strong className="mr-1">{pick.stars===3?'Top match':pick.stars===2?'Strong match':'Situational match'} ({pick.stars}/3).</strong>{pick.reason}}</p>:null;})()}
     {(quantity>0||packIncluded)&&<div role="status" className="text-xs font-semibold text-gold" aria-label={item.name+' cart status'}>{quantity>0?`${quantity} directly in cart`:''}{quantity>0&&packIncluded?' · ':''}{packIncluded?`${packIncluded.quantity} included via ${packIncluded.packs.join(', ')}`:''}{quantity>0&&packIncluded?' · Both selections will be purchased':''}</div>}
     {item.armorGroup&&<div className="space-y-0.5 text-xs" aria-label={item.name+' armor classification'}>
       <p className="font-bold tracking-wide text-gold">{item.armorGroup.toUpperCase()} ARMOR · AC {item.baseAC}{item.armorGroup==='Light'?' + DEX':item.armorGroup==='Medium'?' + DEX (max 2)':''}{item.strength?' · STR '+item.strength:''}{item.stealthDisadvantage?' · Stealth Disadvantage':''}</p>
@@ -256,7 +236,6 @@ export function MerchantShop({campaign,saving,onClose,onPrepare,onRevise,onSettl
     <div className="flex items-center justify-between gap-2">
      <p className="min-w-0 text-xs leading-snug text-parchment/75">{merchantItemFacts(item).join(' · ')}</p>
      <div className="flex shrink-0 items-center gap-1">
-       <button type="button" aria-label={(compareIds.includes(item.id)?'Remove from comparison: ':'Compare ')+item.name} aria-pressed={compareIds.includes(item.id)} onClick={()=>toggleCompare(item.id)} className={'min-h-9 rounded border px-2 text-[11px] '+(compareIds.includes(item.id)?'border-gold bg-gold/15 text-gold':'border-white/30 text-parchment/80')}>{compareIds.includes(item.id)?'Comparing':'Compare'}</button>
       {quantity>1&&<span className="text-xs tabular-nums text-parchment/70" aria-label={item.name+' subtotal'}>{formatFrontierPrice(unit*quantity)}</span>}
       <button type="button" aria-label={'Remove '+item.name} disabled={saving||!!pending||quantity===0} onClick={()=>setCart(old=>({...old,[item.id]:Math.max(0,quantity-(merchantPurchaseStep(item.id)))}))} className="h-10 w-10 rounded-lg border border-white/30 text-lg disabled:opacity-40">−</button>
       <span className="min-w-4 text-center tabular-nums" aria-label={item.name+' quantity'}>{quantity/merchantPurchaseStep(item.id)}</span>
