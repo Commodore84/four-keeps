@@ -9,6 +9,7 @@ describe('character builder full starting shop',()=>{
   expect(startingEquipmentShopAvailable({...emptyEquipment(),classPackage:0,backgroundPackage:1},'rogue','criminal')).toBe(true);
   expect(startingEquipmentShopAvailable({...emptyEquipment(),classPackage:0,backgroundPackage:0},'rogue','criminal')).toBe(false);
   expect(startingEquipmentShopAvailable(emptyEquipment(),'rogue','criminal')).toBe(false);
+  expect(startingEquipmentShopAvailable({...emptyEquipment(),classPackage:1},'rogue','criminal')).toBe(false);
  });
  it('combines class and background gold and saves actual item quantities',()=>{
   const initial=gold();
