@@ -47,7 +47,7 @@ export function CharacterStartingShop({draftId,equipment,classId,backgroundId,sc
  const [search,setSearch]=useState('');
  const [category,setCategory]=useState('All');
  const [sort,setSort]=useState<'name'|'low'|'high'>('name');
- const [shown,setShown]=useState(24);
+ const [shown,setShown]=useState(12);
  const [error,setError]=useState('');
  const funds=remainingCp(equipment,classId,backgroundId);
  const currentWeight=carryingWeight(equipment,classId,backgroundId);
@@ -74,47 +74,49 @@ export function CharacterStartingShop({draftId,equipment,classId,backgroundId,sc
  };
  return <section aria-label="Starting equipment shop" className="space-y-3 rounded-xl border border-gold/40 bg-ink/35 p-3">
   <div className="flex items-center justify-between gap-2">
-   <div><h5 className="font-semibold text-gold">Starting Equipment Shop</h5><p className="text-xs text-parchment/65">Full 2024 equipment catalog · starting GP only</p></div>
-   <button type="button" aria-expanded={open} onClick={()=>{setOpen(value=>!value);setError('');}} className="min-h-11 shrink-0 rounded-lg bg-gold px-3 py-2 text-sm font-semibold text-ink">{open?'Close Shop':'Browse Shop'}</button>
+   <div><h5 className="text-lg font-semibold text-gold">Starting Equipment</h5><p className="text-sm text-parchment/70">Full 2024 catalog</p></div>
+   <button type="button" aria-expanded={open} onClick={()=>{setOpen(value=>!value);setError('');}} className="min-h-12 shrink-0 rounded-lg bg-gold px-4 py-2 text-base font-semibold text-ink">{open?'Close':'Browse Shop'}</button>
   </div>
-  <p className="text-sm">Available: <strong>{formatFrontierPrice(funds)}</strong> · Carrying {currentWeight.toFixed(1)} / {cap} lb.</p>
+  <div className="grid grid-cols-2 gap-2 rounded-lg border border-gold/25 bg-panel p-3"><div><span className="block text-xs text-parchment/65">Available Gold</span><strong className="text-lg">{formatFrontierPrice(funds)}</strong></div><div><span className="block text-xs text-parchment/65">Carrying Weight</span><strong className="text-lg">{currentWeight.toFixed(1)} / {cap} lb.</strong></div></div>
   {Object.keys(equipment.purchases).length>0&&<div className="space-y-1">
    <p className="text-xs font-semibold text-parchment/80">Purchased for this character</p>
    {Object.entries(equipment.purchases).filter(([,n])=>n>0).map(([id,n])=><div key={id} className="flex items-center justify-between gap-2 text-xs"><span>{quantityLabel(n)} {ITEM_BY_ID[id]?.name??id}</span><button type="button" className="min-h-9 rounded border border-white/25 px-2" aria-label={'Refund one '+(ITEM_BY_ID[id]?.name??id)} onClick={()=>removePurchase(id)}>Refund 1</button></div>)}
   </div>}
   {open&&<div className="space-y-3 border-t border-gold/20 pt-3">
-   <div className="flex gap-2">
-    <input type="search" value={search} onChange={e=>{setSearch(e.target.value);setShown(24);}} placeholder="Search items" aria-label="Search starting equipment" className="min-w-0 flex-1 rounded-lg border border-white/25 bg-ink px-3 py-2 text-base"/>
-    <select value={sort} onChange={e=>{setSort(e.target.value as 'name'|'low'|'high');setShown(24);}} aria-label="Sort equipment" className="w-28 rounded-lg border border-white/25 bg-ink px-2 text-sm"><option value="name">Name</option><option value="low">Price ↑</option><option value="high">Price ↓</option></select>
+   <label className="block space-y-1"><span className="text-sm font-semibold">Find Equipment</span><input type="search" value={search} onChange={e=>{setSearch(e.target.value);setShown(12);}} placeholder="Search items…" aria-label="Search starting equipment" className="min-h-12 w-full rounded-lg border border-white/35 bg-ink px-3 py-2 text-base"/></label>
+   <div className="grid grid-cols-2 gap-3">
+    <label className="min-w-0 space-y-1"><span className="block text-xs text-parchment/70">Category</span><select value={category} onChange={e=>{setCategory(e.target.value);setShown(12);}} aria-label="Equipment category" className="min-h-12 w-full rounded-lg border border-white/35 bg-ink px-2 text-base">{categories.map(cat=><option key={cat} value={cat}>{cat}</option>)}</select></label>
+    <label className="min-w-0 space-y-1"><span className="block text-xs text-parchment/70">Sort By</span><select value={sort} onChange={e=>{setSort(e.target.value as 'name'|'low'|'high');setShown(12);}} aria-label="Sort equipment" className="min-h-12 w-full rounded-lg border border-white/35 bg-ink px-2 text-base"><option value="name">Name</option><option value="low">Lowest Price</option><option value="high">Highest Price</option></select></label>
    </div>
-   <div className="flex gap-2 overflow-x-auto pb-2" aria-label="Equipment categories">
-    {categories.map(cat=><button key={cat} type="button" aria-pressed={category===cat} onClick={()=>{setCategory(cat);setShown(24);}} className={'min-h-10 shrink-0 rounded-full border px-3 text-xs '+(category===cat?'border-gold bg-gold/20 text-gold':'border-white/20 text-parchment/80')}>{cat}</button>)}
-   </div>
-   <div className="space-y-1 rounded-lg border border-white/15 p-2" aria-label="Equipment shop inventory">
+   <div className="space-y-2" aria-label="Equipment shop inventory">
+    <p className="text-xs text-parchment/60">{lines.length} items · Showing {Math.min(shown,lines.length)}</p>
     {lines.length===0&&<p className="p-3 text-sm text-parchment/60">No matching equipment.</p>}
     {lines.slice(0,shown).map(item=>{
      const n=cart[item.id]??0;const contents=equipmentPackContents(item.id);
-     return <div key={item.id} className="space-y-1 border-b border-white/10 px-1 py-2 last:border-b-0">
-      <div className="flex items-center gap-2">
-       <div className="min-w-0 flex-1"><p className="text-sm font-medium">{item.name}</p><p className="text-xs text-parchment/60">{formatFrontierPrice(item.costCp)} · {item.weight} lb.{(equipment.purchases[item.id]??0)>0?' · Owned '+equipment.purchases[item.id]:''}</p></div>
-       <button type="button" className="min-h-10 w-10 rounded border border-white/25 text-xl" aria-label={'Remove '+item.name} disabled={!n} onClick={()=>setQty(item.id,-1)}>−</button>
-       <span className="w-5 text-center text-sm">{n}</span>
-       <button type="button" className="min-h-10 w-10 rounded border border-gold/50 text-xl text-gold" aria-label={'Add '+item.name} onClick={()=>setQty(item.id,1)}>+</button>
+     return <div key={item.id} className="space-y-3 rounded-lg border border-white/20 bg-panel/60 p-3">
+      <div className="min-w-0">
+       <p className="text-base font-semibold leading-snug">{item.name}</p>
+       <p className="mt-1 text-sm text-parchment/75"><span className="font-semibold text-gold">{formatFrontierPrice(item.costCp)}</span> · {item.weight} lb.{(equipment.purchases[item.id]??0)>0?' · Owned '+equipment.purchases[item.id]:''}</p>
+      </div>
+      <div className="flex items-center justify-end gap-3" role="group" aria-label={'Quantity for '+item.name}>
+       <button type="button" className="flex h-12 w-14 items-center justify-center rounded-lg border border-white/35 bg-ink text-2xl disabled:opacity-30" aria-label={'Remove '+item.name} disabled={!n} onClick={()=>setQty(item.id,-1)}>−</button>
+       <output className="min-w-8 text-center text-lg font-semibold tabular-nums" aria-label={'In cart: '+n}>{n}</output>
+       <button type="button" className="flex h-12 w-14 items-center justify-center rounded-lg border border-gold/75 bg-gold/15 text-2xl text-gold" aria-label={'Add '+item.name} onClick={()=>setQty(item.id,1)}>+</button>
       </div>
       {contents&&<details className="text-xs text-parchment/65"><summary className="cursor-pointer">Pack contents ({contents.length} types)</summary><p className="mt-1 leading-5">{contents.map(c=>c.quantity+' × '+c.item.name).join(', ')}</p></details>}
       {included.has(item.id)&&<p className="text-xs text-gold">Included through pack: {included.get(item.id)!.quantity}</p>}
      </div>;
     })}
-    {lines.length>shown&&<button type="button" className="mt-2 min-h-11 w-full rounded-lg border border-gold/40 px-3 text-sm text-gold" onClick={()=>setShown(n=>n+24)}>Show More ({lines.length-shown} remaining)</button>}
+    {lines.length>shown&&<button type="button" className="mt-2 min-h-11 w-full rounded-lg border border-gold/40 px-3 text-sm text-gold" onClick={()=>setShown(n=>n+12)}>Show More ({lines.length-shown} remaining)</button>}
    </div>
-   <div className="sticky bottom-0 z-10 space-y-2 rounded-lg border border-gold/30 bg-panel p-3">
+   <div className="space-y-3 rounded-lg border border-gold/50 bg-panel p-3" aria-label="Starting equipment cart">
     <div className="flex justify-between gap-2 text-sm"><strong>Cart: {selected.reduce((sum,[,n])=>sum+n,0)} items</strong><strong>{formatFrontierPrice(cartPrice)}</strong></div>
     <p className="text-xs text-parchment/70">After checkout: {formatFrontierPrice(Math.max(0,funds-cartPrice))} · Weight {(currentWeight+cartWeight).toFixed(1)} / {cap} lb.</p>
     {selected.length>0&&<details><summary className="cursor-pointer text-xs text-gold">Review cart</summary>{selected.map(([id,n])=><p key={id} className="text-xs">{n} × {entry(id)?.name} · {formatFrontierPrice((entry(id)?.costCp??0)*n)}</p>)}</details>}
     {cartPrice>funds&&<p role="status" className="text-xs text-amber-200">Insufficient starting GP.</p>}
     {currentWeight+cartWeight>cap&&<p role="status" className="text-xs text-amber-200">Over carrying capacity.</p>}
     {error&&<p role="alert" className="text-xs text-amber-200">{error}</p>}
-    <button type="button" onClick={checkout} disabled={!selected.length||cartPrice>funds||currentWeight+cartWeight>cap} className="min-h-11 w-full rounded-lg bg-gold px-3 py-2 font-semibold text-ink disabled:opacity-40">Purchase Equipment</button>
+    <button type="button" onClick={checkout} disabled={!selected.length||cartPrice>funds||currentWeight+cartWeight>cap} className="min-h-12 w-full rounded-lg bg-gold px-3 py-3 text-base font-semibold text-ink disabled:opacity-40">Purchase Equipment</button>
    </div>
   </div>}
  </section>;
