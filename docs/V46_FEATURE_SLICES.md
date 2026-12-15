@@ -26,8 +26,17 @@
 - Detailed source-by-source audit: docs/V46_RUN5_RULES_AUDIT.md.
 - Candidate 3eb80836dcbd381365e12b162baeec83191fcfc3 passed TypeScript/build, unit and all four Chromium iPhone shards (Actions 49599015725). This [deploy] release-metadata commit must itself pass exact-SHA release CI before alias assignment.
 
-## Next recommended scope
-Field-test the Rules breakdown on physical iPhone, then address any specific gaps where the engine does not yet persist enough numerical provenance. Expand deterministic recording only when warranted by confirmed test evidence; retain organic ongoing play.
+## Run 6 — Structured deterministic combat records (verified candidate)
+- Optional, backward-compatible `combatCalculations` snapshots persist up to 60 recent player-safe engine calculation events. Existing backups and campaigns retain schema compatibility; malformed new snapshots are rejected on import.
+- Classic combat attack/damage records, grapple/escape/shove saving throws, and Mind Sliver/Hideous Laughter spell saves use exact committed dice, bonuses, damage components, DCs and outcomes.
+- Imported/unified player attacks also persist *verified* submitted attack dice and final selected die/bonus; no guessed individual damage dice from aggregate damage, no concealed enemy AC or pending-reaction adjudication.
+- The existing collapsed Rules breakdown displays recent events. No mechanics, DM story, XP, purchases, inventory, classes, spells or approved iPhone layout have changed.
+- Source audit and explicit uncovered paths: `docs/V46_RUN6_CALCULATION_AUDIT.md`.
+- Release candidate `0b299209e6a402dcbbce955641f0ac00e6cf6d28` passed 1,523 unit tests, production TypeScript/build and all four Chromium iPhone shards (GitHub Actions 49605025638).
+- This is the release metadata commit marked [deploy]. Recheck this **exact** SHA's full CI and Vercel build before assigning the playtest alias.
+
+## Next recommended scope — Run 7
+Audit verified dice inputs for unified-combat damage, saving throws and class abilities that still record only aggregate totals. Add provenance for one confirmed gap at a time; do not reconstruct historical rolls or make the AI adjudicate mechanics.
 
 All initiatives are separate and must preserve previous mechanics, persisted campaigns and iPhone usability.
 
