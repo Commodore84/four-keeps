@@ -1,4 +1,4 @@
-import {useMemo,useState} from 'react';
+import {useEffect,useMemo,useState} from 'react';
 import {OFFICIAL_EQUIPMENT_2024} from '../game/officialEquipment2024';
 import {merchantCategory} from '../game/merchantCategories';
 import {equipmentPackContents,packCartContents} from '../game/equipmentPacks';
@@ -31,11 +31,19 @@ export function checkoutStartingEquipment(eq:EquipmentDraft,classId:string,backg
 }
 function quantityLabel(n:number){return n+' ×';}
 
-export function CharacterStartingShop({equipment,classId,backgroundId,scores,onChange}:{
- equipment:EquipmentDraft;classId:string;backgroundId:string;scores:Scores;onChange:(next:EquipmentDraft)=>void;
+export function CharacterStartingShop({draftId,equipment,classId,backgroundId,scores,onChange}:{
+ draftId:string;equipment:EquipmentDraft;classId:string;backgroundId:string;scores:Scores;onChange:(next:EquipmentDraft)=>void;
 }){
+ const cartKey='four-keeps:builder-cart:v1:'+draftId+':'+classId+':'+backgroundId+':'+equipment.classPackage+':'+equipment.backgroundPackage;
  const [open,setOpen]=useState(false);
- const [cart,setCart]=useState<Cart>({});
+ const [cart,setCart]=useState<Cart>(()=>{
+  try{
+   const parsed:unknown=JSON.parse(localStorage.getItem(cartKey)||'{}');
+   if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))return {};
+   return Object.fromEntries(Object.entries(parsed).filter(([id,n])=>!!entry(id)&&typeof n==='number'&&Number.isSafeInteger(n)&&n>0&&n<=999));
+  }catch{return {};}
+ });
+ useEffect(()=>{try{localStorage.setItem(cartKey,JSON.stringify(cart));}catch{/* Checkout still works without storage. */}},[cart,cartKey]);
  const [search,setSearch]=useState('');
  const [category,setCategory]=useState('All');
  const [sort,setSort]=useState<'name'|'low'|'high'>('name');
@@ -99,7 +107,7 @@ export function CharacterStartingShop({equipment,classId,backgroundId,scores,onC
     })}
     {lines.length>shown&&<button type="button" className="mt-2 min-h-11 w-full rounded-lg border border-gold/40 px-3 text-sm text-gold" onClick={()=>setShown(n=>n+24)}>Show More ({lines.length-shown} remaining)</button>}
    </div>
-   <div className="space-y-2 rounded-lg border border-gold/30 bg-panel p-3">
+   <div className="sticky bottom-0 z-10 space-y-2 rounded-lg border border-gold/30 bg-panel p-3">
     <div className="flex justify-between gap-2 text-sm"><strong>Cart: {selected.reduce((sum,[,n])=>sum+n,0)} items</strong><strong>{formatFrontierPrice(cartPrice)}</strong></div>
     <p className="text-xs text-parchment/70">After checkout: {formatFrontierPrice(Math.max(0,funds-cartPrice))} · Weight {(currentWeight+cartWeight).toFixed(1)} / {cap} lb.</p>
     {selected.length>0&&<details><summary className="cursor-pointer text-xs text-gold">Review cart</summary>{selected.map(([id,n])=><p key={id} className="text-xs">{n} × {entry(id)?.name} · {formatFrontierPrice((entry(id)?.costCp??0)*n)}</p>)}</details>}
