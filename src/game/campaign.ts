@@ -1,3 +1,4 @@
+import {appendCombatCalculation} from './combatCalculations';
 import {validateMerchantStores} from './cityMerchants';
 import {validOpeningOpportunities} from './openingOpportunities';
 import {validStoredDialogueSegments} from './dialogueSegments';
@@ -31,6 +32,8 @@ export type ClassicAdventureOpponent={id:string;name:string;hp:number;maxHp:numb
  rangedWeapon?:{name:string;bonus:number;damageDice:string;damageModifier:number;normalFeet:number;longFeet:number}};
 export interface JournalEntry { id: string; text: string; createdAt: string; kind: 'note' | 'system' | 'player' | 'dm';segments?:import('./dialogueSegments').DialogueSegment[] }
 export interface Campaign {
+  /** Recent deterministic calculations; optional for old campaigns and backups. */
+  combatCalculations?:import('./combatCalculations').CombatCalculation[];
   /** Disposable seed-tagged encounter generated through the normal DM combat bridge. */
   combatLab?:{environment:'warehouse-vermin'|'roadside-bandit'|'ruins-goblin-scouts';seed:string;createdAt:string;originCampaignId?:string;monsterIds?:import('./monsterCompendium').MonsterId[];difficulty?:'Low'|'Moderate'|'High'};
   healingPotionUseIds?:string[];
