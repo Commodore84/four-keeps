@@ -521,6 +521,7 @@ function Journal({ campaign }: { campaign: Campaign | null }) {
         <button type="button" onClick={()=>{setQuery('');setKind('All');setSearchOpen(false)}} className="text-xs text-gold">Clear and close</button>
       </div>}
     </div>
+    {campaign&&<RulesTransparency campaign={campaign}/>}
     {!campaign ? <p className="text-sm text-parchment/60">Create a campaign to begin your journal.</p> : section==='Bestiary' ? <div aria-label="Bestiary" className="space-y-2">
       {Object.values(campaign.monsterKnowledge??{}).filter(Boolean).length===0&&<p className="text-sm text-parchment/60">Creatures you encounter will be recorded here. Abilities appear only as you discover them.</p>}
       {Object.values(campaign.monsterKnowledge??{}).filter((entry):entry is NonNullable<typeof entry>=>Boolean(entry)).sort((a,b)=>a.monsterId.localeCompare(b.monsterId)).map(entry=>{
@@ -2721,7 +2722,6 @@ export function App() {
             </details>}
           </section>;
         })()}
-        {campaign&&activeView==='journal'&&<div className="mb-3"><RulesTransparency campaign={campaign}/></div>}
         {activeView==='development'?null:content[activeView]}
         {campaign&&activeView==='adventure'&&!sceneMode&&!campaign.merchantShopOpen&&<div className="mt-3"><RulesTransparency campaign={campaign}/></div>}
         {activeView==='adventure' && !!campaign?.questPayouts?.some(payout=>payout.status==='available') && !campaign.combat &&
