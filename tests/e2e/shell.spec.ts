@@ -2053,3 +2053,18 @@ test('DM-adjudicated time advances the visible watch and persists after reload',
  await page.getByRole('button',{name:'Continue Adventure'}).click();
  await expect(page.getByRole('region',{name:'Anchamida calendar'})).toContainText('Highsun');
 });
+
+
+test('iPhone campaign header uses crisp uncached vector castle without SVG blur',async({page})=>{
+ await page.goto('/four-keeps/');
+ const image=page.getByRole('heading',{name:'Four Keeps'}).locator('img');
+ await expect(image).toHaveAttribute('src','/four-keeps-emblem-crisp.svg');
+ await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Four Keeps'}).locator('img')).toHaveAttribute('src','/four-keeps-emblem-crisp.svg');
+ const response=await page.request.get('/four-keeps-emblem-crisp.svg');
+ expect(response.ok()).toBe(true);
+ const svg=await response.text();
+ expect(svg).toContain('viewBox="0 0 160 160"');
+ expect(svg).not.toMatch(/<filter\b|feGaussianBlur|drop-shadow|blur\(/i);
+ await expect.poll(async()=>page.getByRole('heading',{name:'Four Keeps'}).locator('img').evaluate((el:HTMLImageElement)=>el.naturalWidth)).toBeGreaterThan(0);
+});
