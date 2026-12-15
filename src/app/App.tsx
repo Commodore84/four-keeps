@@ -2721,8 +2721,9 @@ export function App() {
             </details>}
           </section>;
         })()}
+        {campaign&&activeView==='journal'&&<div className="mb-3"><RulesTransparency campaign={campaign}/></div>}
         {activeView==='development'?null:content[activeView]}
-        {campaign&&((activeView==='adventure'&&!sceneMode&&!campaign.merchantShopOpen)||(activeView==='journal'))&&<div className="mt-3"><RulesTransparency campaign={campaign}/></div>}
+        {campaign&&activeView==='adventure'&&!sceneMode&&!campaign.merchantShopOpen&&<div className="mt-3"><RulesTransparency campaign={campaign}/></div>}
         {activeView==='adventure' && !!campaign?.questPayouts?.some(payout=>payout.status==='available') && !campaign.combat &&
           <div aria-label="Earned quest rewards" className="mt-3 rounded-xl border border-gold/50 bg-panel p-3 space-y-2">
             <p className="text-sm font-semibold text-gold">Completed work · payment due</p>
