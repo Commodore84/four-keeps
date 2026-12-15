@@ -23,7 +23,7 @@ describe('preference-aware existing recommendations',()=>{
  it('responds to changed saved preferences without changing equipment or loot',()=>{
   const c=newCampaign('test');c.characterBuild={id:'x',playstyle:{interests:['Mysteries'],ambitions:'',tone:'balanced',boundaries:''}} as typeof c.characterBuild;
   expect(personalizeRecommendation(c,'Rope',base,'equipment')).toEqual(base);
-  c.characterBuild.playstyle={interests:['Exploration'],ambitions:'',tone:'balanced',boundaries:''};
+  c.characterBuild!.playstyle={interests:['Exploration'],ambitions:'',tone:'balanced',boundaries:''};
   expect(personalizeRecommendation(c,'Rope',base,'equipment')?.stars).toBe(2);
  });
 });
