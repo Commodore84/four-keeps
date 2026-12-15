@@ -321,6 +321,12 @@ export function CharacterCreator({onBeginAdventure,initialCharacterId,initialSte
             <p className="text-xs text-parchment/75">These suggestions reuse the existing equipment and magic-item ratings. Changing preferences or earlier choices recalculates the list; nothing is purchased, equipped, or added to your wish list automatically.</p>
             <div className="space-y-2">{preview.equipment.map(item=><div key={item.id} className="rounded border border-white/15 p-2"><strong>{item.name} · {item.stars}/3</strong><p>{item.reason}</p><p className="text-xs text-gold">{item.availability}</p></div>)}</div>
             <div className="flex flex-wrap gap-2"><button type="button" onClick={()=>update({step:'equipment'})} className="rounded border border-gold/40 px-3 py-2">Review equipment &amp; shop</button><button type="button" onClick={()=>update({step:'spells'})} className="rounded border border-white/25 px-3 py-2">Review spells &amp; features</button></div>
+            <section aria-label="Future-level alignment" className="space-y-1 rounded border border-white/15 p-2">
+             <h6 className="font-semibold">Future-level plan</h6>
+             {preview.planned.length?preview.planned.map(entry=><p key={entry.level} className="text-xs">Level {entry.level}: {entry.choice}{entry.changes.length?' · '+entry.changes.join(', '):''}</p>):<p className="text-xs text-parchment/70">No optional level milestones selected yet. Review your future-level plan after considering these goals.</p>}
+             <p className="text-xs text-parchment/70">Planned choices are provisional and must still meet level-up prerequisites.</p>
+             <button type="button" onClick={()=>update({step:'forecast'})} className="rounded border border-gold/40 px-3 py-2">Review future levels</button>
+            </section>
             <h6 className="font-semibold">Magic-item goals</h6>
             <div className="space-y-2">{preview.magic.map(item=><div key={item.id} className="rounded border border-white/15 p-2"><strong>{item.name} · {item.stars}/3</strong><p>{item.reason}</p><p className="text-xs text-gold">{item.availability}</p></div>)}</div>
             <div className="flex flex-wrap gap-2"><button type="button" onClick={()=>update({step:'forecast'})} className="rounded border border-white/25 px-3 py-2">Review future levels</button><button type="button" onClick={()=>update({step:'playstyle'})} className="rounded border border-white/25 px-3 py-2">Edit ambitions</button></div>
