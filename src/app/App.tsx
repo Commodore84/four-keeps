@@ -1220,7 +1220,9 @@ export function App() {
       setCampaign(next);
       setCampaigns(items=>items.map(item=>item.id===next.id?next:item));
       setDraft('');
-      await sendToDM(next,undefined,true);
+      // The composer still holds the clarification in this render. Always resume the
+      // original pending action ID, passing its saved message explicitly.
+      await sendToDM(next,next.pendingAdventureAction!.message,true);
     }catch(error){setNotice('Could not save your reply: '+String(error));}
     finally{setSaving(false);}
   }
