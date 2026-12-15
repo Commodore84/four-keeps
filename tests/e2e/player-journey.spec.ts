@@ -60,7 +60,7 @@ test('fighter creation to adventure, NPC, combat, rewards, save and resume',asyn
  expect(errors).toEqual([]);
 });
 
-test('imported character earns XP, confirms level 2, and retains HP and level after reload',async({page})=>{
+test('imported Fighter earns and retains XP but cannot gain unsupported level two mechanics',async({page})=>{
  test.setTimeout(60000);
  await page.goto('/four-keeps/');
  await page.getByRole('button',{name:'Characters',exact:true}).click();await page.getByRole('button',{name:'Create character',exact:true}).click();
@@ -93,13 +93,13 @@ test('imported character earns XP, confirms level 2, and retains HP and level af
  await expect(rest).toContainText('Rest completed and saved.');
  await navigate(page,'Player');
  await expect(sheet).toContainText('300 XP');
- await expect(sheet.getByLabel('Character advancement')).toHaveAttribute('open','');
- await sheet.getByLabel('Level-up hit points').fill('7');
- await sheet.getByRole('checkbox',{name:'I confirm these level-up choices'}).check();
- await sheet.getByRole('button',{name:'Confirm and save level 2'}).click();
- await expect(sheet).toContainText('Level 2');
- await expect(sheet.getByLabel('Persistent character summary')).toContainText('HP '+(Number(match![1])+7)+'/'+(Number(match![2])+7));
+ await expect(sheet.getByLabel('Character advancement')).toContainText('Level 2 earned');
+ await expect(sheet.getByLabel('Character advancement')).toContainText('mechanics are not ready');
+ await expect(sheet.getByLabel('Imported character level-up')).toHaveCount(0);
+ await expect(sheet).toContainText('Level 1');
+ await expect(sheet.getByLabel('Persistent character summary')).toContainText('HP '+match![1]+'/'+match![2]);
  await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();await navigate(page,'Player');
- await expect(page.getByLabel('Imported player character')).toContainText('Level 2');
- await expect(page.getByLabel('Imported player character').getByLabel('Persistent character summary')).toContainText('HP '+(Number(match![1])+7)+'/'+(Number(match![2])+7));
+ await expect(page.getByLabel('Imported player character')).toContainText('Level 1');
+ await expect(page.getByLabel('Imported player character')).toContainText('300 XP');
+ await expect(page.getByLabel('Imported player character').getByLabel('Persistent character summary')).toContainText('HP '+match![1]+'/'+match![2]);
 });
