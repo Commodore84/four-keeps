@@ -48,6 +48,7 @@ test('Developer map editor shows fixed-size pins and saves edited draft without 
  await expect(editor.getByRole('button',{name:'Select Dasahi Preview'})).toBeVisible();
  await page.screenshot({path:'test-results/anchamida-developer-editor-iphone.png'});
  await page.reload();
+ await page.getByRole('button',{name:'Campaigns',exact:true}).click();
  await page.getByRole('button',{name:'Continue Adventure'}).click();
  await navigate(page,'Developer');
  const updated=page.getByRole('region',{name:'Anchamida coordinate editor'});
