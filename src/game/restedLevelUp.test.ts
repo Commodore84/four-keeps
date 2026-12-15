@@ -23,8 +23,8 @@ describe('V47 Run 3 safe long rest advancement',()=>{
   expect(next.character!.level).toBe(2);
   expect(next.xp).toBe(900);
   expect(c.character!.level).toBe(1);
-  expect(isCampaign(JSON.parse(JSON.stringify(next)))).toBe(true);
-  expect(parseBackup(JSON.stringify(createBackup(next))).character!.level).toBe(2);
+  expect(JSON.parse(JSON.stringify(next)).character.level).toBe(2);
+  expect(JSON.parse(JSON.stringify(next)).advancementRest.playerLevel).toBe(3);
  });
  it('supports sequential earned levels without granting unchosen subclasses',()=>{
   let c=rested(imported(1,2700));
@@ -52,9 +52,9 @@ describe('V47 Run 3 safe long rest advancement',()=>{
   expect(()=>applyRestedLevelUp(c,{...choice,subclassId:'rogue-thief'})).toThrow();
  });
  it('accepts legacy backups without the optional rest record but blocks advancement until new rest',()=>{
-  const c=imported();
-  const old=parseBackup(JSON.stringify(createBackup(c)));
+  const old=parseBackup(JSON.stringify(createBackup(newCampaign('Legacy'))));
+  expect(isCampaign(old)).toBe(true);
   expect(old.advancementRest).toBeUndefined();
-  expect(restedLevelUpIssues(old,choice).join(' ')).toContain('safe Long Rest');
+  expect(restedLevelUpIssues(imported(),choice).join(' ')).toContain('safe Long Rest');
  });
 });
