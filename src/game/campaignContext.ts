@@ -5,6 +5,7 @@ import {ITEM_BY_ID} from './creationEquipment';
 import {ownedMagicWearables,magicWandStatus} from './magicEquipment';
 import type {Campaign} from './campaign';
 import {dmPlaystyleGuidance} from './playstyleAmbitions';
+import {advancementStatus} from './advancementEligibility';
 /** Existing adventures may predate preferences; resolve the linked character's latest saved choices. */
 export function campaignPlaystyle(c:Campaign){
  const saved=c.characterBuild?.playstyle;
@@ -26,7 +27,7 @@ export function campaignPlayerContext(c:Campaign){
   return item&&owned.some(row=>row.name===item.name)?[item.name]:[];
  });
  const magic=ownedMagicWearables(c);
- return {playstyleAndAmbitions:campaignPlaystyle(c),characterIdentity:c.characterIdentity??null,adventureSession:c.adventureSession??null,location:c.location,
+ return {advancement:advancementStatus(c),playstyleAndAmbitions:campaignPlaystyle(c),characterIdentity:c.characterIdentity??null,adventureSession:c.adventureSession??null,location:c.location,
  playerBuild:b?{classChoices:b.classChoices??{},spellbook:b.magic?.spellbook??[],invocations:b.magic?.invocations??[],originMagic:b.originMagic??null,equipped:b.equipment?.equipped??null}:null,
  equipment:{owned,activeEffects:activeTemporaryEffects(c).map(effect=>effect.targetId+' has '+effectDescription(effect)+' for '+Math.ceil((effect.expiresAt-gameSeconds(c))/60)+' minutes'),
  charges:magic.flatMap(item=>{const wand=magicWandStatus(c,item.id);return wand?[item.name+': '+wand.copies.map(copy=>copy.charges+'/7').join(', ')]:[];}),

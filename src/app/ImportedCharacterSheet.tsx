@@ -10,6 +10,7 @@ import {armorEffects} from '../game/armorEffects';
 import {formatFrontierPrice,walletCopper} from '../game/frontierShop';
 import {SPELLS,SPELL_BY_ID,WIZARD_LEVEL2_SPELLS} from '../game/creationMagic';
 import {awardExperience,xpThresholds} from '../game/campaign';
+import {advancementStatus} from '../game/advancementEligibility';
 import {skillAbility,skillModifier,type Skill} from '../game/checks';
 import {useState,type ReactNode} from 'react';
 import {applyImportedLevelUp,importedLevelUpIssues,type ImportedLevelChoice} from '../game/importedLevelUp';
@@ -333,6 +334,7 @@ export function ImportedCharacterSheet({campaign,saving,onChange,consumables,all
  const [hpGain,setHpGain]=useState(5),[subclassId,setSubclassId]=useState(''),[arcaneCantrips,setArcaneCantrips]=useState<string[]>([]),[arcaneSpells,setArcaneSpells]=useState<string[]>([]),[warlockInvocations,setWarlockInvocations]=useState<string[]>([]),[warlockSpell,setWarlockSpell]=useState(''),[wizardBook,setWizardBook]=useState<string[]>([]),[wizardPrepared,setWizardPrepared]=useState<string[]>([]),[wizardPortents,setWizardPortents]=useState<string[]>(['','']),[featPlan,setFeatPlan]=useState(''),[legacyApproved,setLegacyApproved]=useState(false),[firstASI,setFirstASI]=useState<Ability>('Dex'),[secondASI,setSecondASI]=useState<Ability>('Dex'),[featAbility,setFeatAbility]=useState<Ability>('Dex'),[skillProficiency,setSkillProficiency]=useState<Skill>('Acrobatics'),[skillExpertise,setSkillExpertise]=useState<Skill>('Acrobatics'),[rogueExpertise,setRogueExpertise]=useState<Skill[]>([]),[confirmed,setConfirmed]=useState(false),[error,setError]=useState(''),[xpAmount,setXpAmount]=useState(0),[xpReason,setXpReason]=useState('');
  const [activeSection,setActiveSection]=useState<'Character'|'Combat'|'Equipment'|'Features & Spells'>('Character');
   const signed=(value:number)=>value>=0?'+'+value:String(value);
+ const advancement=advancementStatus(campaign);
  const nextLevel=(c.level??1)+1;
  const choice:ImportedLevelChoice={hpGain,subclassId,arcaneCantrips,arcaneSpells,warlockInvocations,warlockSpells:warlockSpell?[warlockSpell]:[],wizardBookSpells:wizardBook,wizardPrepared,wizardPortents:nextLevel===3&&identity.classId==='wizard'?wizardPortents.map(Number):[],featPlan,featAbility,legacyApproved,skillProficiency,skillExpertise,rogueExpertise,abilityIncreases:featPlan==='Ability Score Improvement'?{[firstASI]:firstASI===secondASI?2:1,...(firstASI===secondASI?{}:{[secondASI]:1})}:undefined,confirm:confirmed};
  const issues=importedLevelUpIssues(campaign,choice);
@@ -351,6 +353,8 @@ export function ImportedCharacterSheet({campaign,saving,onChange,consumables,all
  <div className="flex justify-between text-xs"><span>Level {c.level??1} Progress</span><span className="tabular-nums">{campaign.xp??0} / {(c.level??1)>=20?'MAX':xpThresholds[Math.min(c.level??1,19)]} XP</span></div>
  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-gold" style={{width:(c.level??1)>=20?'100%':Math.min(100,Math.max(0,100*((campaign.xp??0)-(xpThresholds[Math.max(0,(c.level??1)-1)]??0))/Math.max(1,xpThresholds[Math.min(c.level??1,19)]-(xpThresholds[Math.max(0,(c.level??1)-1)]??0))))+'%'}}/></div>
  </div>
+ {advancement.eligible&&<section aria-label="Advancement eligibility" className="rounded-lg border border-gold/40 p-3 text-sm"><strong>Level {advancement.target} earned</strong><p>{advancement.rested?'Safe long rest recorded. Review advancement choices when supported.':'Complete a safe long rest to unlock advancement review.'}</p><p className="text-xs opacity-70">No abilities are granted automatically.</p></section>}
+ {advancement.allies.some(a=>a.target>a.level)&&<section aria-label="Companion advancement eligibility" className="rounded-lg border border-gold/30 p-3 text-xs">{advancement.allies.filter(a=>a.target>a.level).map(a=><p key={a.id}>{a.name}: level {a.target} eligible{a.rested?' · safe rest recorded':' · awaiting safe rest'}. Companion class mechanics above level 3 remain unsupported.</p>)}</section>}
  <div id="player-identity" aria-label="Character identity" className="rounded-lg border border-white/15 px-2.5 py-2 text-sm text-parchment/80">Background: {background?.name??identity.backgroundId} · Lineage: {lineage?.name??species?.name??identity.speciesId}</div>
 
  <details className="rounded-lg border border-white/15 px-2.5 py-2" aria-label="Character details"><summary className="cursor-pointer text-sm font-semibold">Character Details</summary><div className="space-y-1 pt-2 text-sm"><p>Background: {identity.backgroundId} · Lineage: {identity.lineageId??identity.speciesId}</p>{identity.pronouns&&<p>Pronouns: {identity.pronouns}</p>}{identity.appearance&&<p>Appearance: {identity.appearance}</p>}{identity.personality&&<p>Personality: {identity.personality}</p>}{identity.backstory&&<p>Backstory: {identity.backstory}</p>}</div></details>

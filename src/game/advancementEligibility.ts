@@ -1,0 +1,30 @@
+import type {Campaign} from './campaign';
+import {xpThresholds} from './campaign';
+/** Earned levels never mutate mechanics or apply advancement. */
+export function eligibleLevel(xp:number):number{
+ if(!Number.isSafeInteger(xp)||xp<0)return 1;
+ for(let n=xpThresholds.length;n>=2;n--)if(xp>=xpThresholds[n-1])return n;
+ return 1;
+}
+export function advancementStatus(c:Campaign){
+ const level=c.character?.level??1, target=eligibleLevel(c.xp??0);
+ return {level,target,eligible:target>level,rested:target>level&&(c.advancementRest?.playerLevel??0)>level,
+  allies:(c.partyAllies??[]).filter(a=>a.classId).map(a=>({
+   id:a.id,name:a.name,level:a.level??1,target:eligibleLevel(a.xp??0),
+   rested:eligibleLevel(a.xp??0)>(a.level??1)&&!!c.advancementRest?.allyIds.includes(a.id)
+  }))};
+}
+export function recordAdvancementRest(c:Campaign,minutes:number):Campaign{
+ if(!Number.isSafeInteger(minutes)||minutes<0)throw Error('Invalid rest clock');
+ return {...c,advancementRest:{completedAt:minutes,
+  playerLevel:eligibleLevel(c.xp??0),
+  allyIds:(c.partyAllies??[]).filter(a=>a.active&&a.classId&&eligibleLevel(a.xp??0)>(a.level??1)).map(a=>a.id)}};
+}
+export function validAdvancementRest(v:unknown):boolean{
+ if(v===undefined)return true;
+ if(!v||typeof v!=='object'||Array.isArray(v))return false;
+ const x=v as {completedAt?:unknown;playerLevel?:unknown;allyIds?:unknown};
+ return Number.isSafeInteger(x.completedAt)&&Number(x.completedAt)>=0&&Number.isInteger(x.playerLevel)&&
+ Number(x.playerLevel)>=1&&Number(x.playerLevel)<=20&&Array.isArray(x.allyIds)&&x.allyIds.length<=3&&
+ x.allyIds.every((id:unknown)=>typeof id==='string'&&/^ally-[a-z0-9]{5,16}$/.test(id))&&new Set(x.allyIds).size===x.allyIds.length;
+}

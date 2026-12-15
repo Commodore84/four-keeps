@@ -29,6 +29,7 @@ export function setPartyAllyTemperament(campaign:Campaign,id:string,mode:PartyTe
 }
 export interface PartyAlly{
  id:string;name:string;profile:PartyAllyProfile;classId?:NpcClassId;level?:number;subclassId?:NpcSubclassId;resourceUsed?:Partial<Record<NpcClassResource,number>>;preferredRole?:PartyRole;temperamentMode?:PartyTemperamentMode;temperament?:PartyTemperament;active:boolean;
+ /** XP earned while actively adventuring with the party. */ xp?:number;
  currentHp:number;maxHp:number;joinedAt:string;
 }
 const profiles=['guard','scout','bandit'];
@@ -44,6 +45,7 @@ const valid=(a:unknown):a is PartyAlly=>{
   (v.temperamentMode===undefined||v.temperamentMode==='dm'||v.temperamentMode==='custom')&&
   (v.temperament===undefined||validPartyTemperament(v.temperament))&&
   (v.temperamentMode!=='custom'||validPartyTemperament(v.temperament))&&
+  (v.xp===undefined||(Number.isSafeInteger(v.xp)&&v.xp>=0))&&
   typeof v.active==='boolean'&&
   Number.isInteger(v.maxHp)&&v.maxHp===(v.classId?npcLevelHp(v.classId,v.level!)+(v.subclassId==='draconic'?3:0):(TACTICAL_PROFILES as Record<string,{hp:number}>)[v.profile]?.hp)&&
   Number.isInteger(v.currentHp)&&v.currentHp>=0&&v.currentHp<=v.maxHp&&
@@ -69,7 +71,7 @@ export function recruitPartyAlly(campaign:Campaign,ally:{
  const maxHp=(TACTICAL_PROFILES as Record<string,{hp:number}>)[profile].hp;
  const candidate={id:ally.id,name:ally.name.trim(),profile,
   ...(ally.classId?{classId:ally.classId,level:1,resourceUsed:{}}:{}),
-  active:true,currentHp:maxHp,maxHp,joinedAt:now};
+  xp:0,active:true,currentHp:maxHp,maxHp,joinedAt:now};
  if(!valid(candidate)||!validPartyAllies([...party,candidate]))throw Error('Recruitment requires a unique name, verified NPC profile and an open party slot.');
  // A consented companion is a real, stable world NPC. Preserve an existing
  // character record (including history and relationships); create only if absent.
