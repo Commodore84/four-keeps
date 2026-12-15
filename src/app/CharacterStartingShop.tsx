@@ -1,4 +1,5 @@
 import {useMemo,useState} from 'react';
+import type {CharacterDraft} from './CharacterCreator';
 import {MerchantShop} from './MerchantShop';
 import {newCampaign} from '../game/campaign';
 import {CLASS_PACKAGES,BACKGROUND_PACKAGES,inventory,remainingCp,carryingCapacity,carryingWeight,type EquipmentDraft} from '../game/creationEquipment';
@@ -28,8 +29,8 @@ import {OFFICIAL_EQUIPMENT_2024} from '../game/officialEquipment2024';
 /** Full-screen reuse of the in-game merchant UI, not an independent shop.
  * Its only difference is the wallet and checkout destination (character draft).
  */
-export function CharacterStartingShop({draftId,equipment,classId,backgroundId,scores,onChange}:{
- draftId:string;equipment:EquipmentDraft;classId:string;backgroundId:string;scores:Scores;onChange:(next:EquipmentDraft)=>void;
+export function CharacterStartingShop({draftId,equipment,classId,backgroundId,scores,draft,onChange}:{
+ draftId:string;equipment:EquipmentDraft;classId:string;backgroundId:string;scores:Scores;draft?:CharacterDraft;onChange:(next:EquipmentDraft)=>void;
 }){
  const [open,setOpen]=useState(false);
  const funds=remainingCp(equipment,classId,backgroundId);
@@ -41,9 +42,10 @@ export function CharacterStartingShop({draftId,equipment,classId,backgroundId,sc
   const currency={PP:0,GP:Math.floor(funds/100),EP:0,SP:Math.floor(funds%100/10),CP:funds%10};
   const lowerScores={str:scores.Str,dex:scores.Dex,con:scores.Con,int:scores.Int,wis:scores.Wis,cha:scores.Cha};
   return {...base,location:'Starting Equipment',merchantShopType:'general' as const,
+   ...(draft?{characterBuild:draft,characterIdentity:{name:draft.identity.name||'Your character',speciesId:draft.selections.speciesId??'',backgroundId:draft.selections.backgroundId??'',classId,draftId:draft.id,pronouns:draft.identity.pronouns,appearance:draft.identity.appearance,personality:draft.identity.personality,backstory:draft.identity.backstory}}:{}),
    character:{...base.character!,classId,scores:lowerScores},
-   inventoryLedger:{currency,gear:[]}};
- },[draftId,classId,funds,scores.Str,scores.Dex,scores.Con,scores.Int,scores.Wis,scores.Cha]);
+   inventoryLedger:{currency,gear:Object.entries(owned).flatMap(([id,quantity])=>{const item=ITEM_BY_ID[id];return item&&quantity>0?[{name:item.name,quantity}]:[];})}};
+ },[draftId,classId,funds,draft,owned,scores.Str,scores.Dex,scores.Con,scores.Int,scores.Wis,scores.Cha]);
  const checkout=(lines:{itemId:string;quantity:number}[])=>{
   const cart=Object.fromEntries(lines.map(line=>[line.itemId,line.quantity]));
   onChange(checkoutStartingEquipment(equipment,classId,backgroundId,cart));
@@ -56,7 +58,7 @@ export function CharacterStartingShop({draftId,equipment,classId,backgroundId,sc
   {open&&<div className="fixed inset-0 z-[100] flex flex-col bg-ink px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-[max(0.5rem,env(safe-area-inset-top))]" role="dialog" aria-modal="true" aria-label="Starting equipment store">
    <MerchantShop campaign={campaign} saving={false} onClose={()=>setOpen(false)}
     onPrepare={async()=>{}} onRevise={async()=>{}} onSettle={async()=>{}} onDiscuss={async()=>{}} onSupplyChange={()=>{}}
-    showDmRecommendations={false}
+    showDmRecommendations={true}
     startingShop={{fundsCp:funds,owned,weight,capacity,onCheckout:checkout}}/>
   </div>}
  </section>;
