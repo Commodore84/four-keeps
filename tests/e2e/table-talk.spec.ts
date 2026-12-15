@@ -63,6 +63,7 @@ test('Table is a separate persistent out-of-character conversation with the same
  await navigate('Table');
  await expect(page.getByText('You can discuss the approach before taking action.')).toBeVisible();
  await page.reload();
+ await page.getByRole('button',{name:'Campaigns',exact:true}).click();
  await page.getByRole('button',{name:/Continue Adventure/}).click();
  await navigate('Table');
  await expect(page.getByText('Scout the entrance before advancing')).toBeVisible();
