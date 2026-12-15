@@ -28,11 +28,11 @@ test('iPhone starting-equipment shop saves cart purchases into the character dra
  await expect(page.getByRole('button',{name:'Purchase Starting Equipment'})).toBeEnabled();
  await page.getByRole('button',{name:'Purchase Starting Equipment'}).click();
  await page.getByRole('button',{name:'Back to Builder'}).click();
- await expect(page.getByText('2 × Dagger')).toBeVisible();
+ await expect(page.getByText('2 × Dagger',{exact:true})).toBeVisible();
  const persisted=await page.evaluate(()=>JSON.parse(localStorage.getItem('four-keeps-character-drafts-v1')||'[]')[0].selections.equipment.purchases);
  expect(persisted.dagger).toBe(2);
  await page.reload();
  await page.getByRole('button',{name:'Characters',exact:true}).click();
  await page.getByRole('button',{name:/Shop Hero/}).click();
- await expect(page.getByText('2 × Dagger')).toBeVisible();
+ await expect(page.getByText('2 × Dagger',{exact:true})).toBeVisible();
 });
