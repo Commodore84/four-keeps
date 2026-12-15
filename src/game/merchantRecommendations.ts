@@ -1,3 +1,4 @@
+import {personalizeRecommendation} from './personalizedRecommendations';
 import type {Campaign} from './campaign';
 import {classSummary} from './creationClasses';
 import {merchantPurchaseStep} from './frontierShop';
@@ -7,7 +8,7 @@ type ShopItem={id:string;name:string;category:string;costCp:number;armorGroup?:s
 const known=(value:string)=>value.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 
 /** Non-binding suggestions derived from the saved character and equipment, never from purchases in progress. */
-export function equipmentRecommendation(campaign:Campaign,item:ShopItem,stock:number):EquipmentRecommendation|null {
+function baseEquipmentRecommendation(campaign:Campaign,item:ShopItem,stock:number):EquipmentRecommendation|null {
  if(stock<merchantPurchaseStep(item.id)||!campaign.characterIdentity||!campaign.character)return null;
  const identity=campaign.characterIdentity, cls=identity.classId.toLowerCase();
  const owned=(campaign.inventoryLedger?.gear??[]).find(g=>known(g.name)===known(item.name))?.quantity??0;
@@ -97,4 +98,8 @@ export function equipmentRecommendation(campaign:Campaign,item:ShopItem,stock:nu
  if(name.includes('rations'))return owned<3?rating(2,'Food is worth stocking for travel when dependable supplies are uncertain.'):null;
  if(name.includes('waterskin'))return owned===0?rating(2,'Carrying drinking water is useful for travel away from settlements.'):null;
  return null;
+}
+
+export function equipmentRecommendation(campaign:Campaign,item:ShopItem,stock:number):EquipmentRecommendation|null {
+ return personalizeRecommendation(campaign,item.name,baseEquipmentRecommendation(campaign,item,stock),'equipment');
 }
