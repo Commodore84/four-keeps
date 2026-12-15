@@ -19,8 +19,9 @@ import { ABILITIES, STANDARD_ARRAY, POINT_COSTS, POINT_BUY_START, changePointBuy
 import { CLASSES, classChoices, classSummary, reconcileChoices, setChoice, spellcastingAtLevel, validateClassAgainstBackground, type ChoiceSelections, type ChoiceDefinition } from '../game/creationClasses';
 import { availableSpecies, availableBackgrounds, validateOrigins, originBenefits, resolveBackground, DEFAULT_CUSTOM_BACKGROUND, ALL_SKILLS, CUSTOM_TOOLS, CUSTOM_FEATS, requiredSkillReplacements, validateSkillReplacements, isDuplicateTool, validateToolReplacement, type CustomBackground } from '../game/creationOrigins';
 import { useEffect, useState } from 'react';
+import {PLAYSTYLE_INTERESTS,emptyPlaystyleAmbitions,normalizePlaystyleAmbitions,type PlaystyleAmbitions} from '../game/playstyleAmbitions';
 
-export type CreationStep = 'identity'|'origins'|'class'|'abilities'|'equipment'|'spells'|'review'|'forecast';
+export type CreationStep = 'identity'|'origins'|'class'|'abilities'|'equipment'|'spells'|'review'|'forecast'|'playstyle';
 export interface CharacterDraft {
   schemaVersion: 1;
   id: string;
@@ -30,6 +31,7 @@ export interface CharacterDraft {
   identity: { name: string; pronouns: string; appearance: string; personality: string; backstory: string; portrait: null|string };
   selections: { speciesId?: string; speciesSkill?:string; lineageId?: string; backgroundId?: string; classId?: string; classChoices?: ChoiceSelections; abilities?: AbilityDraft; equipment?: EquipmentDraft; magic?: MagicDraft; originMagic?: OriginMagicDraft; featProficiencies?:string[]; customBackground?:CustomBackground; skillReplacements?:Record<string,string>; toolReplacement?:string };
   forecast?: AdvancementForecast;
+  playstyle?: PlaystyleAmbitions;
   createdAt: string;
   updatedAt: string;
 }
@@ -43,7 +45,7 @@ export function characterDraftDisplayLabel(draft:CharacterDraft):string {
 export const CREATION_STEPS: {id:CreationStep;label:string}[] = [
   {id:'class',label:'Class'}, {id:'abilities',label:'Abilities'},
   {id:'origins',label:'Origins'}, {id:'equipment',label:'Equipment'},
-  {id:'spells',label:'Spells & Features'}, {id:'identity',label:'Identity'}, {id:'forecast',label:'Future Levels'}, {id:'review',label:'Review'}
+  {id:'spells',label:'Spells & Features'}, {id:'identity',label:'Identity'}, {id:'forecast',label:'Future Levels'}, {id:'playstyle',label:'Playstyle & Ambitions'}, {id:'review',label:'Review'}
 ];
 const TOOL_DESCRIPTIONS:Record<string,string>={
  "Thieves' Tools":"Open locks and disarm traps with specialized instruments.",
@@ -73,7 +75,7 @@ export function createCharacterDraft():CharacterDraft {
   const now=new Date().toISOString();
   return {schemaVersion:1,id:crypto.randomUUID(),status:'draft',rules:{edition:'2024',allowCompatibleLegacy:true},step:'class',
     identity:{name:'',pronouns:'',appearance:'',personality:'',backstory:'',portrait:null},
-    selections:{},createdAt:now,updatedAt:now};
+    selections:{},playstyle:emptyPlaystyleAmbitions(),createdAt:now,updatedAt:now};
 }
 export function readCharacterDrafts():CharacterDraft[] {
   try {
@@ -130,6 +132,7 @@ export function CharacterCreator({onBeginAdventure}:{onBeginAdventure?:(draftId:
     if(!draft)return;
     update({rules:{...draft.rules,allowCompatibleLegacy}});
   }
+  function updatePlaystyle(patch:Partial<PlaystyleAmbitions>){if(draft)update({playstyle:normalizePlaystyleAmbitions({...draft.playstyle,...patch})});}
   function updateIdentity(field:keyof CharacterDraft['identity'],value:string){
     if(!draft)return;
     update({identity:{...draft.identity,[field]:value}});
@@ -151,7 +154,7 @@ export function CharacterCreator({onBeginAdventure}:{onBeginAdventure?:(draftId:
         <p className="text-sm text-parchment/65">Tell us about your adventurer. Only the name is required.</p>
         {(['name','pronouns','appearance','personality','backstory'] as const).map(field=><label key={field} className="block space-y-1"><span className="block text-sm capitalize">{field}{field==='name'?' *':''}</span>{field==='name'||field==='pronouns'?<input className="w-full rounded-lg border border-white/20 bg-ink p-2" value={draft.identity[field]} onChange={e=>updateIdentity(field,e.target.value)}/>:<textarea className="w-full rounded-lg border border-white/20 bg-ink p-2" rows={2} value={draft.identity[field]} onChange={e=>updateIdentity(field,e.target.value)}/>}</label>)}
         <p className="text-xs text-parchment/60">Portrait and guided AI interview will be added in a later milestone.</p>
-        <button type="button" disabled={validateIdentity(draft).length>0} onClick={()=>update({step:'forecast'})} className="rounded-lg bg-gold px-4 py-2 font-semibold text-ink disabled:opacity-40">Continue to future levels</button><button type="button" disabled={validateIdentity(draft).length>0} onClick={()=>update({step:'review'})} className="rounded-lg border border-white/25 px-4 py-2 disabled:opacity-40">Skip future levels and review</button>
+        <button type="button" disabled={validateIdentity(draft).length>0} onClick={()=>update({step:'forecast'})} className="rounded-lg bg-gold px-4 py-2 font-semibold text-ink disabled:opacity-40">Continue to future levels</button><button type="button" disabled={validateIdentity(draft).length>0} onClick={()=>update({step:'playstyle'})} className="rounded-lg border border-white/25 px-4 py-2 disabled:opacity-40">Skip future levels</button>
       </div>:draft.step==="origins"?<div className="space-y-4" aria-label="Origins selection">
         <h4 className="font-serif text-lg">Species & Background</h4>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.rules.allowCompatibleLegacy} onChange={e=>updateRules(e.target.checked)}/>Allow compatible legacy rules</label>
@@ -295,6 +298,13 @@ export function CharacterCreator({onBeginAdventure}:{onBeginAdventure?:(draftId:
             {errors.length?<p role="status" className="text-sm text-amber-200">{errors.join(' ')}</p>:<p role="status" className="text-sm text-emerald-300">Level-one spell choices valid and saved.</p>}
             <div className="flex gap-2"><button type="button" onClick={()=>update({step:'equipment'})} className="rounded-lg border border-white/25 px-3 py-2">Back to equipment</button><button type="button" disabled={errors.length>0} onClick={()=>update({step:"identity"})} className="rounded-lg bg-gold px-3 py-2 text-ink disabled:opacity-40">Continue to identity</button></div>
           </div>})()}
+      </div>:draft.step==='playstyle'?<div className="space-y-4" aria-label="Playstyle and ambitions">
+        <div><h4 className="font-serif text-lg">Playstyle &amp; Ambitions</h4><p className="text-sm text-parchment/70">Optional. Tell the DM what you enjoy and what your character hopes to achieve. You can change these later. Nothing here changes your character statistics or grants equipment.</p></div>
+        <fieldset className="rounded-lg border border-white/20 p-3"><legend className="px-1 font-semibold">What do you enjoy?</legend><div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{PLAYSTYLE_INTERESTS.map(interest=><label key={interest} className="flex items-center gap-3 text-sm"><input type="checkbox" checked={normalizePlaystyleAmbitions(draft.playstyle).interests.includes(interest)} onChange={e=>{const current=normalizePlaystyleAmbitions(draft.playstyle).interests;updatePlaystyle({interests:e.target.checked?[...current,interest]:current.filter(item=>item!==interest)});}} className="h-5 w-5 accent-gold"/>{interest}</label>)}</div></fieldset>
+        <label className="block space-y-1"><span className="text-sm font-semibold">Character ambitions</span><textarea aria-label="Character ambitions" rows={3} maxLength={2000} className="w-full rounded-lg border border-white/20 bg-ink p-3" placeholder="What does your character dream of accomplishing?" value={normalizePlaystyleAmbitions(draft.playstyle).ambitions} onChange={e=>updatePlaystyle({ambitions:e.target.value})}/></label>
+        <label className="block space-y-1"><span className="text-sm font-semibold">Adventure tone</span><select aria-label="Adventure tone" className="w-full rounded-lg border border-white/20 bg-ink p-3" value={normalizePlaystyleAmbitions(draft.playstyle).tone} onChange={e=>updatePlaystyle({tone:e.target.value as PlaystyleAmbitions['tone']})}><option value="lighthearted">Lighthearted adventure</option><option value="balanced">Balanced adventure and meaningful danger</option><option value="dark">Dark and consequential</option></select></label>
+        <label className="block space-y-1"><span className="text-sm font-semibold">Content boundaries (optional)</span><textarea aria-label="Content boundaries" rows={2} maxLength={2000} className="w-full rounded-lg border border-white/20 bg-ink p-3" placeholder="Themes or situations you do not want the DM to include" value={normalizePlaystyleAmbitions(draft.playstyle).boundaries} onChange={e=>updatePlaystyle({boundaries:e.target.value})}/></label>
+        <div className="flex flex-wrap gap-2"><button type="button" onClick={()=>update({step:'forecast'})} className="rounded-lg border border-white/25 px-3 py-2">Back to future levels</button><button type="button" onClick={()=>update({step:'playstyle'})} className="rounded-lg bg-gold px-3 py-2 font-semibold text-ink">Continue to playstyle & ambitions</button></div>
       </div>:draft.step==='review'?<div className="space-y-4" aria-label="Character review">
         <h4 className="font-serif text-lg">Review Character</h4>
         {(()=>{const result=reviewCharacter(draft);const errors=reviewErrors(draft);return <div className="space-y-3">
@@ -303,6 +313,7 @@ export function CharacterCreator({onBeginAdventure}:{onBeginAdventure?:(draftId:
           <section className="rounded-lg border border-white/20 p-3 text-sm"><h5 className="font-semibold">Proficiencies &amp; Features</h5><p>Saving throws: {result.saves.join(', ')}</p><p>Skills: {result.skills.join(', ')}</p><p>Tools: {result.toolProficiencies.join(', ')||'None'}</p><p className="text-xs text-parchment/65">Sources: {result.skillSources.map(entry=>entry.skill+' — '+entry.source).join(' · ')}</p><p>Origin feat: {result.origins.originFeat}</p><p>Class features: {result.features.join(', ')||'None recorded'}</p><p>Species traits: {result.origins.traits.join(', ')}</p></section>
           <section className="rounded-lg border border-white/20 p-3 text-sm"><h5 className="font-semibold">Equipment</h5><p>{result.equipment.map(i=>i.quantity+' × '+i.name).join(', ')||'None'} · {result.remainingGold.toFixed(2)} GP remaining</p></section>
           <section className="rounded-lg border border-white/20 p-3 text-sm"><h5 className="font-semibold">Magic</h5><p>Cantrips: {result.spells.cantrips.join(', ')||'None'}</p><p>Prepared: {result.spells.prepared.join(', ')||'None'}</p>{result.spells.spellbook.length>0&&<p>Spellbook: {result.spells.spellbook.join(', ')}</p>}{result.spells.invocations.length>0&&<p>Invocations: {result.spells.invocations.join(', ')}</p>}{result.spells.innate.length>0&&<p>Species magic: {result.spells.innate.join(', ')}</p>}{result.spells.originCantrips.length>0&&<p>Magic Initiate cantrips: {result.spells.originCantrips.join(', ')}</p>}{result.spells.originSpell&&<p>Magic Initiate spell: {result.spells.originSpell}</p>}</section>
+          <section className="rounded-lg border border-white/20 p-3 text-sm"><h5 className="font-semibold">Playstyle &amp; Ambitions (optional)</h5><p>Interests: {normalizePlaystyleAmbitions(draft.playstyle).interests.join(', ')||'None chosen'}</p><p>Ambitions: {normalizePlaystyleAmbitions(draft.playstyle).ambitions||'Not specified'}</p><p>Adventure tone: {normalizePlaystyleAmbitions(draft.playstyle).tone}</p><p>Content boundaries: {normalizePlaystyleAmbitions(draft.playstyle).boundaries?'Saved for the DM':'None specified'}</p><button type="button" onClick={()=>update({step:'playstyle'})} className="mt-2 rounded border border-white/25 px-3 py-2">Edit preferences</button></section>
           {errors.length>0?<p role="alert" className="text-amber-200">Character incomplete: {errors.join(' ')}</p>:<p role="status" className="text-emerald-300">Character complete and ready to begin an adventure.</p>}
           <div className="flex flex-wrap gap-2"><button type="button" onClick={()=>update({step:'identity'})} className="rounded-lg border border-white/25 px-3 py-2">Back to identity</button><button type="button" onClick={()=>update({step:'forecast'})} className="rounded-lg bg-gold px-3 py-2 text-ink">Explore future levels</button><button type="button" disabled={errors.length>0||!onBeginAdventure} onClick={()=>onBeginAdventure?.(draft.id)} className="rounded-lg bg-gold px-3 py-2 font-semibold text-ink disabled:opacity-40">Begin adventure</button></div>
         </div>})()}
