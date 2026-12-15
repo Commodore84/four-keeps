@@ -35,6 +35,7 @@ export function CharacterStartingShop({equipment,classId,backgroundId,scores,onC
  const [search,setSearch]=useState('');
  const [category,setCategory]=useState('All');
  const [sort,setSort]=useState<'name'|'low'|'high'>('name');
+ const [shown,setShown]=useState(24);
  const [error,setError]=useState('');
  const funds=remainingCp(equipment,classId,backgroundId);
  const currentWeight=carryingWeight(equipment,classId,backgroundId);
@@ -71,15 +72,15 @@ export function CharacterStartingShop({equipment,classId,backgroundId,scores,onC
   </div>}
   {open&&<div className="space-y-3 border-t border-gold/20 pt-3">
    <div className="flex gap-2">
-    <input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search items" aria-label="Search starting equipment" className="min-w-0 flex-1 rounded-lg border border-white/25 bg-ink px-3 py-2 text-base"/>
-    <select value={sort} onChange={e=>setSort(e.target.value as 'name'|'low'|'high')} aria-label="Sort equipment" className="w-28 rounded-lg border border-white/25 bg-ink px-2 text-sm"><option value="name">Name</option><option value="low">Price ↑</option><option value="high">Price ↓</option></select>
+    <input type="search" value={search} onChange={e=>{setSearch(e.target.value);setShown(24);}} placeholder="Search items" aria-label="Search starting equipment" className="min-w-0 flex-1 rounded-lg border border-white/25 bg-ink px-3 py-2 text-base"/>
+    <select value={sort} onChange={e=>{setSort(e.target.value as 'name'|'low'|'high');setShown(24);}} aria-label="Sort equipment" className="w-28 rounded-lg border border-white/25 bg-ink px-2 text-sm"><option value="name">Name</option><option value="low">Price ↑</option><option value="high">Price ↓</option></select>
    </div>
    <div className="flex gap-2 overflow-x-auto pb-2" aria-label="Equipment categories">
-    {categories.map(cat=><button key={cat} type="button" aria-pressed={category===cat} onClick={()=>setCategory(cat)} className={'min-h-10 shrink-0 rounded-full border px-3 text-xs '+(category===cat?'border-gold bg-gold/20 text-gold':'border-white/20 text-parchment/80')}>{cat}</button>)}
+    {categories.map(cat=><button key={cat} type="button" aria-pressed={category===cat} onClick={()=>{setCategory(cat);setShown(24);}} className={'min-h-10 shrink-0 rounded-full border px-3 text-xs '+(category===cat?'border-gold bg-gold/20 text-gold':'border-white/20 text-parchment/80')}>{cat}</button>)}
    </div>
-   <div className="max-h-[48vh] space-y-1 overflow-y-auto overscroll-contain rounded-lg border border-white/15 p-2" aria-label="Equipment shop inventory">
+   <div className="space-y-1 rounded-lg border border-white/15 p-2" aria-label="Equipment shop inventory">
     {lines.length===0&&<p className="p-3 text-sm text-parchment/60">No matching equipment.</p>}
-    {lines.map(item=>{
+    {lines.slice(0,shown).map(item=>{
      const n=cart[item.id]??0;const contents=equipmentPackContents(item.id);
      return <div key={item.id} className="space-y-1 border-b border-white/10 px-1 py-2 last:border-b-0">
       <div className="flex items-center gap-2">
@@ -92,8 +93,9 @@ export function CharacterStartingShop({equipment,classId,backgroundId,scores,onC
       {included.has(item.id)&&<p className="text-xs text-gold">Included through pack: {included.get(item.id)!.quantity}</p>}
      </div>;
     })}
+    {lines.length>shown&&<button type="button" className="mt-2 min-h-11 w-full rounded-lg border border-gold/40 px-3 text-sm text-gold" onClick={()=>setShown(n=>n+24)}>Show More ({lines.length-shown} remaining)</button>}
    </div>
-   <div className="sticky bottom-0 z-10 space-y-2 rounded-lg border border-gold/30 bg-panel p-3">
+   <div className="space-y-2 rounded-lg border border-gold/30 bg-panel p-3">
     <div className="flex justify-between gap-2 text-sm"><strong>Cart: {selected.reduce((sum,[,n])=>sum+n,0)} items</strong><strong>{formatFrontierPrice(cartPrice)}</strong></div>
     <p className="text-xs text-parchment/70">After checkout: {formatFrontierPrice(Math.max(0,funds-cartPrice))} · Weight {(currentWeight+cartWeight).toFixed(1)} / {cap} lb.</p>
     {selected.length>0&&<details><summary className="cursor-pointer text-xs text-gold">Review cart</summary>{selected.map(([id,n])=><p key={id} className="text-xs">{n} × {entry(id)?.name} · {formatFrontierPrice((entry(id)?.costCp??0)*n)}</p>)}</details>}
