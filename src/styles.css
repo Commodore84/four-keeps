@@ -97,6 +97,14 @@ h1, h2, h3, h4, h5, h6, legend, nav a, select, option {
   text-shadow: 0 2px 5px rgba(0,0,0,.25);
   text-transform: none;
 }
+.four-keeps-home-continue-title {
+  font-family: "Caudex", Georgia, serif;
+  font-weight: 700;
+  font-size: clamp(1.45rem, 6vw, 1.85rem);
+  line-height: 1.16;
+  color: #f6f0e5;
+  text-shadow: 0 2px 5px rgba(0,0,0,.25);
+}
 .four-keeps-home-card-chevron {
   flex: none;
   color: #d4b77e;
