@@ -72,7 +72,7 @@ export const itemSubgroup=(category:string,name:string)=>{
  if(/broom|carpet|wing|flight|flying/.test(n))return 'Flight and aerial travel';
  return 'Miscellaneous wondrous items';
 };
-export function MagicItemCompendium({campaignId,campaign,showDmRecommendations=true}:{campaignId:string|null;campaign?:Campaign|null;showDmRecommendations?:boolean}){
+export function MagicItemCompendium({campaignId,campaign,showDmRecommendations=true,onEditCharacter}:{campaignId:string|null;campaign?:Campaign|null;showDmRecommendations?:boolean;onEditCharacter?:()=>void}){
  const [wanted,setWanted]=useState<string[]>([]);
  const [tab,setTab]=useState<'all'|'wishlist'|'recommended'>('all');
  const [explainedPick,setExplainedPick]=useState<string|null>(null);
@@ -107,7 +107,7 @@ export function MagicItemCompendium({campaignId,campaign,showDmRecommendations=t
  return <section aria-label="Magic Item Compendium" className="space-y-4 pt-6">
   <h2 className="font-serif text-2xl text-gold">Magic Items</h2>
   <p className="text-sm text-parchment/75">Browse 2024 magic items and mark items you'd like to find. Your choices may inform future DM rewards; they never guarantee an item.</p>
-  {showDmRecommendations&&campaign?.characterIdentity&&<p className="text-xs text-parchment/65">Stars reflect build fit, not rarity or availability: 3 = excellent match, 2 = helpful, 1 = situational. Tap stars to see why.</p>}
+  {showDmRecommendations&&campaign?.characterIdentity&&<div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-parchment/65">Stars reflect build fit and saved ambitions, not rarity or availability. Magic items are future goals, never automatic rewards. Tap stars to see why.</p>{onEditCharacter&&<button type="button" onClick={onEditCharacter} className="rounded border border-gold/40 px-3 py-2 text-xs text-gold">Edit character ambitions</button>}</div>}
   {!campaignId&&<p className="rounded-lg border border-gold/30 p-3 text-sm">Open a campaign to save a wish list.</p>}
   <div aria-label="Magic item floating controls" className="sticky top-0 z-30 -mx-5 !mt-0 space-y-1 border-b border-gold/30 bg-ink px-5 py-2 shadow-lg">
    <div className="flex items-center gap-1" aria-label="Magic item display options">
@@ -151,7 +151,7 @@ export function MagicItemCompendium({campaignId,campaign,showDmRecommendations=t
      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-parchment/65"><span className={`rounded-md border px-2 py-0.5 font-semibold ${RARITY_STYLES[rarityTier(item.rarity)]}`}>{item.rarity}</span><span>{itemGroup(item.category,item.name)} · {item.category}{item.attunement?' · Attunement':''}</span></div>
     </div>
    </div>
-   {recommendation&&explainedPick===item.id&&<p role="note" className="mt-2 rounded border border-gold/50 bg-ink/80 p-2 text-xs leading-relaxed text-parchment">{recommendation.reason}</p>}
+   {recommendation&&explainedPick===item.id&&<p role="note" className="mt-2 rounded border border-gold/50 bg-ink/80 p-2 text-xs leading-relaxed text-parchment">{recommendation.reason} <strong>Future acquisition goal — not currently guaranteed or granted.</strong></p>}
    <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-parchment/85">{usage??item.description}</p>
    {item.id==='dmg24-alchemy-jug'&&<table className="mt-3 w-full text-left text-sm">
     <caption className="pb-1 text-left font-semibold">Alchemy Jug liquids</caption>
