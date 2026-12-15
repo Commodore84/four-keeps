@@ -25,3 +25,9 @@ Provide meaningful, state-grounded adventure conclusions, lasting outcomes and o
 Expose mechanical reasons for rolls, modifiers, restrictions and consequences. Cite validated engine outcomes instead of allowing AI to invent rule results.
 
 All initiatives are separate and must preserve previous mechanics, persisted campaigns and iPhone usability.
+
+## Header emblem display repair — iPhone
+- Replaced the overly detailed small-scale castle emblem with an unfiltered simplified vector at `/four-keeps-emblem-crisp.svg`.
+- Landing, campaign, and in-game navigation references use the new URL to bypass stale installed-PWA caches; fonts and layout remain unchanged.
+- Added a Playwright mobile check for header asset rendering and absence of SVG blur filters.
+- Exact-SHA full release verification is required before updating the playtest alias; do not bypass CI.
