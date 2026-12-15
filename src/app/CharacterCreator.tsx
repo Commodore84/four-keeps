@@ -10,6 +10,7 @@ import {SPECIES_TRAITS,LINEAGE_DETAILS,ORIGIN_FEATS,CLASS_OVERVIEW,CLASS_FEATURE
 import {INVOCATION_DETAILS} from '../game/creationInvocationInfo';
 import {fullSpellInfo} from '../game/creationFullSpellInfo';
 import {AskDM} from './AskDM';
+import {CharacterStartingShop,startingEquipmentShopAvailable} from './CharacterStartingShop';
 import {spellInfo} from '../game/creationSpellInfo';
 import {reviewCharacter,reviewErrors} from '../game/creationReview';
 import {SPELL_COUNTS,INVOCATIONS,emptyMagic,spellOptions,toggleSpell,validateMagic,spellStats,type MagicDraft,SPELL_BY_ID,emptyOriginMagic,magicInitiateClass,innateOriginSpells,validateOriginMagic,type OriginMagicDraft} from '../game/creationMagic';
@@ -259,7 +260,8 @@ export function CharacterCreator({onBeginAdventure}:{onBeginAdventure?:(draftId:
               <p className="text-sm">Remaining: <strong>{(funds/100).toFixed(2)} GP</strong> · Carrying {(carryingWeight(eq,classId,backgroundId)).toFixed(1)} / {carryingCapacity(scores)} lb.</p>
               <p className="text-xs text-parchment/65">Class and background funds combine. Purchases use exact copper-piece accounting.</p>
             </section>
-            <p className="text-xs text-parchment/70">Additional purchases will be available from merchants during your adventure. Choose your starting equipment here.</p>
+            {startingEquipmentShopAvailable(eq,classId,backgroundId)&&<CharacterStartingShop key={draft.id+':'+eq.classPackage+':'+eq.backgroundPackage} equipment={eq} classId={classId} backgroundId={backgroundId} scores={scores} onChange={updateEquipment}/>}
+            <p className="text-xs text-parchment/70">{startingEquipmentShopAvailable(eq,classId,backgroundId)?'Starting GP purchases are saved in this character’s inventory and carried into the campaign. Merchants during the adventure use separate, location-specific stock.':'Additional purchases are available from merchants during your adventure. To shop before the adventure, choose the GP option for your class or background.'}</p>
             <section className="space-y-2"><h5 className="font-semibold">Inventory and equipment</h5>
               {Object.entries(owned).filter(([,n])=>n>0).length===0?<p className="text-sm text-parchment/60">Choose starting packages to receive equipment.</p>:Object.entries(owned).filter(([,n])=>n>0).map(([id,n])=>{const item=ITEM_BY_ID[id];if(!item)return <p key={id} className="text-amber-200">Unknown item: {id}</p>;
                 const equipable=item.category==='weapon'||item.category==='armor'||item.category==='shield';
