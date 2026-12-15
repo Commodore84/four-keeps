@@ -20,6 +20,7 @@ import { CLASSES, classChoices, classSummary, reconcileChoices, setChoice, spell
 import { availableSpecies, availableBackgrounds, validateOrigins, originBenefits, resolveBackground, DEFAULT_CUSTOM_BACKGROUND, ALL_SKILLS, CUSTOM_TOOLS, CUSTOM_FEATS, requiredSkillReplacements, validateSkillReplacements, isDuplicateTool, validateToolReplacement, type CustomBackground } from '../game/creationOrigins';
 import { useEffect, useState } from 'react';
 import {PLAYSTYLE_INTERESTS,emptyPlaystyleAmbitions,normalizePlaystyleAmbitions,type PlaystyleAmbitions} from '../game/playstyleAmbitions';
+import {builderRecommendationPreview} from '../game/builderRecommendationPreview';
 
 export type CreationStep = 'identity'|'origins'|'class'|'abilities'|'equipment'|'spells'|'review'|'forecast'|'playstyle';
 export interface CharacterDraft {
@@ -86,13 +87,14 @@ export function readCharacterDrafts():CharacterDraft[] {
 export function saveCharacterDrafts(drafts:CharacterDraft[]):void {
   localStorage.setItem(KEY,JSON.stringify(drafts));
 }
-export function CharacterCreator({onBeginAdventure}:{onBeginAdventure?:(draftId:string)=>void}={}){
+export function CharacterCreator({onBeginAdventure,initialCharacterId,initialStep}:{onBeginAdventure?:(draftId:string)=>void;initialCharacterId?:string|null;initialStep?:CreationStep}={}){
   const [drafts,setDrafts]=useState<CharacterDraft[]>([]);
   const [selected,setSelected]=useState<string|null>(null);
   const [deleteDraftId,setDeleteDraftId]=useState<string|null>(null);
   const [error,setError]=useState('');
   const [summaryExpanded,setSummaryExpanded]=useState(true);
   useEffect(()=>{setDrafts(readCharacterDrafts());},[]);
+  useEffect(()=>{if(initialCharacterId){setSelected(initialCharacterId);if(initialStep)setDrafts(previous=>previous.map(d=>d.id===initialCharacterId?{...d,step:initialStep}:d));}},[initialCharacterId,initialStep]);
   const draft=drafts.find(item=>item.id===selected);
   useEffect(()=>{if(draft?.step)window.scrollTo({top:0,left:0,behavior:'instant'});},[draft?.step]);
   function persist(next:CharacterDraft[]){
@@ -263,7 +265,7 @@ export function CharacterCreator({onBeginAdventure}:{onBeginAdventure?:(draftId:
               <p className="text-sm">Remaining: <strong>{(funds/100).toFixed(2)} GP</strong> · Carrying {(carryingWeight(eq,classId,backgroundId)).toFixed(1)} / {carryingCapacity(scores)} lb.</p>
               <p className="text-xs text-parchment/65">Class and background funds combine. Purchases use exact copper-piece accounting.</p>
             </section>
-            {startingEquipmentShopAvailable(eq,classId,backgroundId)&&<CharacterStartingShop key={draft.id+':'+eq.classPackage+':'+eq.backgroundPackage} draftId={draft.id} equipment={eq} classId={classId} backgroundId={backgroundId} scores={scores} onChange={updateEquipment}/>}
+            {startingEquipmentShopAvailable(eq,classId,backgroundId)&&<CharacterStartingShop key={draft.id+':'+eq.classPackage+':'+eq.backgroundPackage} draftId={draft.id} equipment={eq} classId={classId} backgroundId={backgroundId} scores={scores} draft={draft} onChange={updateEquipment}/>}
             <p className="text-xs text-parchment/70">{startingEquipmentShopAvailable(eq,classId,backgroundId)?'Starting GP purchases are saved in this character’s inventory and carried into the campaign. Merchants during the adventure use separate, location-specific stock.':'Additional purchases are available from merchants during your adventure. To shop before the adventure, choose the GP option for your class or background.'}</p>
             <section className="space-y-2"><h5 className="font-semibold">Inventory and equipment</h5>
               {Object.entries(owned).filter(([,n])=>n>0).length===0?<p className="text-sm text-parchment/60">Choose starting packages to receive equipment.</p>:Object.entries(owned).filter(([,n])=>n>0).map(([id,n])=>{const item=ITEM_BY_ID[id];if(!item)return <p key={id} className="text-amber-200">Unknown item: {id}</p>;
@@ -314,6 +316,15 @@ export function CharacterCreator({onBeginAdventure}:{onBeginAdventure?:(draftId:
           <section className="rounded-lg border border-white/20 p-3 text-sm"><h5 className="font-semibold">Equipment</h5><p>{result.equipment.map(i=>i.quantity+' × '+i.name).join(', ')||'None'} · {result.remainingGold.toFixed(2)} GP remaining</p></section>
           <section className="rounded-lg border border-white/20 p-3 text-sm"><h5 className="font-semibold">Magic</h5><p>Cantrips: {result.spells.cantrips.join(', ')||'None'}</p><p>Prepared: {result.spells.prepared.join(', ')||'None'}</p>{result.spells.spellbook.length>0&&<p>Spellbook: {result.spells.spellbook.join(', ')}</p>}{result.spells.invocations.length>0&&<p>Invocations: {result.spells.invocations.join(', ')}</p>}{result.spells.innate.length>0&&<p>Species magic: {result.spells.innate.join(', ')}</p>}{result.spells.originCantrips.length>0&&<p>Magic Initiate cantrips: {result.spells.originCantrips.join(', ')}</p>}{result.spells.originSpell&&<p>Magic Initiate spell: {result.spells.originSpell}</p>}</section>
           <section className="rounded-lg border border-white/20 p-3 text-sm"><h5 className="font-semibold">Playstyle &amp; Ambitions (optional)</h5><p>Interests: {normalizePlaystyleAmbitions(draft.playstyle).interests.join(', ')||'None chosen'}</p><p>Ambitions: {normalizePlaystyleAmbitions(draft.playstyle).ambitions||'Not specified'}</p><p>Adventure tone: {normalizePlaystyleAmbitions(draft.playstyle).tone}</p><p>Content boundaries: {normalizePlaystyleAmbitions(draft.playstyle).boundaries?'Saved for the DM':'None specified'}</p><button type="button" onClick={()=>update({step:'playstyle'})} className="mt-2 rounded border border-white/25 px-3 py-2">Edit preferences</button></section>
+          {errors.length===0&&(()=>{const preview=builderRecommendationPreview(draft);return <section aria-label="Personalized builder recommendations" className="space-y-3 rounded-lg border border-gold/30 p-3 text-sm">
+            <h5 className="font-semibold">Personalized build recommendations</h5>
+            <p className="text-xs text-parchment/75">These suggestions reuse the existing equipment and magic-item ratings. Changing preferences or earlier choices recalculates the list; nothing is purchased, equipped, or added to your wish list automatically.</p>
+            <div className="space-y-2">{preview.equipment.map(item=><div key={item.id} className="rounded border border-white/15 p-2"><strong>{item.name} · {item.stars}/3</strong><p>{item.reason}</p><p className="text-xs text-gold">{item.availability}</p></div>)}</div>
+            <div className="flex flex-wrap gap-2"><button type="button" onClick={()=>update({step:'equipment'})} className="rounded border border-gold/40 px-3 py-2">Review equipment &amp; shop</button><button type="button" onClick={()=>update({step:'spells'})} className="rounded border border-white/25 px-3 py-2">Review spells &amp; features</button></div>
+            <h6 className="font-semibold">Magic-item goals</h6>
+            <div className="space-y-2">{preview.magic.map(item=><div key={item.id} className="rounded border border-white/15 p-2"><strong>{item.name} · {item.stars}/3</strong><p>{item.reason}</p><p className="text-xs text-gold">{item.availability}</p></div>)}</div>
+            <div className="flex flex-wrap gap-2"><button type="button" onClick={()=>update({step:'forecast'})} className="rounded border border-white/25 px-3 py-2">Review future levels</button><button type="button" onClick={()=>update({step:'playstyle'})} className="rounded border border-white/25 px-3 py-2">Edit ambitions</button></div>
+          </section>;})()}
           {errors.length>0?<p role="alert" className="text-amber-200">Character incomplete: {errors.join(' ')}</p>:<p role="status" className="text-emerald-300">Character complete and ready to begin an adventure.</p>}
           <div className="flex flex-wrap gap-2"><button type="button" onClick={()=>update({step:'identity'})} className="rounded-lg border border-white/25 px-3 py-2">Back to identity</button><button type="button" onClick={()=>update({step:'forecast'})} className="rounded-lg bg-gold px-3 py-2 text-ink">Explore future levels</button><button type="button" disabled={errors.length>0||!onBeginAdventure} onClick={()=>onBeginAdventure?.(draft.id)} className="rounded-lg bg-gold px-3 py-2 font-semibold text-ink disabled:opacity-40">Begin adventure</button></div>
         </div>})()}
