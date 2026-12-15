@@ -49,7 +49,7 @@ test('Table is a separate persistent out-of-character conversation with the same
  await expect(page.getByRole('textbox',{name:'Talk to the table'})).toHaveCount(1);
  await expect(page.getByRole('button',{name:'Send to Table'})).toHaveCount(1);
  await expect(page.locator('#table-message')).toHaveCount(0);
- await expect(dock.getByRole('textbox')).toHaveAttribute('placeholder','Talk to the table…');
+ await expect(dock.getByRole('textbox')).toHaveAttribute('placeholder','What would you like to discuss?');
  await page.getByRole('textbox',{name:'Talk to the table'}).fill('What should our approach be?');
  await page.getByRole('button',{name:'Send to Table'}).click();
  await expect(page.getByText('You can discuss the approach before taking action.')).toBeVisible();
