@@ -33,11 +33,8 @@ test('fighter creation to adventure, NPC, combat, rewards, save and resume',asyn
  await navigate(page,'Player');
  await expect(page.getByLabel('Imported player character')).toContainText('Fighter');
  await page.getByLabel('Character advancement').locator('summary').click();
- await expect(page.getByLabel('Imported character level-up')).toContainText('Requires 300 XP');
- await expect(page.getByRole('button',{name:'Confirm and save level 2'})).toBeDisabled();
- await page.getByLabel('Level-up hit points').fill('7');
- await page.getByLabel('Imported character level-up').getByRole('checkbox',{name:'I confirm these level-up choices'}).check();
- await expect(page.getByRole('button',{name:'Confirm and save level 2'})).toBeDisabled();
+ await expect(page.getByLabel('Character advancement')).toContainText('Level 2 requires 300 XP');
+ await expect(page.getByLabel('Imported character level-up')).toHaveCount(0);
  await expect(page.getByLabel('Imported player character')).toContainText('Level 1');
 
  await expect(page.getByText('Review provisional ability scores',{exact:true})).toHaveCount(0);
@@ -89,9 +86,15 @@ test('imported character earns XP, confirms level 2, and retains HP and level af
  await dev.getByLabel('Award XP amount').fill('300');
  await dev.getByLabel('Award XP reason').fill('Completed the crossroads quest');
  await dev.getByRole('button',{name:'Record XP award'}).click();
+ // Newly earned XP is not enough to level: record a real DM-confirmed safe Long Rest.
+ const rest=dev.getByLabel('Player rest recovery');
+ await rest.getByRole('checkbox',{name:/DM confirms safe, uninterrupted rest/}).check();
+ await rest.getByRole('button',{name:'Complete long rest'}).click();
+ await expect(rest).toContainText('Rest completed and saved.');
  await navigate(page,'Player');
  await expect(sheet).toContainText('300 XP');
- await sheet.getByLabel('Character advancement').locator('summary').click();await sheet.getByLabel('Level-up hit points').fill('7');
+ await expect(sheet.getByLabel('Character advancement')).toHaveAttribute('open','');
+ await sheet.getByLabel('Level-up hit points').fill('7');
  await sheet.getByRole('checkbox',{name:'I confirm these level-up choices'}).check();
  await sheet.getByRole('button',{name:'Confirm and save level 2'}).click();
  await expect(sheet).toContainText('Level 2');
