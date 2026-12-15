@@ -2451,14 +2451,14 @@ export function App() {
       </header>
       {portalScreen!=='home'&&<button type="button" className="rounded-lg border border-white/25 px-3 py-2 text-sm" onClick={()=>{if(portalScreen==='help'&&helpReturnToAdventure){setPortalScreen('adventure');setHelpReturnToAdventure(false);}else setPortalScreen('home');}}>{portalScreen==='help'&&helpReturnToAdventure?'← Back to Game':'← Home'}</button>}
       {portalScreen==='home'&&<section className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-4" aria-label="Four Keeps landing page">
-        {featuredCampaign&&<article className="space-y-3 rounded-xl border border-gold/50 bg-panel p-4" aria-label="Continue your adventure">
-          <p className="text-[11px] font-semibold uppercase tracking-[.16em] text-gold">Continue your adventure</p>
-          <div className="space-y-1">
-            <h2 className="truncate font-semibold text-xl text-parchment">{featuredCampaign.characterIdentity?.name||featuredCampaign.characterBuild?.identity.name||featuredCampaign.title}</h2>
-            <p className="text-sm text-parchment/70">Level {featuredCampaign.character?.level??1} {(featuredCampaign.characterIdentity?.classId||featuredCampaign.character?.classId||'Adventurer').replace(/^./,c=>c.toUpperCase())} · {featuredCampaign.location||featuredCampaign.title}</p>
-          </div>
-          <button type="button" disabled={loading||saving} onClick={()=>{setCampaign(featuredCampaign);setDeleteCampaignId(null);setActiveView('adventure');setPortalScreen('adventure');}} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-gold px-4 py-3 font-semibold text-ink disabled:opacity-40">Continue Adventure <span aria-hidden="true">→</span></button>
-        </article>}
+        {featuredCampaign&&<button type="button" disabled={loading||saving} onClick={()=>{setCampaign(featuredCampaign);setDeleteCampaignId(null);setActiveView('adventure');setPortalScreen('adventure');}} className="four-keeps-home-card flex min-h-32 w-full items-center gap-6 rounded-2xl px-5 py-6 text-left disabled:opacity-50" aria-label="Continue your adventure">
+          <span className="four-keeps-home-card-emblem"><img src="/four-keeps-emblem.svg" alt="" aria-hidden="true" className="h-full w-full object-contain"/></span>
+          <span className="min-w-0 flex-1">
+            <span className="four-keeps-home-continue-title block">Continue Adventure</span>
+            <span className="mt-1 block truncate text-sm text-parchment/85">{featuredCampaign.characterIdentity?.name||featuredCampaign.characterBuild?.identity.name||featuredCampaign.title}</span>
+            <span className="block truncate text-xs text-parchment/65">Level {featuredCampaign.character?.level??1} {(featuredCampaign.characterIdentity?.classId||featuredCampaign.character?.classId||'Adventurer').replace(/^./,c=>c.toUpperCase())} · {featuredCampaign.location||featuredCampaign.title}</span>
+          </span>
+        </button>}
         <div className="grid gap-4" aria-label="Main navigation">
           <button type="button" aria-label="Campaigns" onClick={()=>setPortalScreen('campaigns')} className="four-keeps-home-card flex min-h-32 w-full items-center gap-6 rounded-2xl px-5 py-6 text-left">
             <span className="four-keeps-home-card-emblem"><img src="/four-keeps-campaigns.svg" alt="" aria-hidden="true" className="h-full w-full object-contain"/></span>
