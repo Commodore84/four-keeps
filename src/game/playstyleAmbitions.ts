@@ -15,7 +15,7 @@ export const emptyPlaystyleAmbitions = ():PlaystyleAmbitions => ({
   interests:[],ambitions:'',tone:'balanced',boundaries:''
 });
 export function normalizePlaystyleAmbitions(value:unknown):PlaystyleAmbitions {
-  const v=value&&typeof value==='object'?value as Partial<PlaystyleAmbitions>:{};
+  const v:Partial<PlaystyleAmbitions>=value&&typeof value==='object'?value as Partial<PlaystyleAmbitions>:{};
   const valid=new Set<string>(PLAYSTYLE_INTERESTS);
   return {
     interests:Array.isArray(v.interests)?[...new Set(v.interests.filter((s):s is PlaystyleInterest=>typeof s==='string'&&valid.has(s)))]:[],
