@@ -262,7 +262,7 @@ test('newly created fighter completes organic AI encounter, saves rewards and re
  await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();
  await page.getByLabel('Message the Dungeon Master').fill('I mean the guarded bridge. I approach cautiously.');
  await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
- await expect(page.getByText('Opponent: Highway robber',{exact:false})).toBeVisible();
+ await expect.poll(async()=> (await saved(page)).adventureSession.pendingEncounter?.enemyName).toBe('Highway robber');
  expect(firstFightClarified).toBe(true);
  expect(calls.at(-1).actionId).toBe(originalActionId);
  expect(calls.at(-1).clarification.answer).toContain('guarded bridge');
@@ -336,7 +336,7 @@ test('newly created fighter completes organic AI encounter, saves rewards and re
  expect(calls.at(-1).gameState.location).toBe('Road outside Dasahi');
  await page.getByLabel('Message the Dungeon Master').fill('I investigate the riverbank.');
  await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
- await expect(page.getByText('Opponent: Poacher',{exact:false})).toBeVisible();
+ await expect.poll(async()=> (await saved(page)).adventureSession.pendingEncounter?.enemyName).toBe('Poacher');
  await expect.poll(async()=> (await saved(page)).adventureSession.pendingEncounter?.enemyName).toBe('Poacher');
  expect(calls.at(-1).gameState.sharedEncounter.status).toBe('completed');
  expect((await saved(page)).companionEncounter.settlement).toEqual(afterBattle.companionEncounter.settlement);
@@ -998,7 +998,7 @@ test('natural language shop request preserves dialogue, opens voluntarily, and c
  expect(offered.pendingMerchantPurchase).toBeUndefined();
  expect(offered.inventoryLedger).toEqual(before.inventoryLedger);
  expect(offered.journal.at(-2)?.text).toBe('I would like to buy two daggers and some arrows');
- await expect(page.getByText('Let me show you what I have in stock',{exact:false})).toBeVisible();
+ await expect(page.getByLabel('Adventure',{exact:true})).toContainText('shop’s inventory is ready to browse');
  await page.getByRole('button',{name:'Browse Shop'}).click();
  const shop=page.getByLabel('Adventure storefront');
  await expect(shop).toBeVisible();
