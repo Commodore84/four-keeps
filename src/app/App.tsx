@@ -2460,15 +2460,13 @@ export function App() {
           <button type="button" disabled={loading||saving} onClick={()=>{setCampaign(featuredCampaign);setDeleteCampaignId(null);setActiveView('adventure');setPortalScreen('adventure');}} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-gold px-4 py-3 font-semibold text-ink disabled:opacity-40">Continue Adventure <span aria-hidden="true">→</span></button>
         </article>}
         <div className="grid gap-4" aria-label="Main navigation">
-          <button type="button" aria-label="Campaigns" onClick={()=>setPortalScreen('campaigns')} className="four-keeps-home-card flex min-h-32 w-full items-center gap-5 rounded-2xl px-5 py-6 text-left">
+          <button type="button" aria-label="Campaigns" onClick={()=>setPortalScreen('campaigns')} className="four-keeps-home-card flex min-h-32 w-full items-center gap-6 rounded-2xl px-5 py-6 text-left">
             <span className="four-keeps-home-card-emblem"><img src="/four-keeps-campaigns.svg" alt="" aria-hidden="true" className="h-full w-full object-contain"/></span>
-            <span className="four-keeps-home-card-title min-w-0 flex-1">Campaigns</span>
-            <span aria-hidden="true" className="four-keeps-home-card-chevron">›</span>
+            <span className="four-keeps-home-card-title ml-1 min-w-0 flex-1">Campaigns</span>
           </button>
-          <button type="button" aria-label="Characters" onClick={()=>setPortalScreen('characters')} className="four-keeps-home-card flex min-h-32 w-full items-center gap-5 rounded-2xl px-5 py-6 text-left">
+          <button type="button" aria-label="Characters" onClick={()=>setPortalScreen('characters')} className="four-keeps-home-card flex min-h-32 w-full items-center gap-6 rounded-2xl px-5 py-6 text-left">
             <span className="four-keeps-home-card-emblem"><img src="/four-keeps-characters.svg" alt="" aria-hidden="true" className="h-full w-full object-contain"/></span>
-            <span className="four-keeps-home-card-title min-w-0 flex-1">Characters</span>
-            <span aria-hidden="true" className="four-keeps-home-card-chevron">›</span>
+            <span className="four-keeps-home-card-title ml-1 min-w-0 flex-1">Characters</span>
           </button>
         </div>
         <div className="mt-auto space-y-2 pt-8">
