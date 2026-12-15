@@ -1,3 +1,4 @@
+import {appendCombatCalculation} from './combatCalculations';
 import {hasEarnedFeat} from './featEngine';
 import {spendLucky} from './rogueFeats';
 import {battlefieldCover} from './battlefield';
@@ -1484,7 +1485,10 @@ export function attackCompanion(campaign:Campaign,attackerId:string,targetId:str
   participants[attackerId]={...participants[attackerId],bonusActionUsed:true};
  const phaseThree=battle.phaseThree?{...battle.phaseThree,...(helped?{help:undefined}:{}),lastRoll:{actor:attackerId,target:targetId,
   dice:attackAdvantage!==attackDisadvantage?[roll,secondD20!]:[roll],...(attackAdvantage!==attackDisadvantage?{mode:attackAdvantage?'advantage' as const:'disadvantage' as const}:{}),modifier:attackModifier,hit,critical:criticalHit,damage:dealt+poisonDamage}}:undefined;
- return save(campaign,{...battle,...(phaseThree?{phaseThree}:{}),participants:applyFiendBlessing(campaign,participants,targetId,target.hp>0&&participants[targetId].hp===0,attackerId),weaponVex:nextVex,weaponSap:nextSap,weaponSlow,weaponFollowup,cleaveUsed:attackMode==='cleave'?true:battle.cleaveUsed,lightAttack:nextLight,basicPoison:coating,poisonedAmmunition,log:[...battle.log,attackerId+' attack d20 '+effectiveRoll+(elvenAccuracyReroll!==undefined?' (Elven Accuracy reroll '+elvenAccuracyReroll+')':'')+(target.dodging?' (Dodge disadvantage)':'')+(criticalHit?' critical hit':hit?' hit':' miss')+' vs '+targetId+' AC '+targetAC+(hit?'; '+dealt+' '+damageType+' damage'+(poisonDamage?' + '+poisonDamage+' Poison':'')+fortitudeNote:'')]});
+ const settled=save(campaign,{...battle,...(phaseThree?{phaseThree}:{}),participants:applyFiendBlessing(campaign,participants,targetId,target.hp>0&&participants[targetId].hp===0,attackerId),weaponVex:nextVex,weaponSap:nextSap,weaponSlow,weaponFollowup,cleaveUsed:attackMode==='cleave'?true:battle.cleaveUsed,lightAttack:nextLight,basicPoison:coating,poisonedAmmunition,log:[...battle.log,attackerId+' attack d20 '+effectiveRoll+(elvenAccuracyReroll!==undefined?' (Elven Accuracy reroll '+elvenAccuracyReroll+')':'')+(target.dodging?' (Dodge disadvantage)':'')+(criticalHit?' critical hit':hit?' hit':' miss')+' vs '+targetId+' AC '+targetAC+(hit?'; '+dealt+' '+damageType+' damage'+(poisonDamage?' + '+poisonDamage+' Poison':'')+fortitudeNote:'')]});
+ const recordedDice=attackAdvantage!==attackDisadvantage?[roll,secondD20!]:[roll];
+ if(elvenAccuracyReroll!==undefined)recordedDice.push(elvenAccuracyReroll);
+ return attackerId==='nighthawk'?appendCombatCalculation(settled,{id:crypto.randomUUID(),kind:'attack',label:'Unified weapon attack',dice:recordedDice,selected:effectiveRoll,modifier:attackModifier,total:effectiveRoll+attackModifier,outcome:hit?'hit':'miss',components:[{label:'Verified attack modifier',value:attackModifier}],createdAt:new Date().toISOString()}):settled;
 }
 function verifyCleave(campaign:Campaign,battle:CompanionEncounter,targetId:string,weaponId?:string):void {
  const followup=battle.weaponFollowup,target=battle.participants[targetId],original=followup?battle.participants[followup.targetId]:undefined;
