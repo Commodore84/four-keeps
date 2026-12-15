@@ -2081,3 +2081,29 @@ test('rules explanations show saved dice without guessing outcomes and survive a
  await restored.locator('summary').first().click();
  await expect(restored).toContainText('Last recorded check or saving throw');
 });
+
+test('iPhone Journal displays a persisted deterministic combat record without revealing enemy AC',async({page})=>{
+ await page.goto('/four-keeps/');
+ await createLegacyCampaign(page,'V46 recorded combat calculation');
+ await page.evaluate(async()=>{
+  const db=await new Promise<IDBDatabase>((resolve,reject)=>{const request=indexedDB.open('four-keeps-local');request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
+  const store=db.transaction('campaigns','readwrite').objectStore('campaigns');
+  const rows=await new Promise<any[]>((resolve,reject)=>{const request=store.getAll();request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
+  const current=rows.find(row=>row.title==='V46 recorded combat calculation');
+  if(!current)throw Error('Saved campaign missing');
+  current.combatCalculations=[{id:'browser-record',kind:'attack',label:'Longbow',dice:[7,18],selected:18,modifier:5,total:23,outcome:'hit',components:[{label:'Recorded attack bonus',value:5}],createdAt:'2026-12-15T16:00:00Z'}];
+  await new Promise<void>((resolve,reject)=>{const request=store.put(current);request.onsuccess=()=>resolve();request.onerror=()=>reject(request.error);});
+  db.close();
+ });
+ await page.reload();
+ await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+ await page.getByRole('button',{name:'Continue Adventure'}).click();
+ await navigate(page,'Journal');
+ const rules=page.getByLabel('Rules explanations');
+ await rules.locator('summary').first().click();
+ const attack=rules.locator('details').filter({hasText:'Recorded attack'});
+ await attack.locator('summary').click();
+ await expect(attack).toContainText('7 / 18 → selected 18 +5 = 23');
+ await expect(attack).toContainText('Enemy Armor Class remains hidden.');
+ await expect(attack).not.toContainText('AC 12');
+});
