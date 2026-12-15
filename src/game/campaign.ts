@@ -1414,6 +1414,7 @@ export function rollDuelAttack(campaign:Campaign,kind:'hit'|'damage',applySneakA
  const next={...combat,attack:{...combat.attack}};
  const die=(sides:number)=>crypto.getRandomValues(new Uint32Array(1))[0]%sides+1;
  let description='';
+ let calculation:import('./combatCalculations').CombatCalculation|undefined;
  if(kind==='hit'){
   if(next.attack.phase!=='roll-to-hit')throw Error('Attack roll already made.');
   const character=campaign.character??prototypeNighthawk;
@@ -1424,6 +1425,7 @@ export function rollDuelAttack(campaign:Campaign,kind:'hit'|'damage',applySneakA
   next.stats={...(next.stats??{damage:0,movement:0,attacks:0,hits:0,criticalHits:0,sneakDamage:0,finishingBlows:0}),attacks:(next.stats?.attacks??0)+1,hits:(next.stats?.hits??0)+(hit?1:0),criticalHits:(next.stats?.criticalHits??0)+(critical?1:0)};
   next.playerHidden=false;if(owlHelp&&next.owl)next.owl={...next.owl,helpTarget:undefined,helpRound:undefined};
   next.attack={phase:hit?'roll-damage':'resolved',d20,firstD20,total,critical,hit,advantage,disadvantage,weapon:next.attack.weapon,weaponId:next.attack.weaponId,attackMode:next.attack.attackMode,weaponSnapshot:profile??undefined,thrown:next.attack.thrown,trueStrike:next.attack.trueStrike,secondD20};
+  calculation={id:crypto.randomUUID(),kind:'attack',label:profile?.name??(next.attack.weapon==='shortbow'?'Shortbow':'Dagger'),dice:secondD20===undefined?[firstD20]:[firstD20,secondD20],selected:d20,modifier:attackBonus,total,outcome:hit?'hit':'miss',components:[{label:'Recorded attack bonus',value:attackBonus}],createdAt:new Date().toISOString()};
   const isRogue=(campaign.characterIdentity?.classId??character.classId)==='rogue'||!campaign.characterIdentity;
   next.sneakAttackEligible=hit&&!next.sneakAttackUsedThisTurn&&isRogue&&(!profile||profile.finesse)&&(advantage|| (!!next.trainingAllyAdjacent&&!disadvantage));
   if(!profile&&next.attack.weapon==='shortbow')next.arrowsRemaining=(next.arrowsRemaining??20)-1;
@@ -1439,6 +1441,7 @@ export function rollDuelAttack(campaign:Campaign,kind:'hit'|'damage',applySneakA
   const diceMatch=rawDice.match(/^(\d+)d(\d+)$/);
   const rolled=diceMatch?Array.from({length:Number(diceMatch[1])*(next.attack.critical?2:1)},()=>die(Number(diceMatch[2]))):[Number(rawDice)];
   const first=rolled[0]??0,second=rolled.slice(1).reduce((a,b)=>a+b,0),sneakDice=includeSneakAttack?Math.ceil(((campaign.character??prototypeNighthawk).level??1)/2):0,sneakRolls=Array.from({length:sneakDice*(next.attack.critical?2:1)},()=>die(6)),sneakDamage=sneakRolls.reduce((a,b)=>a+b,0),radiantDice=next.attack.trueStrike?Math.floor((((campaign.character??prototypeNighthawk).level??1)+1)/6):0,radiantRolls=Array.from({length:radiantDice*(next.attack.critical?2:1)},()=>die(6)),radiantDamage=radiantRolls.reduce((a,b)=>a+b,0),damage=Math.max(0,first+second+modifier+sneakDamage+radiantDamage);
+  calculation={id:crypto.randomUUID(),kind:'damage',label:profile?.name??(next.attack.weapon==='shortbow'?'Shortbow':'Dagger'),dice:[...rolled,...sneakRolls,...radiantRolls],modifier,total:damage,components:[{label:'Weapon dice',value:rolled.reduce((a,b)=>a+b,0)},{label:'Ability modifier',value:modifier},{label:'Sneak Attack',value:sneakDamage},{label:'True Strike radiant',value:radiantDamage}],createdAt:new Date().toISOString()};
   next.attack={...next.attack,phase:'resolved',damage,weaponDamageRolls:rolled,sneakAttackRolls:sneakRolls,sneakAttackDamage:sneakDamage};if(includeSneakAttack)next.sneakAttackUsedThisTurn=true;
   if(next.selectedEnemy==='second'&&next.secondEnemy){next.secondEnemy={...next.secondEnemy,hp:Math.max(0,next.secondEnemy.hp-damage)};}else{next.enemyHp=Math.max(0,(next.enemyHp??12)-damage);}
   next.stats={...(next.stats??{damage:0,movement:0,attacks:0,hits:0,criticalHits:0,sneakDamage:0,finishingBlows:0}),damage:(next.stats?.damage??0)+damage,sneakDamage:(next.stats?.sneakDamage??0)+sneakDamage};
@@ -1454,7 +1457,8 @@ export function rollDuelAttack(campaign:Campaign,kind:'hit'|'damage',applySneakA
  const spentCampaign=kind==='hit'&&next.attack.weaponId?
     spendOrdinaryWeaponAmmo(campaign,next.attack.weaponSnapshot!):campaign;
  const result:Campaign={...spentCampaign,equipment:{daggers:next.daggersAvailable??campaign.equipment?.daggers??2,arrows:next.arrowsRemaining??campaign.equipment?.arrows??20,caltrops:campaign.equipment?.caltrops??0,ballBearings:campaign.equipment?.ballBearings??0},combat:next,updatedAt:now,journal:[...campaign.journal,{id:crypto.randomUUID(),kind:'system',text:description,createdAt:now}]};
- return kind==='damage'?resolveLaughterDamageSave(result,combat.selectedEnemy==='second'?'second':'first',next.attack.damage??0):result;
+ const recorded=calculation?appendCombatCalculation(result,calculation):result;
+ return kind==='damage'?resolveLaughterDamageSave(recorded,combat.selectedEnemy==='second'?'second':'first',next.attack.damage??0):recorded;
 }
 
 export function quitTrainingEncounter(campaign:Campaign):Campaign {
