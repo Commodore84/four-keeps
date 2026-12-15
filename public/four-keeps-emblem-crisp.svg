@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="Four Keeps castle emblem">
+<!-- Bold, unfiltered vector shapes: designed to remain crisp at 26–48 CSS pixels on iPhone. -->
+<g fill="#fff">
+  <path d="M7 142 27 132 40 135 53 126 67 131 80 123 92 131 111 126 129 136 153 141 153 147 7 147Z"/>
+  <path d="M21 125V65H17V54H26V59H34V54H43V59H51V54H60V65H56V125Z"/>
+  <path d="M59 129V36H54V24H66V30H78V24H90V30H102V24H114V36H109V129Z"/>
+  <path d="M107 126V80H103V70H113V75H123V70H133V75H143V70H151V80H147V126Z"/>
+</g>
+<g fill="#191b20">
+  <rect x="33" y="77" width="9" height="13" rx="1"/>
+  <rect x="33" y="101" width="9" height="13" rx="1"/>
+  <rect x="78" y="45" width="12" height="17" rx="1"/>
+  <rect x="78" y="72" width="12" height="17" rx="1"/>
+  <path d="M74 147V116C74 99 96 99 96 116V147Z"/>
+  <rect x="122" y="88" width="9" height="13" rx="1"/>
+</g>
+</svg>
