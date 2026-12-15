@@ -16,9 +16,12 @@ export function advancementStatus(c:Campaign){
 }
 export function recordAdvancementRest(c:Campaign,minutes:number):Campaign{
  if(!Number.isSafeInteger(minutes)||minutes<0)throw Error('Invalid rest clock');
- return {...c,advancementRest:{completedAt:minutes,
-  playerLevel:eligibleLevel(c.xp??0),
+ const level=c.character?.level??1,target=eligibleLevel(c.xp??0);
+ const next={...c,advancementRest:{completedAt:minutes,playerLevel:target,
   allyIds:(c.partyAllies??[]).filter(a=>a.active&&a.classId&&eligibleLevel(a.xp??0)>(a.level??1)).map(a=>a.id)}};
+ if(target<=level||c.advancementRest?.playerLevel===target)return next;
+ return {...next,journal:[...next.journal,{id:crypto.randomUUID(),kind:'dm' as const,createdAt:new Date().toISOString(),
+  text:'Your safe long rest is complete. You are now eligible to review level '+(level+1)+' advancement. Your abilities will change only after confirmation.'}]};
 }
 export function validAdvancementRest(v:unknown):boolean{
  if(v===undefined)return true;

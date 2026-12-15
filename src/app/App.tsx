@@ -1448,7 +1448,7 @@ export function App() {
       const next=refineEncounterAtDowntime(addExchange(restedParty,draft,restNarration,new Date().toISOString()),new Date().toISOString());
       await localCampaignStorage.save(next);setCampaign(next);setCampaigns(items=>items.map(item=>item.id===next.id?next:item));
       setPendingRest(null);setRestApproved(false);setRestRolls([]);setRestNarration('');setRestWaitMinutes(0);setRestTrance(false);setDraft('');
-      setNotice('Rest completed and saved.');
+      setNotice(next.advancementRest&&next.advancementRest.playerLevel>(next.character?.level??1)?'Safe Long Rest saved. Open Player → Character → Advancement to confirm the next level.':'Rest completed and saved.');
     }catch(error){setNotice('Rest error: '+String(error));}
     finally{setSaving(false);}
   }
