@@ -2071,7 +2071,7 @@ test('rules explanations show saved dice without guessing outcomes and survive a
  await rules.locator('summary').first().click();
  const savedRoll=rules.getByText('Last recorded check or saving throw');
  await expect(savedRoll).toBeVisible();
- await savedRoll.locator('xpath=..').locator('summary').click();
+ await rules.locator('details').filter({hasText:'Last recorded check or saving throw'}).locator('summary').click();
  await expect(rules).toContainText('historical bonus components and target DC are not available');
  await page.reload();
  await page.getByRole('button',{name:'Campaigns',exact:true}).click();
