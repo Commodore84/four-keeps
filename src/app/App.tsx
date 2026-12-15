@@ -2445,7 +2445,7 @@ export function App() {
       <header className={portalScreen==='home'?'flex flex-col items-center gap-2 border-b border-gold/20 pb-5 pt-3':'flex flex-col items-center gap-2 border-b border-gold/20 pb-5'}>
         <h1 className={portalScreen==='home'?'flex flex-col items-center gap-2 text-center text-3xl font-semibold text-white':'flex items-center justify-center gap-3 text-center text-2xl font-semibold text-white'}>
           <img src="/four-keeps-emblem.svg" alt="" aria-hidden="true" className={portalScreen==='home'?'h-20 w-20 object-contain':'h-12 w-12 object-contain'}/>
-          <span className="four-keeps-title">Four Keeps</span>
+          <span className={portalScreen==='home'?'four-keeps-title text-[clamp(3rem,12vw,4rem)] leading-[1.1]':'four-keeps-title'}>Four Keeps</span>
         </h1>
         <p className="four-keeps-tagline text-center text-lg text-gold/90">Adventure Without Limits</p>
       </header>
