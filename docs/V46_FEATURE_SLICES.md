@@ -25,3 +25,8 @@ Provide meaningful, state-grounded adventure conclusions, lasting outcomes and o
 Expose mechanical reasons for rolls, modifiers, restrictions and consequences. Cite validated engine outcomes instead of allowing AI to invent rule results.
 
 All initiatives are separate and must preserve previous mechanics, persisted campaigns and iPhone usability.
+
+## iPhone header safe-area polish
+- Shift standard adventure header contents down 6 CSS pixels, retain original /four-keeps-emblem.svg artwork, unchanged logo sizes and fonts, and increase bottom padding to avoid clipping.
+- Compact combat/scene mode, launch screens and all gameplay remain unchanged.
+- This release only adjusts iPhone header spacing; status-bar mode and current GitHub-to-Vercel workflow are unchanged.
