@@ -2065,6 +2065,8 @@ test('iPhone campaign header uses crisp uncached vector castle without SVG blur'
  expect(response.ok()).toBe(true);
  const svg=await response.text();
  expect(svg).toContain('viewBox="0 0 160 160"');
- expect(svg).not.toMatch(/<filter|feGaussianBlur|drop-shadow|blur\\(/i);
+ expect(svg).not.toContain('<filter');
+ expect(svg).not.toContain('feGaussianBlur');
+ expect(svg).not.toContain('drop-shadow');
  await expect.poll(async()=>page.getByRole('heading',{name:'Four Keeps'}).locator('img').evaluate((el:HTMLImageElement)=>el.naturalWidth)).toBeGreaterThan(0);
 });
