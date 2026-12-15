@@ -1,4 +1,5 @@
 import {cityMerchantTradeAvailable,fourCityFor,knownMerchantStore} from '../game/cityMerchants';
+import {OFFICIAL_EQUIPMENT_2024} from '../game/officialEquipment2024';
 import {Star,TriangleAlert} from 'lucide-react';
 import {equipmentRecommendation} from '../game/merchantRecommendations';
 import {carriedWeight,carryingCapacity,purchaseWeightAfter,purchaseWeight,coinWeight} from '../game/carryingCapacity';
@@ -36,8 +37,20 @@ function merchantTrainingWarning(campaign:Campaign,item:Item):string|null {
  return null;
 }
 
-export function MerchantShop({campaign,saving,onClose,onPrepare,onRevise,onSettle,onDiscuss,onSupplyChange,showDmRecommendations=true}:{campaign:Campaign;saving:boolean;onClose:()=>void;onPrepare:(items:{itemId:string;quantity:number}[],merchant:ReturnType<typeof availableMerchants>[number])=>Promise<void>;onRevise:(items:{itemId:string;quantity:number}[])=>Promise<void>;onSettle:(confirmed:boolean)=>Promise<void>;onDiscuss:(items:{itemId:string;quantity:number}[],merchant:ReturnType<typeof availableMerchants>[number])=>Promise<void>;onSupplyChange:(next:Campaign,message:string)=>Promise<boolean>|boolean|void;showDmRecommendations?:boolean}){
- const merchantKey='four-keeps:cart:v1:'+campaign.id+':'+(campaign.location??'')+':'+(campaign.merchantShopType??'general');
+/** The character builder reuses this exact storefront with starting funds and
+ * a draft checkout callback. No merchant, DM transaction, or city stock is
+ * needed until the adventure begins. */
+export interface StartingShopMode {
+ fundsCp:number;
+ weight:number;
+ capacity:number;
+ owned:Readonly<Record<string,number>>;
+ onCheckout:(lines:{itemId:string;quantity:number}[])=>void;
+}
+export function MerchantShop({campaign,saving,onClose,onPrepare,onRevise,onSettle,onDiscuss,onSupplyChange,showDmRecommendations=true,startingShop}:{campaign:Campaign;saving:boolean;onClose:()=>void;onPrepare:(items:{itemId:string;quantity:number}[],merchant:ReturnType<typeof availableMerchants>[number])=>Promise<void>;onRevise:(items:{itemId:string;quantity:number}[])=>Promise<void>;onSettle:(confirmed:boolean)=>Promise<void>;onDiscuss:(items:{itemId:string;quantity:number}[],merchant:ReturnType<typeof availableMerchants>[number])=>Promise<void>;onSupplyChange:(next:Campaign,message:string)=>Promise<boolean>|boolean|void;showDmRecommendations?:boolean;startingShop?:StartingShopMode}){
+ const [startingError,setStartingError]=useState('');
+
+ const merchantKey=startingShop?'four-keeps:builder-cart:shared:v1:'+campaign.id:'four-keeps:cart:v1:'+campaign.id+':'+(campaign.location??'')+':'+(campaign.merchantShopType??'general');
  const [cart,setCart]=useState<Record<string,number>>(()=>{
   try{const raw=localStorage.getItem(merchantKey);if(!raw)return {};const parsed:unknown=JSON.parse(raw);if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))return {};return Object.fromEntries(Object.entries(parsed).filter(([id,n])=>/^[a-z0-9-]+$/.test(id)&&typeof n==='number'&&Number.isSafeInteger(n)&&n>=0&&n<=1000000));}catch{return {};}
  });
@@ -48,10 +61,10 @@ export function MerchantShop({campaign,saving,onClose,onPrepare,onRevise,onSettl
  const tier=settlementTier(campaign);
  const merchant=campaign.merchantShopType??'general';
  const store=knownMerchantStore(campaign,merchant);
- const merchantHeading=store?store.storeName+' · '+store.keeperName:
+ const merchantHeading=startingShop?'Starting Equipment Shop':store?store.storeName+' · '+store.keeperName:
   tier==='city'?(campaign.location||'City')+' · '+MERCHANT_LABELS[merchant]:
   tier==='traveling'?'Traveling · '+MERCHANT_LABELS[merchant]:'Frontier Village · '+MERCHANT_LABELS[merchant];
- const [mode,setMode]=useState<'buy'|'sell'>(campaign.magicSaleAuthorization?'sell':'buy');
+ const [mode,setMode]=useState<'buy'|'sell'>(startingShop?'buy':campaign.magicSaleAuthorization?'sell':'buy');
  const selling=mode==='sell';
  const [sellQuantities,setSellQuantities]=useState<Record<string,number>>({});
  const [sellConfirmation,setSellConfirmation]=useState<{name:string;quantity:number;proceeds:number;equipped:boolean}|null>(null);
@@ -68,14 +81,14 @@ export function MerchantShop({campaign,saving,onClose,onPrepare,onRevise,onSettl
  const [expandedCart,setExpandedCart]=useState(false);
 
  const pending=campaign.pendingMerchantPurchase;
- const funds=walletCopper(campaign.inventoryLedger?.currency);
+ const funds=startingShop?.fundsCp??walletCopper(campaign.inventoryLedger?.currency);
  const includedByPacks=packCartContents(cart);
- const lines=merchantCatalogFor(tier,merchant,campaign.location).map(item=>{
+ const lines=(startingShop?OFFICIAL_EQUIPMENT_2024:merchantCatalogFor(tier,merchant,campaign.location)).map(item=>{
   const quantity=cart[item.id]??0;
-  const discount=campaign.merchantDiscount?.itemId===item.id?campaign.merchantDiscount.percent:0;
+  const discount=startingShop?0:campaign.merchantDiscount?.itemId===item.id?campaign.merchantDiscount.percent:0;
   const unit=item.costCp-Math.floor(item.costCp*discount/100);
-  const stock=remainingMerchantStock(campaign,item.id,merchant);
-  const owned=campaign.inventoryLedger?.gear.find(gear=>gear.name===item.name)?.quantity??0;
+  const stock=startingShop?999:remainingMerchantStock(campaign,item.id,merchant);
+  const owned=startingShop?startingShop.owned[item.id]??0:campaign.inventoryLedger?.gear.find(gear=>gear.name===item.name)?.quantity??0;
   return {item,quantity,unit,stock,owned,packIncluded:includedByPacks.get(item.id)};
  });
  const selected=lines.filter(line=>line.quantity>0);
@@ -125,11 +138,11 @@ export function MerchantShop({campaign,saving,onClose,onPrepare,onRevise,onSettl
   strip.scrollTo({left:strip.scrollLeft+rect.left-stripRect.left-(stripRect.width-rect.width)/2,behavior:'smooth'});
  },[activeCategory,categorySignature]);
  const total=selected.reduce((sum,line)=>sum+line.unit*line.quantity,0);
- const currentLoad=carriedWeight(campaign);
- const maxLoad=carryingCapacity(campaign);
- const projectedLoad=purchaseWeightAfter(campaign,selected.map(line=>({itemId:line.item.id,quantity:line.quantity})),total);
+ const currentLoad=startingShop?{weight:startingShop.weight,unknown:[] as string[]}:carriedWeight(campaign);
+ const maxLoad=startingShop?.capacity??carryingCapacity(campaign);
+ const projectedLoad=startingShop?{weight:startingShop.weight+selected.reduce((sum,line)=>sum+(purchaseWeight(line.item.id,line.quantity)??0),0),capacity:startingShop.capacity,unknown:[] as string[]}:purchaseWeightAfter(campaign,selected.map(line=>({itemId:line.item.id,quantity:line.quantity})),total);
  const alreadyOverCapacity=maxLoad!==null&&currentLoad.weight>maxLoad;
- const currentCoinWeight=coinWeight(campaign);
+ const currentCoinWeight=startingShop?0:coinWeight(campaign);
  const selectedAddedWeight=selected.reduce((sum,line)=>sum+(purchaseWeight(line.item.id,line.quantity)??0),0);
  const overCapacity=projectedLoad?.capacity!==null&&projectedLoad?.capacity!==undefined&&projectedLoad.weight>projectedLoad.capacity;
  const pendingLoad=purchaseWeightAfter(campaign,(pending?.lines??(pending?[{itemId:pending.itemId,quantity:pending.quantity}]:[])),pending?.lines?.reduce((sum,line)=>sum+line.quantity*line.unitCostCp,0)??(pending?pending.quantity*pending.unitCostCp:0));
@@ -145,14 +158,14 @@ export function MerchantShop({campaign,saving,onClose,onPrepare,onRevise,onSettl
   let lo=0,hi=Math.max(0,Math.floor(max/step));
   while(lo<hi){const mid=Math.ceil((lo+hi)/2);const next=selected.filter(x=>x.item.id!==itemId).map(x=>({itemId:x.item.id,quantity:x.quantity})).concat(mid?[{itemId,quantity:mid*step}]:[]);
    const cost=total-unit*quantity+mid*step*unit;
-   const projection=purchaseWeightAfter(campaign,next,cost);
+   const projection=startingShop?{weight:startingShop.weight+next.reduce((sum,line)=>sum+(purchaseWeight(line.itemId,line.quantity)??0),0),capacity:startingShop.capacity,unknown:[] as string[]}:purchaseWeightAfter(campaign,next,cost);
    if(projection?.capacity!=null&&projection.weight>projection.capacity)hi=mid-1;else lo=mid;
   }
   return lo*step;
  };
  // One shared rule governs the screen and the transaction: the player
  // explicitly opened this shop, or entered a registered named merchant.
- if(tier==='city'&&fourCityFor(campaign.location)&&!cityMerchantTradeAvailable(campaign)&&!pending)
+ if(!startingShop&&tier==='city'&&fourCityFor(campaign.location)&&!cityMerchantTradeAvailable(campaign)&&!pending)
   return <section aria-label="Visit a specialist shop" className="flex h-full min-h-0 flex-col gap-3 rounded-xl border border-gold/35 bg-panel p-4">
     <h3 className="font-semibold text-gold">Visit a merchant to browse</h3>
     <p className="text-sm">Visit a shop through the Adventure conversation before browsing.</p>
@@ -191,8 +204,8 @@ export function MerchantShop({campaign,saving,onClose,onPrepare,onRevise,onSettl
   <div className={(pending?"relative ":"sticky top-0 ")+"z-40 -mx-1 space-y-1 rounded-md border border-gold/25 bg-panel px-1 py-1 shadow-lg"} aria-label="Persistent shopping toolbar">
   <div className="flex min-w-0 items-center justify-between gap-1 px-1" aria-label="Current merchant">
     <div className="min-w-0 flex-1"><h2 className="truncate text-xs font-semibold">{merchantHeading}</h2><p className="truncate text-[11px] text-parchment/75">Available: {formatFrontierPrice(funds)}</p></div>
-    <div role="tablist" aria-label="Shop transaction type" className="flex shrink-0 gap-1"><button type="button" role="tab" aria-selected={!selling} className={'min-h-9 rounded border px-2 py-1 text-xs '+(!selling?'border-gold text-gold':'border-white/25')} onClick={()=>setMode('buy')}>Buy</button><button type="button" role="tab" aria-selected={selling} className={'min-h-9 rounded border px-2 py-1 text-xs '+(selling?'border-gold text-gold':'border-white/25')} onClick={()=>setMode('sell')}>Sell</button></div>
-    <button type="button" onClick={onClose} disabled={saving||!!pending||!!campaign.pendingMerchantSupplyOrder||!!sellConfirmation} className="min-h-9 shrink-0 rounded border border-white/25 px-2 py-1 text-xs">Leave shop</button>
+    {!startingShop&&<div role="tablist" aria-label="Shop transaction type" className="flex shrink-0 gap-1"><button type="button" role="tab" aria-selected={!selling} className={'min-h-9 rounded border px-2 py-1 text-xs '+(!selling?'border-gold text-gold':'border-white/25')} onClick={()=>setMode('buy')}>Buy</button><button type="button" role="tab" aria-selected={selling} className={'min-h-9 rounded border px-2 py-1 text-xs '+(selling?'border-gold text-gold':'border-white/25')} onClick={()=>setMode('sell')}>Sell</button></div>}
+    <button type="button" onClick={onClose} disabled={saving||!!pending||!!campaign.pendingMerchantSupplyOrder||!!sellConfirmation} className="min-h-9 shrink-0 rounded border border-white/25 px-2 py-1 text-xs">{startingShop?'Back to Builder':'Leave shop'}</button>
   </div>
   <div className="flex min-w-0 items-center gap-1" aria-label="Persistent merchandise navigation">
    <input aria-label="Search merchandise" placeholder="Search items" value={search} onChange={e=>setSearch(e.target.value)} className="min-w-0 flex-1 rounded-md border border-white/25 bg-ink px-2 py-1 text-xs"/>
@@ -252,13 +265,13 @@ export function MerchantShop({campaign,saving,onClose,onPrepare,onRevise,onSettl
     </div>
    </div>)}</section>)}
 {visible.length===0&&<p className="text-sm text-parchment/60">No merchandise matches your search.</p>}
-  {tier==='traveling'&&<section aria-label="Traveling merchant supply route" className="scroll-mt-56 space-y-2 rounded-lg border border-white/20 p-3">
+  {!startingShop&&tier==='traveling'&&<section aria-label="Traveling merchant supply route" className="scroll-mt-56 space-y-2 rounded-lg border border-white/20 p-3">
    <h3 className="font-semibold">Traveling merchant route</h3>
    {campaign.merchantTraderRoute&&campaign.merchantTraderRoute.nextStopIndex<campaign.merchantTraderRoute.stops.length?
     <p className="text-xs">Next verified stop: {ADVENTURE_SITES[campaign.merchantTraderRoute.stops[campaign.merchantTraderRoute.nextStopIndex]].name}. Stock is resupplied only on arrival.</p>:
     <button disabled={saving||!campaign.adventureSession||campaign.adventureSession.status!=='exploring'} className="scroll-mt-56 rounded border p-2 text-xs" onClick={()=>orderAction(()=>{const site=campaign.adventureSession!.site;const destination=ADVENTURE_SITES[site].neighbors[0];return beginTravelingMerchantRoute(campaign,'trader-'+crypto.randomUUID(),[site,destination]);},'Merchant supply route recorded. Travel to the next stop to resupply.')}>Begin verified supply route</button>}
   </section>}
-  {tier==='city'&&<section aria-label="City supplier orders" className="scroll-mt-56 space-y-3 rounded-lg border border-white/20 p-3">
+  {!startingShop&&tier==='city'&&<section aria-label="City supplier orders" className="scroll-mt-56 space-y-3 rounded-lg border border-white/20 p-3">
    <h3 className="font-semibold">Supplier orders</h3>
    <p className="text-xs text-parchment/70">Out-of-stock equipment can be ordered at its listed price. Payment is taken only after confirmation; collect it here once delivered.</p>
    {orderError&&<p role="alert" className="text-xs text-red-300">{orderError}</p>}
@@ -271,7 +284,7 @@ export function MerchantShop({campaign,saving,onClose,onPrepare,onRevise,onSettl
   </section>}
 </div>
 
-  {pending?null:<div className="shrink-0 z-40 -mx-1 mb-0 grid gap-1 rounded-lg border-t border-gold/35 bg-panel px-2 py-1 text-xs leading-tight" aria-label="Compact purchase summary"><div aria-label="Cart item details"><button type="button" aria-expanded={expandedCart} onClick={()=>setExpandedCart(value=>!value)} className="flex w-full items-center justify-between gap-2 py-0.5 text-left text-gold"><span>Cart details ({selected.reduce((sum,x)=>sum+x.quantity/merchantPurchaseStep(x.item.id),0)} items)</span><strong className="shrink-0 text-parchment tabular-nums">{formatFrontierPrice(total)}</strong></button>{expandedCart&&<div className="space-y-1 border-t border-white/20 py-1">{selected.slice(0,3).map(line=><div key={line.item.id}><p>{line.quantity} × {line.item.name} · {formatFrontierPrice(line.quantity*line.unit)}</p>{packSummary(line.item.id,line.quantity).slice(0,2).map(part=><p key={part.name} className="pl-2 text-parchment/70">Includes {part.quantity} × {part.name}</p>)}{packSummary(line.item.id,line.quantity).length>2&&<p className="pl-2 text-parchment/70">+ {packSummary(line.item.id,line.quantity).length-2} more pack components (shown in review)</p>}{line.packIncluded&&<p className="text-amber-200">Also included via {line.packIncluded.packs.join(', ')}</p>}</div>)}{selected.length>3&&<p className="text-parchment/75">+ {selected.length-3} more item types. Review purchase shows the complete order.</p>}<p className="text-parchment/70">Current load {currentLoad.weight.toFixed(1)} lb (coins {currentCoinWeight.toFixed(1)} lb) · Cart adds {selectedAddedWeight.toFixed(1)} lb.</p>{projectedLoad&&selected.length&&Math.abs(projectedLoad.weight-(currentLoad.weight+selectedAddedWeight))>0.05&&<p className="text-parchment/70">Checkout adjusts remaining coin denominations and their weight.</p>}{projectedLoad?.unknown.length?<p className="text-amber-200">Unknown weights: {projectedLoad.unknown.join(', ')}</p>:null}{currentLoad.unknown.length>0&&<p className="text-amber-300">Weight unknown for {currentLoad.unknown.length} item(s)</p>}{alreadyOverCapacity&&!overCapacity&&<p className="text-amber-200">Current load exceeds capacity, but purchase brings it within capacity.</p>}</div>}</div><div className="flex flex-wrap justify-between gap-x-2 text-parchment/70"><span>Gold: <span aria-label="Current wallet">{formatFrontierPrice(funds)}</span> → <span aria-label="Projected wallet">{formatFrontierPrice(Math.max(0,funds-total))}</span></span><span aria-label="Carrying weight" className={overCapacity?"text-red-300":""}>Load: {currentLoad.weight.toFixed(1)} → {projectedLoad?.weight.toFixed(1)??"?"} / {maxLoad??"?"} lb</span></div>{overCapacity&&<div role="alert" className="font-semibold text-red-300">Over carrying capacity. Remove heavy items or sell gear before checkout.</div>}{total>funds&&<span role="alert" className="text-red-300">Insufficient funds. Remove {formatFrontierPrice(total-funds)} from your cart.</span>}<div className="grid grid-cols-[1fr_2fr] gap-2"><button type="button" aria-label="Discuss order with DM" title="Discuss order with DM" disabled={saving||!!pending||!selected.length} onClick={()=>void onDiscuss(selected.map(line=>({itemId:line.item.id,quantity:line.quantity})),merchant)} className="rounded-lg border border-gold/50 px-2 py-2 text-xs disabled:opacity-40">Discuss</button><button type="button" disabled={saving||!eligible} onClick={()=>void onPrepare(selected.map(line=>({itemId:line.item.id,quantity:line.quantity})),merchant)} className="rounded-lg bg-gold px-3 py-2 text-xs font-semibold text-ink disabled:opacity-40">Review purchase</button></div></div>}
+  {pending?null:<div className="shrink-0 z-40 -mx-1 mb-0 grid gap-1 rounded-lg border-t border-gold/35 bg-panel px-2 py-1 text-xs leading-tight" aria-label="Compact purchase summary"><div aria-label="Cart item details"><button type="button" aria-expanded={expandedCart} onClick={()=>setExpandedCart(value=>!value)} className="flex w-full items-center justify-between gap-2 py-0.5 text-left text-gold"><span>Cart details ({selected.reduce((sum,x)=>sum+x.quantity/merchantPurchaseStep(x.item.id),0)} items)</span><strong className="shrink-0 text-parchment tabular-nums">{formatFrontierPrice(total)}</strong></button>{expandedCart&&<div className="space-y-1 border-t border-white/20 py-1">{selected.slice(0,3).map(line=><div key={line.item.id}><p>{line.quantity} × {line.item.name} · {formatFrontierPrice(line.quantity*line.unit)}</p>{packSummary(line.item.id,line.quantity).slice(0,2).map(part=><p key={part.name} className="pl-2 text-parchment/70">Includes {part.quantity} × {part.name}</p>)}{packSummary(line.item.id,line.quantity).length>2&&<p className="pl-2 text-parchment/70">+ {packSummary(line.item.id,line.quantity).length-2} more pack components (shown in review)</p>}{line.packIncluded&&<p className="text-amber-200">Also included via {line.packIncluded.packs.join(', ')}</p>}</div>)}{selected.length>3&&<p className="text-parchment/75">+ {selected.length-3} more item types. Review purchase shows the complete order.</p>}<p className="text-parchment/70">Current load {currentLoad.weight.toFixed(1)} lb (coins {currentCoinWeight.toFixed(1)} lb) · Cart adds {selectedAddedWeight.toFixed(1)} lb.</p>{projectedLoad&&selected.length&&Math.abs(projectedLoad.weight-(currentLoad.weight+selectedAddedWeight))>0.05&&<p className="text-parchment/70">Checkout adjusts remaining coin denominations and their weight.</p>}{projectedLoad?.unknown.length?<p className="text-amber-200">Unknown weights: {projectedLoad.unknown.join(', ')}</p>:null}{currentLoad.unknown.length>0&&<p className="text-amber-300">Weight unknown for {currentLoad.unknown.length} item(s)</p>}{alreadyOverCapacity&&!overCapacity&&<p className="text-amber-200">Current load exceeds capacity, but purchase brings it within capacity.</p>}</div>}</div><div className="flex flex-wrap justify-between gap-x-2 text-parchment/70"><span>Gold: <span aria-label="Current wallet">{formatFrontierPrice(funds)}</span> → <span aria-label="Projected wallet">{formatFrontierPrice(Math.max(0,funds-total))}</span></span><span aria-label="Carrying weight" className={overCapacity?"text-red-300":""}>Load: {currentLoad.weight.toFixed(1)} → {projectedLoad?.weight.toFixed(1)??"?"} / {maxLoad??"?"} lb</span></div>{overCapacity&&<div role="alert" className="font-semibold text-red-300">Over carrying capacity. Remove heavy items or sell gear before checkout.</div>}{total>funds&&<span role="alert" className="text-red-300">Insufficient funds. Remove {formatFrontierPrice(total-funds)} from your cart.</span>}{startingError&&<p role="alert" className="text-red-300">{startingError}</p>}{startingShop?<button type="button" disabled={saving||!eligible||overCapacity} onClick={()=>{try{startingShop.onCheckout(selected.map(line=>({itemId:line.item.id,quantity:line.quantity})));setCart({});setStartingError('');}catch(e){setStartingError(e instanceof Error?e.message:String(e));}}} className="min-h-11 w-full rounded-lg bg-gold px-3 py-2 text-sm font-semibold text-ink disabled:opacity-40">Purchase Starting Equipment</button>:<div className="grid grid-cols-[1fr_2fr] gap-2"><button type="button" aria-label="Discuss order with DM" title="Discuss order with DM" disabled={saving||!!pending||!selected.length} onClick={()=>void onDiscuss(selected.map(line=>({itemId:line.item.id,quantity:line.quantity})),merchant)} className="rounded-lg border border-gold/50 px-2 py-2 text-xs disabled:opacity-40">Discuss</button><button type="button" disabled={saving||!eligible} onClick={()=>void onPrepare(selected.map(line=>({itemId:line.item.id,quantity:line.quantity})),merchant)} className="rounded-lg bg-gold px-3 py-2 text-xs font-semibold text-ink disabled:opacity-40">Review purchase</button></div>}</div>}
 
  </>}
  </section>;
