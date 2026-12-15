@@ -34,7 +34,7 @@ export function rulesExplanations(campaign:Campaign):RulesExplanation[] {
  // whether it met an undisclosed target or reconstructing historical training.
  const latestRoll=campaign.journal.slice().reverse().find(entry=>
   (entry.kind==='system'||entry.kind==='player')&&
-  /(?:saving throw|[A-Za-z ]+):\\s*\\d+.*[+−-]\\d+\\s*=\\s*\\d+/.test(entry.text));
+  /(?:saving throw|[A-Za-z ]+):\s*\d+.*[+−-]\d+\s*=\s*\d+/.test(entry.text));
  if(latestRoll){
   result.push({id:'roll',title:'Last recorded check or saving throw',
     summary:'Saved roll equation',facts:[latestRoll.text,
@@ -52,7 +52,7 @@ export function rulesExplanations(campaign:Campaign):RulesExplanation[] {
    else facts.push('Recorded attack total: '+a.total+'. Full dice/bonus provenance is not saved for this action.');
    if(a.firstD20!==undefined&&a.secondD20!==undefined)facts.push('Two d20 results recorded: '+a.firstD20+' / '+a.secondD20+'. '+(a.advantage&&a.disadvantage?'Advantage and disadvantage cancel.':a.advantage?'Advantage applied.':a.disadvantage?'Disadvantage applied.':'Selection mode not recorded; no assumption made.'));
   }
-  if(a.hit!==undefined)facts.push(a.hit?'Engine recorded a hit.':'Engine recorded a miss.'+' The target AC is not disclosed here.');
+  if(a.hit!==undefined)facts.push((a.hit?'Engine recorded a hit.':'Engine recorded a miss.')+' The target AC is not disclosed here.');
   if(a.critical)facts.push('Critical hit recorded by the engine.');
   if(a.damage!==undefined) {
    const weapon=a.weaponDamageRolls??[],sneak=a.sneakAttackRolls??[];
