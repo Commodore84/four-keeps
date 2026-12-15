@@ -2,7 +2,7 @@ import type {Campaign} from './campaign';
 import {abilityModifier,skillAbility,skillModifier,type Skill} from './checks';
 
 export interface RulesExplanation {
- id:'check'|'attack'|'spell-save'|'magic'|'xp';
+ id:'check'|'roll'|'attack'|'spell-save'|'magic'|'xp';
  title:string;
  summary:string;
  facts:string[];
@@ -28,6 +28,18 @@ export function rulesExplanations(campaign:Campaign):RulesExplanation[] {
    else facts.unshift('Stored dice: '+p.dice.join(' / ')+'. Mode after Lucky is resolved by the check engine.');
   }else facts.unshift('No dice rolled yet.');
   result.push({id:'check',title:'Pending ability check',summary:p.skill+' · '+p.mode+(p.dice?' · dice saved':''),facts});
+ }
+ // Older successful/unsuccessful checks and manual saving throws only store the
+ // final equation as journal text. Reproduce that evidence, without inferring
+ // whether it met an undisclosed target or reconstructing historical training.
+ const latestRoll=campaign.journal.slice().reverse().find(entry=>
+  (entry.kind==='system'||entry.kind==='player')&&
+  /(?:saving throw|[A-Za-z ]+):\\s*\\d+.*[+−-]\\d+\\s*=\\s*\\d+/.test(entry.text));
+ if(latestRoll){
+  result.push({id:'roll',title:'Last recorded check or saving throw',
+    summary:'Saved roll equation',facts:[latestRoll.text,
+     'This saved equation is the recorded result; its historical bonus components and target DC are not available unless separately recorded.',
+     'Success or failure must come from an actual adjudication, not an inferred DC.']});
  }
  const a=campaign.combat?.attack;
  if(a&&(a.total!==undefined||a.damage!==undefined)) {
