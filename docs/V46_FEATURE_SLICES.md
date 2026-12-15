@@ -10,13 +10,18 @@
 - Release candidate 52223cc7569a56f10d7ab7e803eb47b278250b1a passed 1,508 unit tests, TypeScript, production build and all four Chromium iPhone shards (GitHub Actions run 49542191909).
 - Vercel project intentionally skips builds unless commit message contains [deploy]; this release metadata commit satisfies that gate. Reverify this final release SHA before assigning the playtest alias.
 
-## Next run — Personalized recommendations and build feedback
-Use per-character interests and ambitions to prioritize *existing* equipment and magic item wishlists. Give reasons, indicate availability and constraints, and offer navigation back to relevant builder steps. Never auto-grant items or change selections.
+## Run 4 — Personalized recommendations and builder feedback (release candidate)
+- Existing merchant and magic-item recommendation engines now prioritize compatible items using per-character interests and ambitions; constraints and inventory logic are unchanged.
+- Builder Review reuses those engines for equipment and magic-item previews, showing affordability/future acquisition and returning directly to Equipment, Spells & Features, Future Levels or Playstyle & Ambitions.
+- Existing Future Levels projection is shown next to feedback. Build changes recalculate suggestions but are never applied automatically.
+- Existing starting GP shop also shows build-aware recommendations; Magic Items links back to the saved character ambitions.
+- 1,512 unit tests and all four Chromium iPhone Playwright shards passed on code SHA e1302dce751faf73079e2393b8f25dfbfce1e3df (run 49553320886). CI Chromium install no longer depends on unrelated Ubuntu Microsoft apt repository.
+- This documentation-only release commit is marked [deploy]. Verify its exact-SHA CI before assigning the live playtest alias.
 
-## Following run — Adventure conclusions and epilogues
+## Next run — Adventure conclusions and epilogues
 Provide meaningful, state-grounded adventure conclusions, lasting outcomes and optional epilogues without prematurely ending ongoing campaigns.
 
-## Following run — Rules explanations and transparency
+## Later run — Rules explanations and transparency
 Expose mechanical reasons for rolls, modifiers, restrictions and consequences. Cite validated engine outcomes instead of allowing AI to invent rule results.
 
 All initiatives are separate and must preserve previous mechanics, persisted campaigns and iPhone usability.
