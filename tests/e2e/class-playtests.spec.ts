@@ -1564,10 +1564,10 @@ test('Four Keeps uses its approved castle for menu, opening screen and Home Scre
  const touch=await page.request.get('/apple-touch-icon.png');
  expect(touch.ok()).toBe(true);
  expect(touch.headers()['content-type']).toContain('image/png');
- const emblem=await page.request.get('/four-keeps-emblem.svg');
+ const emblem=await page.request.get('/four-keeps-emblem-crisp.svg');
  expect(emblem.ok()).toBe(true);
- expect(await emblem.text()).toContain('fill-rule="evenodd"');
- await expect(page.locator('img[src="/four-keeps-emblem.svg"]').first()).toBeVisible();
+ expect(await emblem.text()).toContain('viewBox="0 0 160 160"');
+ await expect(page.locator('img[src="/four-keeps-emblem-crisp.svg"]').first()).toBeVisible();
  await page.screenshot({path:'test-results/v19-four-keeps-approved-logo-iphone.png',fullPage:false});
 });
 
