@@ -49,6 +49,21 @@ async function openDevelopment(page:Page){
  if(!(await panel.getByLabel('Legacy campaign creation').isVisible()))await panel.locator('summary').first().click();
 }
 
+async function ensureAdvancementOpen(page:Page){
+ const details=page.getByLabel('Character advancement');
+ if(await details.getAttribute('open')===null)await details.locator('summary').click();
+}
+async function recordImportedTestRest(page:Page){
+ await navigate(page,'Developer');
+ const rest=page.getByLabel('Imported player development tools').getByLabel('Player rest recovery');
+ await rest.getByRole('checkbox',{name:/DM confirms safe, uninterrupted rest/}).check();
+ const wait=rest.getByRole('checkbox',{name:/Include [0-9]+ minutes of approved waiting/});
+ if(await wait.count())await wait.check();
+ await rest.getByRole('button',{name:'Complete long rest'}).click();
+ await expect(rest).toContainText('Rest completed and saved.');
+ await navigate(page,'Player');
+ await ensureAdvancementOpen(page);
+}
 async function awardImportedTestXP(page:Page,amount:string,reason:string){
  await navigate(page,'Developer');
  const tools=page.getByLabel('Imported player development tools');
@@ -56,8 +71,7 @@ async function awardImportedTestXP(page:Page,amount:string,reason:string){
  await tools.getByLabel('Award XP amount').fill(amount);
  await tools.getByLabel('Award XP reason').fill(reason);
  await tools.getByRole('button',{name:'Record XP award'}).click();
- await navigate(page,'Player');
- await page.getByLabel('Character advancement').locator('summary').click();
+ await recordImportedTestRest(page);
 }
 const word=(s:string)=>new RegExp('^'+s+'\\b');
 type ClassId='fighter'|'rogue'|'cleric'|'wizard'|'warlock';
@@ -485,7 +499,7 @@ test('iPhone DM connection preflight verifies configuration without spending pro
  await expect(page.getByRole('button',{name:'Check DM connection'})).toBeDisabled();
 });
 test('imported Rogue unlocks Cunning Action and selects Arcane Trickster spells at level three',async({page})=>{
- test.setTimeout(90000);
+ test.setTimeout(180000);
  await createAndImport(page,'rogue');await navigate(page,'Player');
  const sheet=page.getByLabel('Imported player character');
  await awardImportedTestXP(page,'900','Verified adventure rewards');
@@ -507,7 +521,7 @@ test('imported Rogue unlocks Cunning Action and selects Arcane Trickster spells 
  expect(record.character.cantrips).toContain('Mage Hand');
  expect(record.character.preparedSpells).toContain('Shield');
  expect(record.character.spellSlots.level1).toBe(2);
- await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();await navigate(page,'Player');await page.getByLabel('Character advancement').locator('summary').click();
+ await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();await navigate(page,'Player');await ensureAdvancementOpen(page);
  await expect(page.getByLabel('Imported player character')).toContainText('Level 3');
  await awardImportedTestXP(page,'1800','Verified Rogue level-four rewards');
  const advanced=page.getByLabel('Imported player character');
@@ -519,7 +533,7 @@ test('imported Rogue unlocks Cunning Action and selects Arcane Trickster spells 
  await advanced.getByRole('button',{name:'Show Features & Spells'}).click();
  await expect(advanced.getByLabel('Rogue rules reference')).toContainText('2d6');
  expect((await saved(page)).character.level).toBe(4);
- await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();await navigate(page,'Player');await page.getByLabel('Character advancement').locator('summary').click();
+ await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();await navigate(page,'Player');await ensureAdvancementOpen(page);
  await expect(page.getByLabel('Imported player character')).toContainText('Level 4');
  await awardImportedTestXP(page,'20300','Verified Rogue progression to level seven');
  const levelSheet=page.getByLabel('Imported player character');
@@ -531,24 +545,24 @@ test('imported Rogue unlocks Cunning Action and selects Arcane Trickster spells 
   await levelSheet.getByRole('button',{name:'Show Features & Spells'}).click();
   await expect(levelSheet.getByLabel('Rogue rules reference')).toContainText(`${Math.ceil(level/2)}d6`);
   await levelSheet.getByRole('button',{name:'Show Character'}).click();
-  await levelSheet.getByLabel('Character advancement').locator('summary').click();
+  await ensureAdvancementOpen(page);
  }
  expect((await saved(page)).character.level).toBe(7);
  await levelSheet.getByRole('button',{name:'Show Features & Spells'}).click();
  await expect(levelSheet).toContainText('Reliable Talent');
- await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();await navigate(page,'Player');await page.getByLabel('Character advancement').locator('summary').click();
+ await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();await navigate(page,'Player');await ensureAdvancementOpen(page);
  await expect(page.getByLabel('Imported player character')).toContainText('Level 7');
 });
 
 test('imported Warlock advances to Celestial and persists Pact Magic resources',async({page})=>{
- test.setTimeout(90000);await createAndImport(page,'warlock');await navigate(page,'Player');const sheet=page.getByLabel('Imported player character');
+ test.setTimeout(180000);await createAndImport(page,'warlock');await navigate(page,'Player');const sheet=page.getByLabel('Imported player character');
  await awardImportedTestXP(page,'2700','Verified rewards');
  await sheet.getByLabel('Level-up hit points').fill('5');await sheet.getByLabel('Warlock invocation 1').selectOption('Agonizing Blast');await sheet.getByLabel('Warlock invocation 2').selectOption('Armor of Shadows');await sheet.getByLabel('Warlock advancement spell').selectOption('Charm Person');await sheet.getByRole('checkbox',{name:'I confirm these level-up choices'}).check();await sheet.getByRole('button',{name:'Confirm and save level 2'}).click();
  await expect(sheet).toContainText('Level 2');await sheet.getByLabel('Level-up subclass').selectOption('warlock-celestial');await sheet.getByLabel('Warlock advancement spell').selectOption('Protection from Evil and Good');await sheet.getByRole('checkbox',{name:'I confirm these level-up choices'}).check();await sheet.getByRole('button',{name:'Confirm and save level 3'}).click();
  await expect(sheet).toContainText('Level 3');const c=await saved(page);expect(c.importedWarlockPactSlotLevel).toBe(2);expect(c.importedWarlockInvocations).toContain('Agonizing Blast');expect(c.character.resources['Healing Light'].maximum).toBe(4);await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();await navigate(page,'Player');await expect(page.getByLabel('Imported player character')).toContainText('Level 3');
 });
 test('imported Wizard advances to Diviner with persistent spellbook and level-two slots',async({page})=>{
- test.setTimeout(90000);await createAndImport(page,'wizard');await navigate(page,'Player');const sheet=page.getByLabel('Imported player character');
+ test.setTimeout(180000);await createAndImport(page,'wizard');await navigate(page,'Player');const sheet=page.getByLabel('Imported player character');
  await awardImportedTestXP(page,'2700','Verified rewards');
  await sheet.getByLabel('Level-up hit points').fill('5');await sheet.getByLabel('Wizard spellbook addition 1').selectOption('Shield');await sheet.getByLabel('Wizard spellbook addition 2').selectOption('Sleep');
  for(const name of ['Alarm','Burning Hands','Charm Person','Magic Missile','Shield'])await sheet.getByRole('checkbox',{name:'Prepare '+name}).check();
@@ -560,7 +574,7 @@ test('imported Wizard advances to Diviner with persistent spellbook and level-tw
 });
 
 test('imported Arcane Trickster advances through levels nine and ten with persisted spell and ASI choices',async({page})=>{
- test.setTimeout(90000);
+ test.setTimeout(180000);
  await createAndImport(page,'rogue');
  await page.evaluate(async()=>{
   const db=await new Promise<IDBDatabase>((resolve,reject)=>{const req=indexedDB.open('four-keeps-local',1);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
@@ -574,9 +588,10 @@ test('imported Arcane Trickster advances through levels nine and ten with persis
   db.close();
  });
  await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();await navigate(page,'Player');
+ await recordImportedTestRest(page);
  const sheet=page.getByLabel('Imported player character');
  await expect(sheet).toContainText('Level 8');
- await sheet.getByLabel('Character advancement').locator('summary').click();
+ await ensureAdvancementOpen(page);
  await sheet.getByLabel('Arcane Trickster new spell 1').selectOption('Hold Person');
  await sheet.getByLabel('Level-up hit points').fill('5');
  await sheet.getByRole('checkbox',{name:'I confirm these level-up choices'}).check();
@@ -593,7 +608,7 @@ test('imported Arcane Trickster advances through levels nine and ten with persis
  expect(record.character.preparedSpells).toContain('Hold Person');
  expect(record.character.preparedSpells).toContain('Detect Magic');
  expect(record.character.spellSlots.level2).toBe(3);
- await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();await navigate(page,'Player');await page.getByLabel('Character advancement').locator('summary').click();
+ await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();await navigate(page,'Player');await ensureAdvancementOpen(page);
  await expect(page.getByLabel('Imported player character')).toContainText('Level 10');
 });
 
