@@ -19,7 +19,7 @@ export function builderRecommendationPreview(draft:CharacterDraft) {
  const identity={name:draft.identity.name,speciesId:draft.selections.speciesId??'',backgroundId:draft.selections.backgroundId??'',classId:draft.selections.classId??'',draftId:draft.id,pronouns:draft.identity.pronouns,appearance:draft.identity.appearance,personality:draft.identity.personality,backstory:draft.identity.backstory};
  const preview:Campaign={...campaign,characterBuild:draft,characterIdentity:identity,character:{...campaign.character!,classId:identity.classId,
    scores:{str:scores.Str,dex:scores.Dex,con:scores.Con,int:scores.Int,wis:scores.Wis,cha:scores.Cha},
-   proficientSkills:review.skills},inventoryLedger:{currency:{CP:gold,SP:0,EP:0,GP:0,PP:0},gear:owned}};
+   proficientSkills:review.skills as NonNullable<Campaign['character']>['proficientSkills']},inventoryLedger:{currency:{CP:gold,SP:0,EP:0,GP:0,PP:0},gear:owned}};
  const equipment=OFFICIAL_EQUIPMENT_2024.flatMap(item=>{
   const recommendation=equipmentRecommendation(preview,item,999);
   if(!recommendation)return [];
