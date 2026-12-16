@@ -648,6 +648,7 @@ export function App() {
   const orderedTabs=navigationOrder.map(id=>tabs.find(tab=>tab.id===id)!);
   const adventureScrollPosition=useRef<number|null>(null);
   const mainScrollRef=useRef<HTMLElement>(null);
+  const portalScrollRef=useRef<HTMLDivElement>(null);
   useEffect(()=>{
     if(activeView!=='adventure'||adventureScrollPosition.current===null)return;
     const position=adventureScrollPosition.current;
@@ -2444,7 +2445,9 @@ export function App() {
   const sceneActionPanelVisible=sceneMoreOpen||!!pendingCombatAction;
   const sceneInterrupt=!!(selectedFixtureId||sceneCombat?.playerOpportunity||sceneCombat?.pendingEnemyShove||sceneCombat?.pendingEnemyGrapple||sceneCombat?.pendingPlayerEscape||sceneCombat?.reactionAttack);
   const sceneDetailsVisible=!!sceneMode&&(sceneDetailsOpen||sceneInterrupt);
-  if(portalScreen!=='adventure')return <div className="h-dvh overflow-y-auto overscroll-contain touch-pan-y bg-ink text-parchment" style={{WebkitOverflowScrolling:'touch'}} aria-label="Page content">
+  if(portalScreen!=='adventure')return <div ref={portalScrollRef} className="h-dvh overflow-y-auto overscroll-contain touch-pan-y bg-ink text-parchment" style={{WebkitOverflowScrolling:'touch'}} aria-label="Page content">
+    {/* On iPhone this app scrolls in a nested panel, not the document; a native status-bar tap cannot scroll that panel. Offer an app-owned top-edge target without changing the visible navigation. */}
+    {portalScreen!=='home'&&<button type="button" aria-label="Scroll to top" title="Scroll to top" onClick={()=>portalScrollRef.current?.scrollTo({top:0,behavior:'smooth'})} className="fixed inset-x-0 top-0 z-[70] h-[max(24px,env(safe-area-inset-top))] cursor-pointer bg-transparent md:hidden" />}
     <div className={`mx-auto min-h-dvh w-full max-w-3xl px-5 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(2rem,env(safe-area-inset-top))] ${portalScreen==='home'?'flex flex-col gap-5':'space-y-5'}`}>
       <header className={portalScreen==='home'?'flex flex-col items-center gap-2 border-b border-gold/20 pb-5 pt-3':'flex flex-col items-center gap-2 border-b border-gold/20 pb-5'}>
         <h1 className={portalScreen==='home'?'flex flex-col items-center gap-2 text-center text-3xl font-semibold text-white':'flex items-center justify-center gap-3 text-center text-2xl font-semibold text-white'}>
