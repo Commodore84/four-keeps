@@ -15,7 +15,7 @@ export function changePointBuy(draft:AbilityDraft,ability:Ability,delta:-1|1):Ab
  if(pointCost(base)>27)return draft;
  return {...draft,base};
 }
-export function emptyAbilityDraft():AbilityDraft{return {method:'standard',base:{},bonusMode:'two-one',bonuses:{},rolls:[],rollDice:[]};}
+export function emptyAbilityDraft():AbilityDraft{return {method:'point-buy',base:{...POINT_BUY_START},bonusMode:'two-one',bonuses:{},rolls:[],rollDice:[]};}
 export function modifier(score:number):number{return Math.floor((score-10)/2);}
 export function pointCost(scores:Partial<Scores>):number{return ABILITIES.reduce((sum,key)=>sum+(POINT_COSTS[scores[key]??8]??100),0);}
 export function rollAbility(random:()=>number=Math.random):{dice:number[];score:number}{
