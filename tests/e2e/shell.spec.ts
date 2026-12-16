@@ -1477,6 +1477,7 @@ test('redesigned creator shows expanded sticky live summary and groups custom sk
  const summary=creator.getByLabel('Live character summary');
  await expect(summary.getByRole('button',{name:/Relic Hunter.*Collapse/})).toHaveAttribute('aria-expanded','true');
  await expect(summary).toHaveCSS('position','sticky');
+ await creator.getByRole('button',{name:'Standard Array'}).click();
  for(const [ability,score] of Object.entries({Str:8,Dex:15,Con:14,Int:13,Wis:12,Cha:10}))await creator.getByLabel(ability+' base score',{exact:true}).selectOption(String(score));
  await expect(summary.getByText('15',{exact:true})).toBeVisible();
  await creator.getByRole('button',{name:'Continue to origins'}).click();
