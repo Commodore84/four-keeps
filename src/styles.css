@@ -123,3 +123,52 @@ four-keeps-home-card-chevron {
 }
 .dm-activity-indicator { animation: four-keeps-dm-sweep 1.6s ease-in-out infinite alternate; }
 @media (prefers-reduced-motion: reduce) { .dm-activity-indicator { animation: none; width: 100%; opacity: .6; } }
+
+
+/* Phase 1: interior entry screens share the home screen's restrained fantasy
+   vocabulary. Body copy, form labels, controls and long-form narration retain
+   the legible system font. */
+.four-keeps-interior-heading {
+  font-family: "Caudex", Georgia, serif;
+  font-weight: 700;
+  font-size: clamp(1.75rem, 7vw, 2.1rem);
+  letter-spacing: .005em;
+  line-height: 1.25;
+  color: #f6f0e5;
+  padding-bottom: .65rem;
+  border-bottom: 1px solid rgba(196,166,108,.3);
+}
+.four-keeps-interior-subheading {
+  font-family: "Caudex", Georgia, serif;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #f6f0e5;
+}
+.four-keeps-interior-panel {
+  border: 1px solid rgba(196,166,108,.43);
+  background: radial-gradient(ellipse at 4% 0%, rgba(190,152,90,.09),transparent 55%),linear-gradient(135deg,#303034,#272a2e 70%,#24282b);
+  box-shadow: inset 0 1px rgba(246,219,158,.08),0 7px 22px rgba(0,0,0,.14);
+}
+.four-keeps-primary-action {
+  min-height: 44px;
+  transition: filter .15s ease;
+}
+.four-keeps-primary-action:focus-visible,
+.four-keeps-interior-panel button:focus-visible,
+.four-keeps-back-link:focus-visible { outline: 2px solid #e3c28a; outline-offset: 3px; }
+.four-keeps-primary-action:active { filter: brightness(.91); }
+.four-keeps-back-link { color: #e8e1d5; }
+/* Build-step navigation belongs to an active character draft, not the list. */
+[aria-label="Page content"]:not(:has([aria-label="Character creation steps"])) .four-keeps-build-steps { display: none; }
+@media (prefers-reduced-motion: reduce) { .four-keeps-primary-action { transition: none; } }
+
+.four-keeps-new-adventure { transition: border-color .15s ease,transform .15s ease; }
+.four-keeps-new-adventure:hover { border-color: rgba(224,186,115,.75); }
+.four-keeps-new-adventure:active { transform: scale(.99); }
+.four-keeps-character-entry {
+  border: 1px solid rgba(196,166,108,.28);
+  background: rgba(17,18,21,.24);
+}
+.four-keeps-character-entry button:focus-visible,
+.four-keeps-new-adventure:focus-visible {outline:2px solid #e3c28a;outline-offset:3px;}
+@media(prefers-reduced-motion:reduce){.four-keeps-new-adventure{transition:none}}
