@@ -2454,7 +2454,7 @@ export function App() {
           <img src="/four-keeps-emblem.svg" alt="" aria-hidden="true" className="h-8 w-8 shrink-0 object-contain"/>
           <span className="truncate font-semibold">Four Keeps</span>
         </button>
-        <button type="button" onClick={()=>{const nav=portalScrollRef.current?.querySelector('[aria-label="Character creation steps"]');if(nav)nav.scrollIntoView({block:'start',behavior:'smooth'});else portalScrollRef.current?.scrollTo({top:0,behavior:'smooth'});}} className="min-h-11 rounded-lg border border-gold/40 px-3 text-sm text-gold">Steps</button>
+        <button type="button" onClick={()=>{const summary=portalScrollRef.current?.querySelector('[aria-label="Live character summary"]');if(summary)summary.scrollIntoView({block:'start',behavior:'smooth'});else portalScrollRef.current?.scrollTo({top:0,behavior:'smooth'});}} className="min-h-11 rounded-lg border border-gold/40 px-3 text-sm text-gold">Build Steps</button>
         <button type="button" onClick={()=>setPortalScreen('home')} className="min-h-11 rounded-lg border border-white/25 px-3 text-sm">Home</button>
       </nav>
     </header>}
