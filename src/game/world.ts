@@ -46,6 +46,6 @@ export function mergeWorld(old: WorldState | undefined, updates: unknown): World
    ...(x.skillBonuses||y.skillBonuses?{skillBonuses:x.skillBonuses??y.skillBonuses}:{}) })),
     places: mergeRows(a.places,b.places,(x,y) => ({ ...x, description: y.description || x.description, notes: mergeNotes(x.notes,y.notes) })),
     clues: mergeRows(a.clues,b.clues,(x,y) => ({ ...x, evidence: x.evidence === 'confirmed' ? 'confirmed' : y.evidence, source: y.source || x.source })),
-    quests: mergeRows(a.quests,b.quests,(x,y) => ({ ...x, status: y.status, objective: y.objective || x.objective, notes: mergeNotes(x.notes,y.notes) })),
+    quests: mergeRows(a.quests,b.quests,(x,y) => ({ ...x, status: x.status === 'completed' || x.status === 'failed' ? x.status : y.status, objective: y.objective || x.objective, notes: mergeNotes(x.notes,y.notes) })),
   };
 }
