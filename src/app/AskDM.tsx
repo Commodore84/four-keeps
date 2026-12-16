@@ -61,7 +61,7 @@ export function AskDM({draft,initialQuestion,accessCode,onAccessCodeChange}:{dra
     <label htmlFor="ask-dm-reconnect" className="block text-sm">Verify or replace game access code</label>
     <input id="ask-dm-reconnect" type="password" autoComplete="off" value={reconnectCode} onChange={e=>setReconnectCode(e.target.value)} className="min-h-11 w-full rounded border border-white/30 bg-ink p-2 text-base" placeholder="Game access code"/>
     <button type="button" disabled={!reconnectCode||connectionChecking||!onAccessCodeChange} onClick={()=>void verifyAccess()} className="min-h-11 rounded-lg border border-gold/50 px-3 text-sm text-gold disabled:opacity-40">{connectionChecking?'Checking…':'Verify & Save'}</button>
-    {connectionStatus&&<p role="status" className="text-sm text-parchment/80">{connectionStatus}</p>}
   </div>}
+  {connectionStatus&&<p role="status" className="text-sm text-parchment/80">{connectionStatus}</p>}
  </section>;
 }
