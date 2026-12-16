@@ -10,5 +10,5 @@ test('tapping the iPhone top edge returns long character-builder content to its 
  await expect.poll(()=>scroller.evaluate(el=>el.scrollTop)).toBeGreaterThan(500);
  await page.getByRole('button',{name:'Scroll to top'}).click();
  await expect.poll(()=>scroller.evaluate(el=>el.scrollTop)).toBeLessThan(5);
- await expect(page.getByRole('heading',{name:'Four Keeps'})).toBeInViewport();
+ await expect(page.getByRole('heading',{name:'My Characters'})).toBeInViewport();
 });
