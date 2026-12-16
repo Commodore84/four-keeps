@@ -87,7 +87,7 @@ async function createAndImport(page:Page,id:ClassId,withLucky=false,withSkilled=
  const creator=page.getByLabel('Character creator',{exact:true});await creator.getByRole('button',{name:word(id[0].toUpperCase()+id.slice(1))}).click();
  for(const skill of cfg.skills)await creator.getByRole('group',{name:/^Class skills/}).getByRole('checkbox',{name:word(skill)}).check();
  for(const [label,choices] of cfg.choices as [string,string[]][])for(const choice of choices)await creator.getByRole('group',{name:new RegExp('^'+label)}).getByRole('checkbox',{name:word(choice)}).check();
- await creator.getByRole('button',{name:'Continue to abilities'}).click();
+ await creator.getByRole('button',{name:'Continue to abilities'}).click();await creator.getByRole('button',{name:'Standard Array'}).click();
  for(const [ability,score] of Object.entries(cfg.scores))await creator.getByLabel(ability+' base score',{exact:true}).selectOption(String(score));
  await creator.getByRole('button',{name:'Continue to origins'}).click();
  await creator.getByRole('button',{name:/^Elf/}).click();await creator.getByRole('radio',{name:/^Wood Elf/}).check();await creator.getByRole('button',{name:id==='cleric'?/^Acolyte/:withSkilled&&id==='rogue'?/^Noble/:withLucky&&id==='rogue'?/^Wayfarer/:/^Criminal/}).click();if(id==='rogue'&&!withSkilled)await creator.getByLabel('Replacement for tool').selectOption('Herbalism Kit');
