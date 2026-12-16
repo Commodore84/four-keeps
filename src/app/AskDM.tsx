@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 import type {CharacterDraft} from './CharacterCreator';
 type Message={role:'user'|'assistant';content:string};
-export function AskDM({draft,initialQuestion}:{draft:CharacterDraft;initialQuestion?:string}){
+export function AskDM({draft,initialQuestion,accessCode}:{draft:CharacterDraft;initialQuestion?:string;accessCode:string}){
  const [question,setQuestion]=useState('');
  const [messages,setMessages]=useState<Message[]>([]);
  const [pending,setPending]=useState(false);
@@ -10,8 +10,7 @@ export function AskDM({draft,initialQuestion}:{draft:CharacterDraft;initialQuest
   const prompt=value.trim();if(!prompt||pending)return;
   const prior=messages;setQuestion('');setError('');setPending(true);setMessages([...prior,{role:'user',content:prompt}]);
   try{
-   const accessCode=localStorage.getItem('four-keeps-access-code')??sessionStorage.getItem('four-keeps-access-code')??'';
-   if(!accessCode){throw Error('Enter your game access code in Settings to use Ask DM.');}
+   if(!accessCode.trim()){throw Error('DM access is unavailable in this session. Open Settings and check your game access code.');}
    const response=await fetch('/api/ask-dm',{method:'POST',headers:{'Content-Type':'application/json','x-four-keeps-access':accessCode},body:JSON.stringify({question:prompt,draft:{identity:draft.identity,selections:draft.selections,rules:draft.rules,step:draft.step},history:prior})});
    const data=await response.json() as {answer?:string;error?:string};
    if(!response.ok||!data.answer)throw Error(data.error??'The DM could not answer.');
