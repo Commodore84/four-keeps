@@ -9,6 +9,26 @@ describe('structured world memory', () => {
     expect(next.npcs[0].relationship).toBe('friendly');
     expect(next.npcs[0].notes).toHaveLength(2);
   });
+  it('does not reopen a completed or failed remembered quest when the DM repeats it', () => {
+    for (const status of ['completed','failed'] as const) {
+      const established = mergeWorld(emptyWorld(), { quests: [
+        {title:'Bridge Accord',status,objective:'Reach the river',notes:['Resolved with Mira']}
+      ] });
+      const replayed = mergeWorld(established, {quests:[
+        {title:'Bridge Accord',objective:'Ask Mira about the bridge'}
+      ]});
+      expect(replayed.quests).toHaveLength(1);
+      expect(replayed.quests[0].status).toBe(status);
+      expect(replayed.quests[0].notes).toEqual(['Resolved with Mira']);
+    }
+  });
+  it('records a legitimate open-to-completed change without replaying an obsolete open status', () => {
+    const open = mergeWorld(emptyWorld(), {quests:[{title:'Bridge Accord',status:'open',objective:'Meet Mira'}]});
+    const closed = mergeWorld(open, {quests:[{title:'Bridge Accord',status:'completed',notes:['Mira signed the agreement']}]});
+    expect(closed.quests).toHaveLength(1);
+    expect(closed.quests[0].status).toBe('completed');
+    expect(mergeWorld(closed, {quests:[{title:'Bridge Accord',status:'open'}]}).quests[0].status).toBe('completed');
+  });
   it('keeps rumor separate from confirmed fact', () => {
     const state = mergeWorld(emptyWorld(), { clues: [{ text: 'The keep is haunted', evidence: 'rumor', source: 'Guard' }] });
     expect(state.clues[0].evidence).toBe('rumor');
