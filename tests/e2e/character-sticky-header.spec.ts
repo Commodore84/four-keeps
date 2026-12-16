@@ -11,7 +11,11 @@ test('character builder header stays accessible while scrolling and jumps to ste
  await scroller.evaluate(el=>el.scrollTo({top:el.scrollHeight,behavior:'instant'}));
  await expect.poll(()=>scroller.evaluate(el=>el.scrollTop)).toBeGreaterThan(500);
  await expect(header).toBeInViewport();
- await header.getByRole('button',{name:'Steps'}).click();
+ const summary=page.getByLabel('Live character summary');
+ await expect(summary).toBeInViewport();
+ const rectangles=await page.evaluate(()=>({header:document.querySelector('[aria-label="Character builder persistent header"]')?.getBoundingClientRect().bottom??0,summary:document.querySelector('[aria-label="Live character summary"]')?.getBoundingClientRect().top??0}));
+ expect(rectangles.summary).toBeGreaterThanOrEqual(rectangles.header-2);
+ await header.getByRole('button',{name:'Build Steps'}).click();
  await expect(page.getByRole('navigation',{name:'Character creation steps'})).toBeInViewport();
  await header.getByRole('button',{name:'Scroll to top'}).click();
  await expect.poll(()=>scroller.evaluate(el=>el.scrollTop)).toBeLessThan(5);
