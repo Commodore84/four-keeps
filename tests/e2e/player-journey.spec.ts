@@ -14,7 +14,7 @@ test('fighter creation to adventure, NPC, combat, rewards, save and resume',asyn
  await page.getByRole('button',{name:'Characters',exact:true}).click();await page.getByRole('button',{name:'Create character',exact:true}).click();
  await page.getByRole('button',{name:/^Fighter/}).click();
  for(const name of ['Perception','Acrobatics','Defense','Greatsword','Flail','Javelin'])await page.getByRole('checkbox',{name:new RegExp('^'+name+'\\b')}).check();
- await page.getByRole('button',{name:'Continue to abilities'}).click();
+ await page.getByRole('button',{name:'Continue to abilities'}).click();await page.getByRole('button',{name:'Standard Array'}).click();
  for(const [ability,score] of Object.entries({Str:15,Dex:14,Con:13,Int:12,Wis:10,Cha:8}))await page.getByLabel(ability+' base score',{exact:true}).selectOption(String(score));
  await page.getByRole('button',{name:'Continue to origins'}).click();
  await page.getByRole('button',{name:/^Elf/}).click();await page.getByRole('radio',{name:/^Wood Elf/}).check();await page.getByRole('button',{name:/^Criminal/}).click();
@@ -66,7 +66,7 @@ test('imported Fighter earns and retains XP but cannot gain unsupported level tw
  await page.getByRole('button',{name:'Characters',exact:true}).click();await page.getByRole('button',{name:'Create character',exact:true}).click();
  await page.getByRole('button',{name:/^Fighter/}).click();
  for(const name of ['Perception','Acrobatics','Defense','Greatsword','Flail','Javelin'])await page.getByRole('checkbox',{name:new RegExp('^'+name+'\\b')}).check();
- await page.getByRole('button',{name:'Continue to abilities'}).click();
+ await page.getByRole('button',{name:'Continue to abilities'}).click();await page.getByRole('button',{name:'Standard Array'}).click();
  for(const [ability,score] of Object.entries({Str:15,Dex:14,Con:13,Int:12,Wis:10,Cha:8}))await page.getByLabel(ability+' base score',{exact:true}).selectOption(String(score));
  await page.getByRole('button',{name:'Continue to origins'}).click();
  await page.getByRole('button',{name:/^Elf/}).click();await page.getByRole('radio',{name:/^Wood Elf/}).check();await page.getByRole('button',{name:/^Criminal/}).click();
