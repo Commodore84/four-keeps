@@ -18,7 +18,7 @@ import { ITEM_BY_ID, CLASS_PACKAGES, BACKGROUND_PACKAGES, emptyEquipment, invent
 import { ABILITIES, STANDARD_ARRAY, POINT_COSTS, POINT_BUY_START, changePointBuy, emptyAbilityDraft, pointCost, rollSet, totalScores, modifier, validateAbilityDraft, validateBaseAbilityDraft, type AbilityDraft } from '../game/creationAbilities';
 import { CLASSES, classChoices, classSummary, reconcileChoices, setChoice, spellcastingAtLevel, validateClassAgainstBackground, type ChoiceSelections, type ChoiceDefinition } from '../game/creationClasses';
 import { availableSpecies, availableBackgrounds, validateOrigins, originBenefits, resolveBackground, DEFAULT_CUSTOM_BACKGROUND, ALL_SKILLS, CUSTOM_TOOLS, CUSTOM_FEATS, requiredSkillReplacements, validateSkillReplacements, isDuplicateTool, validateToolReplacement, type CustomBackground } from '../game/creationOrigins';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {PLAYSTYLE_INTERESTS,emptyPlaystyleAmbitions,normalizePlaystyleAmbitions,type PlaystyleAmbitions} from '../game/playstyleAmbitions';
 import {builderRecommendationPreview} from '../game/builderRecommendationPreview';
 
@@ -93,10 +93,19 @@ export function CharacterCreator({onBeginAdventure,initialCharacterId,initialSte
   const [deleteDraftId,setDeleteDraftId]=useState<string|null>(null);
   const [error,setError]=useState('');
   const [summaryExpanded,setSummaryExpanded]=useState(true);
+  const creatorTopRef=useRef<HTMLElement|null>(null);
   useEffect(()=>{setDrafts(readCharacterDrafts());},[]);
   useEffect(()=>{if(initialCharacterId){setSelected(initialCharacterId);if(initialStep)setDrafts(previous=>previous.map(d=>d.id===initialCharacterId?{...d,step:initialStep}:d));}},[initialCharacterId,initialStep]);
   const draft=drafts.find(item=>item.id===selected);
-  useEffect(()=>{if(draft?.step)window.scrollTo({top:0,left:0,behavior:'instant'});},[draft?.step]);
+  useLayoutEffect(()=>{
+    if(!draft?.step)return;
+    // Wait for the new builder step to render, then scroll the actual creator into view.
+    // scrollIntoView handles iOS layouts with an independently scrolling app shell.
+    const frame=requestAnimationFrame(()=>{
+      creatorTopRef.current?.scrollIntoView({block:'start',behavior:'instant'});
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[draft?.id,draft?.step]);
   function persist(next:CharacterDraft[]){
     try {saveCharacterDrafts(next);setDrafts(next);setError('');}
     catch(e){setError('Unable to save draft: '+String(e));}
@@ -139,7 +148,7 @@ export function CharacterCreator({onBeginAdventure,initialCharacterId,initialSte
     if(!draft)return;
     update({identity:{...draft.identity,[field]:value}});
   }
-  return <section aria-label="Character creator" className="space-y-4 rounded-2xl border border-gold/30 bg-panel p-4">
+  return <section ref={creatorTopRef} aria-label="Character creator" className="space-y-4 rounded-2xl border border-gold/30 bg-panel p-4">
     <div><h3 className="font-serif text-xl">Character Creator</h3><p className="text-sm text-parchment/65">Create characters independently of campaigns. Drafts are saved on this device.</p></div>
     {error&&<p role="alert" className="text-amber-200">{error}</p>}
     {!draft?<><button type="button" className="rounded-lg bg-gold px-4 py-2 font-semibold text-ink" onClick={()=>{const next=createCharacterDraft();persist([next,...drafts]);setSelected(next.id);}}>Create character</button>
@@ -230,7 +239,7 @@ export function CharacterCreator({onBeginAdventure,initialCharacterId,initialSte
           const options=abilities.method==='standard'?[...STANDARD_ARRAY]:abilities.method==='rolled'?abilities.rolls:[];
           return <div className="space-y-4">
             <fieldset className="space-y-2"><legend className="font-semibold">Generation method</legend>
-              <div className="flex flex-wrap gap-2">{(['standard','point-buy','rolled'] as const).map(method=><button type="button" key={method} aria-pressed={abilities.method===method} onClick={()=>updateAbilities({...emptyAbilityDraft(),method,base:method==='point-buy'?{...POINT_BUY_START}:{}})} className={'rounded-lg border px-3 py-2 text-sm '+(abilities.method===method?'border-gold bg-gold/10':'border-white/20')}>{method==='standard'?'Standard Array':method==='point-buy'?'Point Buy':'4d6 drop lowest'}</button>)}</div>
+              <div className="grid grid-cols-3 gap-2">{(['standard','point-buy','rolled'] as const).map(method=><button type="button" key={method} aria-pressed={abilities.method===method} onClick={()=>updateAbilities({...emptyAbilityDraft(),method,base:method==='point-buy'?{...POINT_BUY_START}:{}})} className={'min-w-0 rounded-lg border px-1 py-2 text-center text-xs leading-tight sm:text-sm '+(abilities.method===method?'border-gold bg-gold/10':'border-white/20')}>{method==='standard'?'Standard Array':method==='point-buy'?'Point Buy':'4d6 drop lowest'}</button>)}</div>
             </fieldset>
             {abilities.method==='rolled'&&<div className="space-y-2"><button type="button" onClick={rollAbilities} className="rounded-lg border border-gold/40 px-3 py-2 text-gold">{abilities.rolls.length===6?'Reroll six scores':'Roll six scores'}</button>{abilities.rollDice.length===6&&<p className="text-xs text-parchment/65">Rolls: {abilities.rollDice.map((dice,i)=>dice.join('+')+' → '+abilities.rolls[i]).join(' · ')}</p>}</div>}
             {abilities.method==='point-buy'&&<p className="text-sm">Points remaining: <strong>{27-pointCost(abilities.base)} / 27</strong> · Spent {pointCost(abilities.base)}. All scores start at 8; scores 14 and 15 cost two points each.</p>}
