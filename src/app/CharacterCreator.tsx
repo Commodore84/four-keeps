@@ -87,7 +87,7 @@ export function readCharacterDrafts():CharacterDraft[] {
 export function saveCharacterDrafts(drafts:CharacterDraft[]):void {
   localStorage.setItem(KEY,JSON.stringify(drafts));
 }
-export function CharacterCreator({onBeginAdventure,initialCharacterId,initialStep,accessCode=''}:{onBeginAdventure?:(draftId:string)=>void;initialCharacterId?:string|null;initialStep?:CreationStep;accessCode?:string}={}){
+export function CharacterCreator({onBeginAdventure,initialCharacterId,initialStep,accessCode='',onAccessCodeChange}:{onBeginAdventure?:(draftId:string)=>void;initialCharacterId?:string|null;initialStep?:CreationStep;accessCode?:string;onAccessCodeChange?:(code:string)=>void}={}){
   const [drafts,setDrafts]=useState<CharacterDraft[]>([]);
   const [selected,setSelected]=useState<string|null>(null);
   const [deleteDraftId,setDeleteDraftId]=useState<string|null>(null);
@@ -362,7 +362,7 @@ export function CharacterCreator({onBeginAdventure,initialCharacterId,initialSte
           <p className="text-xs text-parchment/60">Future choices are saved with the draft and never change your level-one character.</p>
         </div>})()}
       </div>}
-      <AskDM key={draft.id} draft={draft} accessCode={accessCode} initialQuestion=""/>
+      <AskDM key={draft.id} draft={draft} accessCode={accessCode} onAccessCodeChange={onAccessCodeChange} initialQuestion=""/>
       <p className="text-xs text-parchment/55">Draft only · not attached to a campaign · cannot enter play until all required choices are valid</p>
     </>}
   </section>;
