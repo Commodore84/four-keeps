@@ -172,3 +172,23 @@ four-keeps-home-card-chevron {
 .four-keeps-character-entry button:focus-visible,
 .four-keeps-new-adventure:focus-visible {outline:2px solid #e3c28a;outline-offset:3px;}
 @media(prefers-reduced-motion:reduce){.four-keeps-new-adventure{transition:none}}
+
+
+/* Builder visual identity: decorative typography is limited to short headings.
+   Rules, action controls, attributes and description text retain system fonts. */
+.four-keeps-builder-section-title {
+  font-family: "Caudex", Georgia, serif;
+  font-size: clamp(1.35rem,5.4vw,1.65rem);
+  line-height: 1.32;
+  font-weight: 700;
+  letter-spacing: .005em;
+  color: #f6f0e5;
+  border-bottom: 1px solid rgba(196,166,108,.42);
+  padding-bottom: .65rem;
+  margin-bottom: .6rem;
+}
+[aria-label="Character creator"] > div:first-child > h3 {
+  padding-bottom: .45rem;
+  border-bottom: 1px solid rgba(196,166,108,.4);
+  margin-bottom: .4rem;
+}
