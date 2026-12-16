@@ -20,7 +20,7 @@ test('Ask DM uses the same in-memory access code as Settings',async({page})=>{
  });
  await page.getByRole('button',{name:'Characters',exact:true}).click();
  await page.getByRole('button',{name:/Test Rogue.*Resume draft/}).click();
- await page.getByLabel('ask-dm-question').fill('Which tool should I choose?');
+ await page.getByRole('textbox',{name:'Your question'}).fill('Which tool should I choose?');
  await page.getByRole('button',{name:'Ask DM',exact:true}).click();
  await expect(page.getByText('Tools help with relevant checks.')).toBeVisible();
  expect(receivedAccessCode).toBe('test-access-code-shared-with-dm');
