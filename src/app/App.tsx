@@ -2447,16 +2447,26 @@ export function App() {
   const sceneDetailsVisible=!!sceneMode&&(sceneDetailsOpen||sceneInterrupt);
   if(portalScreen!=='adventure')return <div ref={portalScrollRef} className="h-dvh overflow-y-auto overscroll-contain touch-pan-y bg-ink text-parchment" style={{WebkitOverflowScrolling:'touch'}} aria-label="Page content">
     {/* On iPhone this app scrolls in a nested panel, not the document; a native status-bar tap cannot scroll that panel. Offer an app-owned top-edge target without changing the visible navigation. */}
-    {portalScreen!=='home'&&<button type="button" aria-label="Scroll to top" title="Scroll to top" onClick={()=>portalScrollRef.current?.scrollTo({top:0,behavior:'smooth'})} className="fixed inset-x-0 top-0 z-[70] h-[max(24px,env(safe-area-inset-top))] cursor-pointer bg-transparent md:hidden" />}
-    <div className={`mx-auto min-h-dvh w-full max-w-3xl px-5 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(2rem,env(safe-area-inset-top))] ${portalScreen==='home'?'flex flex-col gap-5':'space-y-5'}`}>
-      <header className={portalScreen==='home'?'flex flex-col items-center gap-2 border-b border-gold/20 pb-5 pt-3':'flex flex-col items-center gap-2 border-b border-gold/20 pb-5'}>
+    {portalScreen!=='home'&&portalScreen!=='characters'&&<button type="button" aria-label="Scroll to top" title="Scroll to top" onClick={()=>portalScrollRef.current?.scrollTo({top:0,behavior:'smooth'})} className="fixed inset-x-0 top-0 z-[70] h-[max(24px,env(safe-area-inset-top))] cursor-pointer bg-transparent md:hidden" />}
+    {portalScreen==='characters'&&<header aria-label="Character builder persistent header" className="sticky top-0 z-40 border-b border-gold/25 bg-ink/95 px-5 pb-2 pt-[max(.5rem,env(safe-area-inset-top))] backdrop-blur">
+      <nav className="mx-auto flex max-w-3xl items-center justify-between gap-2" aria-label="Character builder quick navigation">
+        <button type="button" aria-label="Scroll to top" onClick={()=>portalScrollRef.current?.scrollTo({top:0,behavior:'smooth'})} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left text-parchment">
+          <img src="/four-keeps-emblem.svg" alt="" aria-hidden="true" className="h-8 w-8 shrink-0 object-contain"/>
+          <span className="truncate font-semibold">Four Keeps</span>
+        </button>
+        <button type="button" onClick={()=>{const nav=portalScrollRef.current?.querySelector('[aria-label="Character creation steps"]');if(nav)nav.scrollIntoView({block:'start',behavior:'smooth'});else portalScrollRef.current?.scrollTo({top:0,behavior:'smooth'});}} className="min-h-11 rounded-lg border border-gold/40 px-3 text-sm text-gold">Steps</button>
+        <button type="button" onClick={()=>setPortalScreen('home')} className="min-h-11 rounded-lg border border-white/25 px-3 text-sm">Home</button>
+      </nav>
+    </header>}
+    <div className={`mx-auto min-h-dvh w-full max-w-3xl px-5 pb-[max(2rem,env(safe-area-inset-bottom))] ${portalScreen==='characters'?'pt-4':'pt-[max(2rem,env(safe-area-inset-top))]'} ${portalScreen==='home'?'flex flex-col gap-5':'space-y-5'}`}>
+      {portalScreen!=='characters'&&<header className={portalScreen==='home'?'flex flex-col items-center gap-2 border-b border-gold/20 pb-5 pt-3':'flex flex-col items-center gap-2 border-b border-gold/20 pb-5'}>
         <h1 className={portalScreen==='home'?'flex flex-col items-center gap-2 text-center text-3xl font-semibold text-white':'flex items-center justify-center gap-3 text-center text-2xl font-semibold text-white'}>
           <img src="/four-keeps-emblem.svg" alt="" aria-hidden="true" className={portalScreen==='home'?'h-20 w-20 object-contain':'h-12 w-12 object-contain'}/>
           <span className={portalScreen==='home'?'four-keeps-title text-[clamp(3rem,12vw,4rem)] leading-[1.1]':'four-keeps-title'}>Four Keeps</span>
         </h1>
         <p className="four-keeps-tagline text-center text-lg text-gold/90">Adventure Without Limits</p>
-      </header>
-      {portalScreen!=='home'&&<button type="button" className="rounded-lg border border-white/25 px-3 py-2 text-sm" onClick={()=>{if(portalScreen==='help'&&helpReturnToAdventure){setPortalScreen('adventure');setHelpReturnToAdventure(false);}else setPortalScreen('home');}}>{portalScreen==='help'&&helpReturnToAdventure?'← Back to Game':'← Home'}</button>}
+      </header>}
+      {portalScreen!=='home'&&portalScreen!=='characters'&&<button type="button" className="rounded-lg border border-white/25 px-3 py-2 text-sm" onClick={()=>{if(portalScreen==='help'&&helpReturnToAdventure){setPortalScreen('adventure');setHelpReturnToAdventure(false);}else setPortalScreen('home');}}>{portalScreen==='help'&&helpReturnToAdventure?'← Back to Game':'← Home'}</button>}
       {portalScreen==='home'&&<section className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-4" aria-label="Four Keeps landing page">
         <div className="grid gap-4" aria-label="Main navigation">
           <button type="button" aria-label="Campaigns" onClick={()=>setPortalScreen('campaigns')} className="four-keeps-home-card flex min-h-32 w-full items-center gap-6 rounded-2xl px-5 py-6 text-left">
