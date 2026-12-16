@@ -2454,19 +2454,19 @@ export function App() {
           <img src="/four-keeps-emblem.svg" alt="" aria-hidden="true" className="h-8 w-8 shrink-0 object-contain"/>
           <span className="truncate font-semibold">Four Keeps</span>
         </button>
-        <button type="button" onClick={()=>{const steps=portalScrollRef.current?.querySelector('[aria-label="Character creation steps"]');if(steps)steps.scrollIntoView({block:'center',behavior:'smooth'});else portalScrollRef.current?.scrollTo({top:0,behavior:'smooth'});}} className="min-h-11 rounded-lg border border-gold/40 px-3 text-sm text-gold">Build Steps</button>
+        <button type="button" onClick={()=>{const steps=portalScrollRef.current?.querySelector('[aria-label="Character creation steps"]');if(steps)steps.scrollIntoView({block:'center',behavior:'smooth'});else portalScrollRef.current?.scrollTo({top:0,behavior:'smooth'});}} className="four-keeps-build-steps min-h-11 rounded-lg border border-gold/40 px-3 text-sm text-gold">Build Steps</button>
         <button type="button" onClick={()=>setPortalScreen('home')} className="min-h-11 rounded-lg border border-white/25 px-3 text-sm">Home</button>
       </nav>
     </header>}
     <div className={`mx-auto min-h-dvh w-full max-w-3xl px-5 pb-[max(2rem,env(safe-area-inset-bottom))] ${portalScreen==='characters'?'pt-4':'pt-[max(2rem,env(safe-area-inset-top))]'} ${portalScreen==='home'?'flex flex-col gap-5':'space-y-5'}`}>
-      {portalScreen!=='characters'&&<header className={portalScreen==='home'?'flex flex-col items-center gap-2 border-b border-gold/20 pb-5 pt-3':'flex flex-col items-center gap-2 border-b border-gold/20 pb-5'}>
-        <h1 className={portalScreen==='home'?'flex flex-col items-center gap-2 text-center text-3xl font-semibold text-white':'flex items-center justify-center gap-3 text-center text-2xl font-semibold text-white'}>
-          <img src="/four-keeps-emblem.svg" alt="" aria-hidden="true" className={portalScreen==='home'?'h-20 w-20 object-contain':'h-12 w-12 object-contain'}/>
+      {portalScreen!=='characters'&&<header className={portalScreen==='home'?'flex flex-col items-center gap-2 border-b border-gold/20 pb-5 pt-3':portalScreen==='campaigns'||portalScreen==='new'?'four-keeps-interior-brand flex flex-col items-center justify-center gap-1 border-b border-gold/20 pb-3':'flex flex-col items-center gap-2 border-b border-gold/20 pb-5'}>
+        <h1 className={portalScreen==='home'?'flex flex-col items-center gap-2 text-center text-3xl font-semibold text-white':portalScreen==='campaigns'||portalScreen==='new'?'flex items-center justify-center gap-2 text-center text-xl font-semibold text-white':'flex items-center justify-center gap-3 text-center text-2xl font-semibold text-white'}>
+          <img src="/four-keeps-emblem.svg" alt="" aria-hidden="true" className={portalScreen==='home'?'h-20 w-20 object-contain':portalScreen==='campaigns'||portalScreen==='new'?'h-9 w-9 object-contain':'h-12 w-12 object-contain'}/>
           <span className={portalScreen==='home'?'four-keeps-title text-[clamp(3rem,12vw,4rem)] leading-[1.1]':'four-keeps-title'}>Four Keeps</span>
         </h1>
-        <p className="four-keeps-tagline text-center text-lg text-gold/90">Adventure Without Limits</p>
+        <p className={portalScreen==='campaigns'||portalScreen==='new'?'four-keeps-tagline text-center text-sm text-gold/90':'four-keeps-tagline text-center text-lg text-gold/90'}>Adventure Without Limits</p>
       </header>}
-      {portalScreen!=='home'&&portalScreen!=='characters'&&<button type="button" className="rounded-lg border border-white/25 px-3 py-2 text-sm" onClick={()=>{if(portalScreen==='help'&&helpReturnToAdventure){setPortalScreen('adventure');setHelpReturnToAdventure(false);}else setPortalScreen('home');}}>{portalScreen==='help'&&helpReturnToAdventure?'← Back to Game':'← Home'}</button>}
+      {portalScreen!=='home'&&portalScreen!=='characters'&&<button type="button" className="four-keeps-back-link min-h-11 rounded-lg border border-gold/35 px-3 py-2 text-sm" onClick={()=>{if(portalScreen==='help'&&helpReturnToAdventure){setPortalScreen('adventure');setHelpReturnToAdventure(false);}else setPortalScreen('home');}}>{portalScreen==='help'&&helpReturnToAdventure?'← Back to Game':'← Home'}</button>}
       {portalScreen==='home'&&<section className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-4" aria-label="Four Keeps landing page">
         <div className="grid gap-4" aria-label="Main navigation">
           <button type="button" aria-label="Campaigns" onClick={()=>setPortalScreen('campaigns')} className="four-keeps-home-card flex min-h-32 w-full items-center gap-6 rounded-2xl px-5 py-6 text-left">
@@ -2486,7 +2486,7 @@ export function App() {
           </nav>
         </div>
       </section>}
-      {portalScreen==='characters'&&<div className="space-y-3"><h2 className="font-serif text-2xl">My Characters</h2><CharacterCreator accessCode={accessCode} onAccessCodeChange={setAccessCode} initialCharacterId={editCharacterTarget?.id} initialStep={editCharacterTarget?.step} onBeginAdventure={(draftId)=>{const selected=readCharacterDrafts().find(item=>item.id===draftId);if(!selected)return;setSelectedCharacterDraft(draftId);setNewTitle(`${selected.identity.name || "New Hero"}’s Adventure`);setPortalScreen('new');}}/></div>}
+      {portalScreen==='characters'&&<div className="space-y-4"><h2 className="four-keeps-interior-heading">My Characters</h2><CharacterCreator accessCode={accessCode} onAccessCodeChange={setAccessCode} initialCharacterId={editCharacterTarget?.id} initialStep={editCharacterTarget?.step} onBeginAdventure={(draftId)=>{const selected=readCharacterDrafts().find(item=>item.id===draftId);if(!selected)return;setSelectedCharacterDraft(draftId);setNewTitle(`${selected.identity.name || "New Hero"}’s Adventure`);setPortalScreen('new');}}/></div>}
       {portalScreen==='new'&&<section className="space-y-4 rounded-xl border border-white/20 bg-panel p-4">
         <h2 className="font-serif text-2xl">New Adventure</h2>
         <p className="text-sm text-parchment/65">Select a fully validated level-one character to begin. Create and complete a character under My Characters first. Existing campaigns are never overwritten.</p>
@@ -2496,22 +2496,22 @@ export function App() {
         </select></label>
         <button type="button" disabled={saving||loading||!selectedCharacterDraft||!characterDraftImportOptions(readCharacterDrafts()).some(item=>item.id===selectedCharacterDraft&&item.valid)} onClick={()=>void createCampaign()} className="rounded-lg bg-gold px-4 py-3 font-semibold text-ink disabled:opacity-40">Begin Adventure</button>
       </section>}
-      {portalScreen==='campaigns'&&<section className="space-y-4"><h2 className="font-serif text-2xl">Campaigns</h2>
+      {portalScreen==='campaigns'&&<section className="space-y-4"><h2 className="four-keeps-interior-heading">Campaigns</h2>
         {loading&&<p>Loading saved adventures…</p>}
         {!loading&&campaigns.length===0&&<p className="text-sm text-parchment/65">No adventures saved on this device.</p>}
-        {[...campaigns].sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt)).map(item=><div key={item.id} className="space-y-3 rounded-xl border border-white/20 bg-panel p-4">
-          <div className="flex items-start justify-between gap-3"><h3 className="min-w-0 font-serif text-xl">{item.characterIdentity?.name||item.characterBuild?.identity.name||'Nighthawk'}</h3><span className="shrink-0 text-sm text-gold">Level {item.character?.level??1} {(item.characterIdentity?.classId||item.character?.classId||'Rogue').replace(/^./,c=>c.toUpperCase())}</span></div>
+        {[...campaigns].sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt)).map(item=><div key={item.id} className="four-keeps-interior-panel space-y-3 rounded-xl p-4">
+          <div className="flex items-start justify-between gap-3"><h3 className="four-keeps-interior-subheading min-w-0 text-xl">{item.characterIdentity?.name||item.characterBuild?.identity.name||'Nighthawk'}</h3><span className="shrink-0 text-sm text-gold">Level {item.character?.level??1} {(item.characterIdentity?.classId||item.character?.classId||'Rogue').replace(/^./,c=>c.toUpperCase())}</span></div>
           <p className="text-sm text-parchment/85">{item.title}</p>
-          <p className="text-sm text-parchment/80">⌖ {item.location||'Location unknown'}</p>
-          <p className="text-xs text-parchment/60">Started {Number.isFinite(Date.parse(item.createdAt))?new Date(item.createdAt).toLocaleString():'date unavailable'}</p>
-          <button type="button" onClick={()=>{setCampaign(item);setDeleteCampaignId(null);setActiveView('adventure');setPortalScreen('adventure');}} className="w-full rounded-lg bg-gold px-4 py-3 font-semibold text-ink">Continue Adventure</button>
+          <p className="text-sm text-parchment/85">⌖ {item.location||'Location unknown'}</p>
+          <p className="text-xs text-parchment/75">Started {Number.isFinite(Date.parse(item.createdAt))?new Date(item.createdAt).toLocaleString():'date unavailable'}</p>
+          <button type="button" onClick={()=>{setCampaign(item);setDeleteCampaignId(null);setActiveView('adventure');setPortalScreen('adventure');}} className="four-keeps-primary-action w-full rounded-lg bg-gold px-4 py-3 font-semibold text-ink">Continue Adventure</button>
           {localCampaignStorage.resumeLab(item.id)&&<button type="button"
              onClick={()=>{const lab=localCampaignStorage.resumeLab(item.id);if(lab){setCampaign(lab);setDeleteCampaignId(null);setActiveView('adventure');setPortalScreen('adventure');}}}
              className="w-full rounded-lg border border-gold/50 px-3 py-2 text-sm text-gold">Resume test encounter</button>}
           <div className="flex justify-end"><button type="button" disabled={saving||loading} aria-label={'Delete adventure '+item.title} onClick={()=>setDeleteCampaignId(item.id)} className="rounded border border-red-400/40 px-3 py-2 text-xs text-red-200 disabled:opacity-40">Delete</button></div>
           {deleteCampaignId===item.id&&<div role="group" aria-label="Confirm adventure deletion" className="space-y-2 rounded border border-red-400/50 p-3"><p className="text-sm">Permanently delete this adventure and its progress from this device? The original character is not deleted. This cannot be undone without a backup.</p><div className="flex gap-2"><button type="button" disabled={saving||loading} onClick={()=>void deleteSelectedCampaign(item.id)} className="rounded bg-red-700 px-3 py-2 text-sm text-white">Confirm delete adventure</button><button type="button" onClick={()=>setDeleteCampaignId(null)} className="rounded border border-white/30 px-3 py-2 text-sm">Cancel</button></div></div>}
         </div>)}
-        <button type="button" onClick={()=>setPortalScreen('new')} className="flex w-full flex-col items-center gap-2 rounded-xl border border-dashed border-white/30 p-6 text-center"><span className="text-2xl text-gold">+</span><span className="font-semibold">New Adventure</span><span className="text-sm text-parchment/60">Choose a character to begin</span></button>
+        <button type="button" onClick={()=>setPortalScreen('new')} className="four-keeps-interior-panel four-keeps-new-adventure flex min-h-36 w-full flex-col items-center justify-center gap-2 rounded-xl p-5 text-center"><span className="text-2xl text-gold">+</span><span className="four-keeps-interior-subheading text-xl">New Adventure</span><span className="text-sm text-parchment/60">Choose a character to begin</span></button>
       </section>}
       {portalScreen==='help'&&<FourKeepsHelp/>}
       {notice&&<p role="status" className="text-sm text-gold">{notice}</p>}
