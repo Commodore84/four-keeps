@@ -27,6 +27,10 @@ describe('validated character draft to campaign import',()=>{
   expect(reviewErrors(d)).toEqual([]);
   const c=campaignFromCharacterDraft(d,'Raven adventure','raven-campaign','2026-11-10T00:00:00.000Z');
   expect(c.location).toBe('Dasahi');
+  expect(c.inventoryLedger?.gear.some(item=>item.name==='Burglar’s Pack')).toBe(false);
+  expect(c.inventoryLedger?.gear.find(item=>item.name==='Rations')?.quantity).toBe(5);
+  expect(c.inventoryLedger?.gear.find(item=>item.name==='Oil')?.quantity).toBe(7);
+
   expect(c.journal[0].text).toContain('Dasahi');
   expect(c.characterIdentity).toMatchObject({name:'Raven',classId:'rogue',speciesId:'elf',lineageId:'wood-elf',draftId:d.id});
   expect(c.character).toMatchObject({scores:{str:8,dex:17,con:14,int:14,wis:12,cha:10},level:1,maxHitPoints:10,currentHitPoints:10,speed:35,proficiencyBonus:2});
