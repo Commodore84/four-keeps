@@ -655,7 +655,11 @@ export function App() {
   const helpReturnRef=useRef<{screen:'home'|'characters'|'campaigns'|'new'|'help'|'adventure';view:View;scroll:number}|null>(null);
   const helpReturnScrollRef=useRef<number|null>(null);
   const openHelpPage=()=>{
-    if(portalScreen==='help')return;
+    if(portalScreen==='help'||helpOverlay)return;
+    // Keep the character builder mounted when Help is opened from the emblem menu.
+    if(portalScreen==='characters'){
+      setHelpBuilderDraft(null);setPortalMenuOpen(false);setHelpOverlay(true);return;
+    }
     helpReturnRef.current={screen:portalScreen,view:activeView,scroll:portalScreen==='adventure'?(mainScrollRef.current?.scrollTop??0):(portalScrollRef.current?.scrollTop??0)};
     setPortalMenuOpen(false);setNavigationOpen(false);setPortalScreen('help');
   };
@@ -2519,7 +2523,7 @@ export function App() {
       </section>}
       {portalScreen==='characters'&&<div className="space-y-4"><h2 className="four-keeps-interior-heading">My Characters</h2><CharacterCreator onOpenHelp={d=>{setHelpBuilderDraft(d);setHelpOverlay(true);}} accessCode={accessCode} onOpenSettings={()=>{setActiveView('settings');setPortalScreen('adventure');}} onAccessCodeChange={setAccessCode} initialCharacterId={editCharacterTarget?.id} initialStep={editCharacterTarget?.step} onBeginAdventure={(draftId)=>{const selected=readCharacterDrafts().find(item=>item.id===draftId);if(!selected)return;setSelectedCharacterDraft(draftId);setNewTitle(`${selected.identity.name || "New Hero"}’s Adventure`);setPortalScreen('new');}}/></div>}
       {portalScreen==='characters'&&helpOverlay&&<div className="four-keeps-character-help-layer fixed inset-x-0 bottom-0 z-[45] overflow-y-auto bg-ink px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-4" role="dialog" aria-modal="false" aria-label="Character Help">
-      <div className="mx-auto max-w-3xl"><HelpHub context={helpContextSnapshot({screen:'Character Builder: '+(helpBuilderDraft?.step||'unknown'),character:helpBuilderDraft,campaign:null,campaignCount:campaigns.length,draftCount:readCharacterDrafts().length,hasAccess:!!accessCode})} accessCode={accessCode} topics={FOUR_KEEPS_HELP_TOPICS}/></div>
+      <div className="mx-auto max-w-3xl"><HelpHub context={helpContextSnapshot({screen:helpBuilderDraft?'Character Builder: '+helpBuilderDraft.step:'Characters',character:helpBuilderDraft,campaign:null,campaignCount:campaigns.length,draftCount:readCharacterDrafts().length,hasAccess:!!accessCode})} accessCode={accessCode} topics={FOUR_KEEPS_HELP_TOPICS}/></div>
     </div>}
     {portalScreen==='new'&&<section className="space-y-4 rounded-xl border border-white/20 bg-panel p-4">
         <h2 className="font-serif text-2xl">New Adventure</h2>
