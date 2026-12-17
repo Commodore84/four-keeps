@@ -65,6 +65,44 @@ describe('2024 starting equipment',()=>{
   const draft={...emptyEquipment(),classPackage:1,backgroundPackage:1,equipped:{weapons:[],armor:'chain-mail'}};
   expect(equipmentErrors(draft,'wizard','sage',scores).some(e=>e.includes('unowned'))).toBe(true);
  });
+ it('unpacks Rogue starting Burglar’s Pack into individually usable supplies',()=>{
+  const draft={...emptyEquipment(),classPackage:0,backgroundPackage:1};
+  const owned=inventory(draft,'rogue','criminal');
+  expect(owned['burglar-s-pack']).toBeUndefined();
+  expect(owned['rations']).toBe(5);
+  expect(owned['oil']).toBe(7);
+  expect(owned['candle']).toBe(10);
+  expect(owned['rope']).toBe(1);
+  expect(owned['backpack']).toBe(1);
+  expect(owned['lantern-hooded']).toBe(1);
+  expect(owned['waterskin']).toBe(1);
+  expect(remainingCp(draft,'rogue','criminal')).toBe(5800);
+  const withMoreRations=buy(buy(draft,'rogue','criminal','rations'),'rogue','criminal','rations');
+  expect(inventory(withMoreRations,'rogue','criminal')['rations']).toBe(7);
+  expect(inventory(JSON.parse(JSON.stringify(withMoreRations)),'rogue','criminal')).toEqual(inventory(withMoreRations,'rogue','criminal'));
+ });
+ it('unpacks every official equipment pack without retaining an unusable placeholder',async()=>{
+  const {equipmentPackContents}=await import('./equipmentPacks');
+  const base={...emptyEquipment(),classPackage:1,backgroundPackage:1};
+  for(const packId of ['burglar-s-pack','diplomat-s-pack','dungeoneer-s-pack','entertainer-s-pack','explorer-s-pack','priest-s-pack','scholar-s-pack']){
+   const draft={...base,purchases:{[packId]:1}};
+   const owned=inventory(draft,'rogue','criminal');
+   expect(owned[packId],packId).toBeUndefined();
+   for(const {item,quantity} of equipmentPackContents(packId)??[])expect(owned[item.id],packId+'/'+item.id).toBe(quantity);
+   expect(Object.values(owned).every(n=>n>0)).toBe(true);
+  }
+ });
+ it('combines pack contents and separate purchases without double counting',()=>{
+  const draft={...emptyEquipment(),classPackage:1,backgroundPackage:1,purchases:{'burglar-s-pack':1,'explorer-s-pack':1,rations:2,rope:1},equipped:{weapons:[]}};
+  const owned=inventory(draft,'rogue','criminal');
+  expect(owned.rations).toBe(17);
+  expect(owned.rope).toBe(3);
+  expect(owned.backpack).toBe(2);
+  expect(owned['burglar-s-pack']).toBeUndefined();
+  expect(owned['explorer-s-pack']).toBeUndefined();
+  const weight=Object.entries(owned).reduce((sum,[id,n])=>sum+ITEM_BY_ID[id].weight*n,0);
+  expect(carryingWeight(draft,'rogue','criminal')).toBeCloseTo(weight,5);
+ });
  it('tracks weight and carrying capacity',()=>{
   const draft={...emptyEquipment(),classPackage:0,backgroundPackage:0};
   expect(carryingWeight(draft,'rogue','criminal')).toBeGreaterThan(0);
