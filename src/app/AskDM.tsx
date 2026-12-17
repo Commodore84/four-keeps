@@ -4,8 +4,8 @@ import type {CharacterDraft} from './CharacterCreator';
 type Message={role:'user'|'assistant';content:string};
 
 export function AskDM({draft,initialQuestion,accessCode,onAccessCodeChange,onOpenSettings}:{draft:CharacterDraft;initialQuestion?:string;accessCode:string;onAccessCodeChange?:(code:string)=>void;onOpenSettings?:()=>void}){
- const questionKey = 'four-keeps-askdm-question:' + draft.id;
  void onAccessCodeChange;
+ const questionKey = 'four-keeps-askdm-question:' + draft.id;
  const [question,setQuestion]=useState(()=>{try{return sessionStorage.getItem(questionKey)??'';}catch{return '';}});
  useEffect(()=>{try{if(question)sessionStorage.setItem(questionKey,question);else sessionStorage.removeItem(questionKey);}catch{/* Safari storage may be unavailable */}},[questionKey,question]);
  const [messages,setMessages]=useState<Message[]>([]);
