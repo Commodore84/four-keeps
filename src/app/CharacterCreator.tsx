@@ -265,7 +265,7 @@ export function CharacterCreator({onBeginAdventure,initialCharacterId,initialSte
           const owned=inventory(eq,classId,backgroundId);
           const funds=remainingCp(eq,classId,backgroundId);
           const errors=equipmentErrors(eq,classId,backgroundId,scores);
-          const setPackage=(key:'classPackage'|'backgroundPackage',index:number)=>{const next={...eq,[key]:index,purchases:{},packageVariants:{},equipped:{weapons:[]}};updateEquipment({...next,packageVariants:defaultPackageVariants(next,classId,backgroundId)});};
+          const setPackage=(key:'classPackage'|'backgroundPackage',index:number)=>{const next={...eq,[key]:index,purchases:{},sold:{},packageVariants:{},equipped:{weapons:[]}};updateEquipment({...next,packageVariants:defaultPackageVariants(next,classId,backgroundId)});};
           const equip=(id:string,category:'weapon'|'armor'|'shield')=>{
             if(category==='weapon'){const weapons=eq.equipped.weapons.includes(id)?eq.equipped.weapons.filter(x=>x!==id):[...eq.equipped.weapons,id].slice(-2);updateEquipment({...eq,equipped:{...eq.equipped,weapons}});}
             else updateEquipment({...eq,equipped:{...eq.equipped,[category]:eq.equipped[category]===id?undefined:id}});
