@@ -207,7 +207,28 @@ four-keeps-home-card-chevron {
 /* Shared navigation uses the same physical-iPhone-safe top offset on every
    interior page; home retains its own larger hero treatment. */
 .four-keeps-shared-header {
+  /* Same iPhone Home Screen PWA safe zone on every interior/in-game route. */
   padding-top: calc(max(.5rem, env(safe-area-inset-top)) + 2.5rem);
+  padding-bottom: .5rem;
+  min-height: calc(max(.5rem, env(safe-area-inset-top)) + 2.5rem + 3rem + .5rem + 1px);
+}
+.four-keeps-header-row { height: 3rem; min-height: 3rem; }
+.four-keeps-header-logo {
+  width: 3rem;
+  height: 3rem;
+  min-width: 3rem;
+  min-height: 3rem;
+  padding: .4rem;
+}
+.four-keeps-header-wordmark {
+  font-family: "Almendra SC", Georgia, serif;
+  font-weight: 400;
+  font-size: 1.5rem;
+  letter-spacing: .01em;
+  line-height: 1.15;
+}
+@media(max-width:355px){
+  .four-keeps-header-wordmark { font-size: 1.3rem; }
 }
 .four-keeps-home-safe-content {
   padding-top: calc(max(2rem, env(safe-area-inset-top)) + 3rem);
