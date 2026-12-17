@@ -245,3 +245,11 @@ four-keeps-home-card-chevron {
 /* Shared-header mobile QA release marker; no visual changes. */
 
 /* Unified header safe-area release marker (no visual changes). */
+
+/* Contextual Help keeps the Character Builder mounted underneath while
+   reserving the exact same shared header and iPhone status-bar clearance. */
+.four-keeps-character-help-layer {
+  top: calc(max(.5rem, env(safe-area-inset-top)) + 2.5rem + 3rem + .5rem + 1px);
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
