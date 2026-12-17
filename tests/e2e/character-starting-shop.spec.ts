@@ -21,6 +21,21 @@ test('iPhone starting-equipment shop saves cart purchases into the character dra
  await expect(page.getByLabel('Starting equipment shop')).toContainText('150 GP');
  await page.getByRole('button',{name:'Browse Shop'}).click();
  await expect(page.getByRole('dialog',{name:'Starting equipment store'})).toBeVisible();
+ const geometry=await page.getByRole('dialog',{name:'Starting equipment store'}).evaluate(el=>{
+   const modal=el.getBoundingClientRect();
+   const inventory=el.querySelector('[aria-label="Merchant inventory"]')?.getBoundingClientRect();
+   const toolbar=el.querySelector('[aria-label="Persistent shopping toolbar"]')?.getBoundingClientRect();
+   const cart=el.querySelector('[aria-label="Compact purchase summary"]')?.getBoundingClientRect();
+   return {top:modal.top,bottom:modal.bottom,height:modal.height,viewport:innerHeight,
+     inventoryTop:inventory?.top??0,inventoryBottom:inventory?.bottom??0,
+     toolbarTop:toolbar?.top??0,cartBottom:cart?.bottom??0};
+ });
+ expect(geometry.top).toBeGreaterThanOrEqual(80);
+ expect(geometry.bottom).toBeLessThanOrEqual(geometry.viewport);
+ expect(geometry.height).toBeGreaterThan(350);
+ expect(geometry.inventoryTop).toBeGreaterThan(geometry.toolbarTop);
+ expect(geometry.inventoryBottom).toBeLessThanOrEqual(geometry.cartBottom);
+ expect(geometry.cartBottom).toBeLessThanOrEqual(geometry.bottom+2);
  await expect(page.getByRole('region',{name:'Merchant inventory'})).toBeVisible();
  await page.getByRole('textbox',{name:'Search merchandise'}).fill('Dagger');
  await page.getByRole('button',{name:'Add Dagger',exact:true}).click();
