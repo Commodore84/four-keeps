@@ -651,7 +651,26 @@ export function App() {
   const [portalScreen,setPortalScreen] = useState<'home'|'characters'|'campaigns'|'new'|'help'|'adventure'>('home');
   const [portalMenuOpen,setPortalMenuOpen]=useState(false);
   const [editCharacterTarget,setEditCharacterTarget]=useState<{id:string;step:'playstyle'|'review'|'forecast'|'equipment'|'spells'}|null>(null);
-  const [,setHelpReturnToAdventure]=useState(false);
+  const helpReturnRef=useRef<{screen:'home'|'characters'|'campaigns'|'new'|'help'|'adventure';view:View;scroll:number}|null>(null);
+  const helpReturnScrollRef=useRef<number|null>(null);
+  const openHelpPage=()=>{
+    if(portalScreen==='help')return;
+    helpReturnRef.current={screen:portalScreen,view:activeView,scroll:portalScreen==='adventure'?(mainScrollRef.current?.scrollTop??0):(portalScrollRef.current?.scrollTop??0)};
+    setPortalMenuOpen(false);setNavigationOpen(false);setPortalScreen('help');
+  };
+  const returnFromHelp=()=>{
+    if(helpOverlay){setHelpOverlay(false);return;}
+    const origin=helpReturnRef.current;
+    helpReturnRef.current=null;
+    if(origin){helpReturnScrollRef.current=origin.scroll;setActiveView(origin.view);setPortalScreen(origin.screen);}
+    else setPortalScreen('home');
+  };
+  useEffect(()=>{
+    if(portalScreen==='help'||helpOverlay||helpReturnScrollRef.current===null)return;
+    const pos=helpReturnScrollRef.current;helpReturnScrollRef.current=null;
+    const frame=requestAnimationFrame(()=>((portalScreen==='adventure'?mainScrollRef.current:portalScrollRef.current)?.scrollTo({top:pos,behavior:'instant'})));
+    return ()=>cancelAnimationFrame(frame);
+  },[portalScreen,activeView,helpOverlay]);
   const [helpBuilderDraft,setHelpBuilderDraft]=useState<import('./CharacterCreator').CharacterDraft|null>(null);
   const [helpOverlay,setHelpOverlay]=useState(false);
   const [dmEquipmentRecommendations,setDmEquipmentRecommendations]=useState(()=>localStorage.getItem('four-keeps-dm-equipment-recommendations')!=='off');
@@ -2452,21 +2471,21 @@ export function App() {
           </button>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          {portalScreen==='characters'&&<button type="button" onClick={()=>{const steps=portalScrollRef.current?.querySelector('[aria-label="Character creation steps"]');if(steps)steps.scrollIntoView({block:'center',behavior:'smooth'});else portalScrollRef.current?.scrollTo({top:0,behavior:'smooth'});}} className="four-keeps-build-steps min-h-11 rounded-lg border border-gold/40 px-3 text-sm text-gold">Build Steps</button>}
+          {portalScreen==='characters'&&!helpOverlay&&<button type="button" onClick={()=>{const steps=portalScrollRef.current?.querySelector('[aria-label="Character creation steps"]');if(steps)steps.scrollIntoView({block:'center',behavior:'smooth'});else portalScrollRef.current?.scrollTo({top:0,behavior:'smooth'});}} className="four-keeps-build-steps min-h-11 rounded-lg border border-gold/40 px-3 text-sm text-gold">Build Steps</button>}
           {portalScreen==='new'&&<span className="text-xs text-gold">New Adventure</span>}
           {portalScreen==='campaigns'&&<span className="text-xs text-gold">Campaigns</span>}
-          {portalScreen==='help'&&<span className="text-xs text-gold">Help</span>}
+          {(portalScreen==='help'||helpOverlay)&&<button type="button" aria-label="Back to previous screen" onClick={returnFromHelp} className="flex min-h-11 shrink-0 items-center justify-center rounded-lg border border-gold/50 px-3 text-sm text-gold">Back</button>}
         </div>
       </div>
       {portalMenuOpen&&<><button type="button" aria-label="Close navigation menu" onClick={()=>setPortalMenuOpen(false)} className="fixed inset-0 z-40 h-dvh w-screen bg-transparent"/>
         <nav id="four-keeps-portal-navigation" aria-label="Primary navigation" className="absolute left-4 top-full z-[60] mt-1 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-gold/35 bg-panel p-2 shadow-2xl">
-          <button type="button" onClick={()=>{setPortalMenuOpen(false);setPortalScreen('home');}} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-parchment active:bg-white/10"><House size={19}/>Home</button>
-          <button type="button" onClick={()=>{setPortalMenuOpen(false);setPortalScreen('campaigns');}} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-parchment active:bg-white/10"><BookOpen size={19}/>Campaigns</button>
-          <button type="button" onClick={()=>{setPortalMenuOpen(false);setPortalScreen('characters');}} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-parchment active:bg-white/10"><UserRound size={19}/>Characters</button>
-          {campaign&&<button type="button" onClick={()=>{setPortalMenuOpen(false);setActiveView('adventure');setPortalScreen('adventure');}} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-parchment active:bg-white/10"><Compass size={19}/>Adventure</button>}
+          <button type="button" onClick={()=>{setPortalMenuOpen(false);setHelpOverlay(false);setPortalScreen('home');}} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-parchment active:bg-white/10"><House size={19}/>Home</button>
+          <button type="button" onClick={()=>{setPortalMenuOpen(false);setHelpOverlay(false);setPortalScreen('campaigns');}} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-parchment active:bg-white/10"><BookOpen size={19}/>Campaigns</button>
+          <button type="button" onClick={()=>{setPortalMenuOpen(false);setHelpOverlay(false);setPortalScreen('characters');}} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-parchment active:bg-white/10"><UserRound size={19}/>Characters</button>
+          {campaign&&<button type="button" onClick={()=>{setPortalMenuOpen(false);setHelpOverlay(false);setActiveView('adventure');setPortalScreen('adventure');}} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-parchment active:bg-white/10"><Compass size={19}/>Adventure</button>}
           <div className="my-1 border-t border-white/15"/>
-          <button type="button" onClick={()=>{setPortalMenuOpen(false);setActiveView('settings');setPortalScreen('adventure');}} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-parchment active:bg-white/10"><Settings size={19}/>Settings</button>
-          <button type="button" onClick={()=>{setPortalMenuOpen(false);setHelpReturnToAdventure(false);setPortalScreen('help');}} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-parchment active:bg-white/10"><CircleHelp size={19}/>Help</button>
+          <button type="button" onClick={()=>{setPortalMenuOpen(false);setHelpOverlay(false);setActiveView('settings');setPortalScreen('adventure');}} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-parchment active:bg-white/10"><Settings size={19}/>Settings</button>
+          <button type="button" onClick={()=>{openHelpPage();}} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-parchment active:bg-white/10"><CircleHelp size={19}/>Help</button>
           <button type="button" onClick={refreshAppPreservingSaves} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-parchment active:bg-white/10"><RefreshCw size={19}/>Refresh</button>
         </nav></>}
     </header>}
@@ -2492,14 +2511,14 @@ export function App() {
         <div className="mt-auto space-y-1 pt-5">
           <nav aria-label="Home utilities" className="flex w-full flex-col items-center gap-1 text-base text-parchment/75">
             <button type="button" onClick={()=>{setActiveView('settings');setPortalScreen('adventure');}} className="flex min-h-14 w-full max-w-56 touch-manipulation items-center justify-center gap-3 rounded-xl px-5 transition-colors active:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold"><Settings size={20}/>Settings</button>
-            <button type="button" onClick={()=>{setHelpReturnToAdventure(false);setPortalScreen('help');}} className="flex min-h-14 w-full max-w-56 touch-manipulation items-center justify-center gap-3 rounded-xl px-5 transition-colors active:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold"><CircleHelp size={20}/>Help</button>
+            <button type="button" onClick={()=>{openHelpPage();}} className="flex min-h-14 w-full max-w-56 touch-manipulation items-center justify-center gap-3 rounded-xl px-5 transition-colors active:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold"><CircleHelp size={20}/>Help</button>
             <button type="button" onClick={(event)=>{const button=event.currentTarget;button.setAttribute('aria-label','Refreshing Four Keeps');button.setAttribute('aria-busy','true');button.querySelector('[data-refresh-label]')!.textContent='Refreshing…';window.setTimeout(refreshAppPreservingSaves,260);}} aria-label="Refresh Four Keeps" className="flex min-h-14 w-full max-w-56 touch-manipulation items-center justify-center gap-3 rounded-xl px-5 text-parchment/75 transition-colors active:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold"><RefreshCw size={20}/><span data-refresh-label>Refresh</span></button>
           </nav>
         </div>
       </section>}
       {portalScreen==='characters'&&<div className="space-y-4"><h2 className="four-keeps-interior-heading">My Characters</h2><CharacterCreator onOpenHelp={d=>{setHelpBuilderDraft(d);setHelpOverlay(true);}} accessCode={accessCode} onOpenSettings={()=>{setActiveView('settings');setPortalScreen('adventure');}} onAccessCodeChange={setAccessCode} initialCharacterId={editCharacterTarget?.id} initialStep={editCharacterTarget?.step} onBeginAdventure={(draftId)=>{const selected=readCharacterDrafts().find(item=>item.id===draftId);if(!selected)return;setSelectedCharacterDraft(draftId);setNewTitle(`${selected.identity.name || "New Hero"}’s Adventure`);setPortalScreen('new');}}/></div>}
-      {portalScreen==='characters'&&helpOverlay&&<div className="fixed inset-0 z-[65] overflow-y-auto bg-ink px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(5rem,env(safe-area-inset-top))]" role="dialog" aria-modal="true" aria-label="Character Help">
-      <div className="mx-auto max-w-3xl"><HelpHub context={helpContextSnapshot({screen:'Character Builder: '+(helpBuilderDraft?.step||'unknown'),character:helpBuilderDraft,campaign:null,campaignCount:campaigns.length,draftCount:readCharacterDrafts().length,hasAccess:!!accessCode})} accessCode={accessCode} topics={FOUR_KEEPS_HELP_TOPICS} onClose={()=>setHelpOverlay(false)}/></div>
+      {portalScreen==='characters'&&helpOverlay&&<div className="four-keeps-character-help-layer fixed inset-x-0 bottom-0 z-[45] overflow-y-auto bg-ink px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-4" role="dialog" aria-modal="false" aria-label="Character Help">
+      <div className="mx-auto max-w-3xl"><HelpHub context={helpContextSnapshot({screen:'Character Builder: '+(helpBuilderDraft?.step||'unknown'),character:helpBuilderDraft,campaign:null,campaignCount:campaigns.length,draftCount:readCharacterDrafts().length,hasAccess:!!accessCode})} accessCode={accessCode} topics={FOUR_KEEPS_HELP_TOPICS}/></div>
     </div>}
     {portalScreen==='new'&&<section className="space-y-4 rounded-xl border border-white/20 bg-panel p-4">
         <h2 className="font-serif text-2xl">New Adventure</h2>
@@ -2549,7 +2568,7 @@ export function App() {
             setActiveView(id);setNavigationOpen(false);setNotice('');
           }} aria-current={id!=='home'&&activeView===id?'page':undefined} className={`flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-sm ${id!=='home'&&activeView===id?'bg-gold/15 text-gold':'text-parchment hover:bg-white/10'}`}><Icon size={19}/>{label}</button>)}
           <div className="my-1 border-t border-white/15"/>
-          <button type="button" onClick={()=>{setNavigationOpen(false);setHelpReturnToAdventure(true);setPortalScreen('help');}} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-parchment hover:bg-white/10"><CircleHelp size={19}/>Help</button>
+          <button type="button" onClick={()=>{openHelpPage();}} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-parchment hover:bg-white/10"><CircleHelp size={19}/>Help</button>
           <button type="button" onClick={refreshAppPreservingSaves} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-parchment hover:bg-white/10" aria-label="Refresh App"><RefreshCw size={19}/>Refresh</button>
           {campaign?.combatLab&&<><div className="my-1 border-t border-gold/30"/><button type="button" aria-label="Return to adventure" onClick={()=>{setNavigationOpen(false);returnFromCombatLab();}} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-gold hover:bg-white/10"><Compass size={19}/><span className="min-w-0"><span className="block font-semibold">Return to Adventure</span><span className="block truncate text-[10px] text-parchment/65">Leave TEST · {campaign.combatLab.seed}</span></span></button></>}
         </nav>}
