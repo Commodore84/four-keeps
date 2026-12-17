@@ -651,6 +651,7 @@ export function App() {
   const [portalScreen,setPortalScreen] = useState<'home'|'characters'|'campaigns'|'new'|'help'|'adventure'>('home');
   const [portalMenuOpen,setPortalMenuOpen]=useState(false);
   const [editCharacterTarget,setEditCharacterTarget]=useState<{id:string;step:'playstyle'|'review'|'forecast'|'equipment'|'spells'}|null>(null);
+  const [helpOverlay,setHelpOverlay]=useState(false);
   const helpReturnRef=useRef<{screen:'home'|'characters'|'campaigns'|'new'|'help'|'adventure';view:View;scroll:number}|null>(null);
   const helpReturnScrollRef=useRef<number|null>(null);
   const openHelpPage=()=>{
@@ -672,7 +673,7 @@ export function App() {
     return ()=>cancelAnimationFrame(frame);
   },[portalScreen,activeView,helpOverlay]);
   const [helpBuilderDraft,setHelpBuilderDraft]=useState<import('./CharacterCreator').CharacterDraft|null>(null);
-  const [helpOverlay,setHelpOverlay]=useState(false);
+
   const [dmEquipmentRecommendations,setDmEquipmentRecommendations]=useState(()=>localStorage.getItem('four-keeps-dm-equipment-recommendations')!=='off');
   const changeDmEquipmentRecommendations=(enabled:boolean)=>{setDmEquipmentRecommendations(enabled);localStorage.setItem('four-keeps-dm-equipment-recommendations',enabled?'on':'off');};
   const [narrationSpeed,setNarrationSpeed]=useState<NarrationSpeed>(()=>{const value=localStorage.getItem('four-keeps-narration-speed');return value==='slow'||value==='fast'||value==='instant'?value:'normal';});
