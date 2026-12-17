@@ -185,7 +185,7 @@ test('landing page routes and character draft survive reload', async ({page})=>{
  await page.goto('/four-keeps/');
  await expect(page.getByLabel('Four Keeps landing page')).toBeVisible();
  await page.getByRole('button',{name:'Campaigns',exact:true}).click();await expect(page.getByRole('button',{name:'Continue Adventure'})).toHaveCount(0);
- await page.getByRole('button',{name:/Home/}).click();await page.getByRole('button',{name:'Characters',exact:true}).click();
+ await page.getByRole('button',{name:'Open navigation menu'}).click();await page.getByRole('navigation',{name:'Primary navigation'}).getByRole('button',{name:'Home',exact:true}).click();await page.getByRole('button',{name:'Characters',exact:true}).click();
  await page.getByRole('button',{name:'Create character'}).click();
  await page.evaluate(()=>{const key='four-keeps-character-drafts-v1';const drafts=JSON.parse(localStorage.getItem(key)??'[]');drafts[0].identity.name='Browser Hero';localStorage.setItem(key,JSON.stringify(drafts));});
  await page.getByRole('button',{name:'All characters'}).click();
@@ -194,14 +194,14 @@ test('landing page routes and character draft survive reload', async ({page})=>{
  await page.getByRole('button',{name:'Characters',exact:true}).click();
  await page.getByRole('button',{name:/Browser Hero/}).click();
  await expect(page.getByText('Browser Hero',{exact:true})).toBeVisible();
- await page.getByRole('button',{name:/Home/}).click();
+ await page.getByRole('button',{name:'Open navigation menu'}).click();await page.getByRole('navigation',{name:'Primary navigation'}).getByRole('button',{name:'Home',exact:true}).click();
  await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'New Adventure'}).click();
  await expect(page.getByLabel('Starting character')).toHaveValue('');
  await expect(page.getByRole('button',{name:'Begin Adventure'})).toBeDisabled();
  await expect(page.getByText('Create and complete a character under My Characters first.',{exact:false})).toBeVisible();
- await page.getByRole('button',{name:/Home/}).click();
+ await page.getByRole('button',{name:'Open navigation menu'}).click();await page.getByRole('navigation',{name:'Primary navigation'}).getByRole('button',{name:'Home',exact:true}).click();
  await page.getByRole('button',{name:'Campaigns',exact:true}).click();
- await page.getByRole('button',{name:/Home/}).click();
+ await page.getByRole('button',{name:'Open navigation menu'}).click();await page.getByRole('navigation',{name:'Primary navigation'}).getByRole('button',{name:'Home',exact:true}).click();
  await page.getByRole('button',{name:'Help'}).click();
  await expect(page.getByRole('heading',{name:'Help'})).toBeVisible();
 });
@@ -1327,7 +1327,7 @@ test('saved adventures can be deleted directly from My Campaigns',async({page})=
  await page.getByRole('button',{name:'Confirm delete adventure'}).click();
  await expect(page.getByText('Delete from list test')).toHaveCount(0);
  await expect(page.getByText('Campaign deleted from this device.')).toBeVisible();
- await page.getByRole('button',{name:/Home/}).click();
+ await page.getByRole('button',{name:'Open navigation menu'}).click();await page.getByRole('navigation',{name:'Primary navigation'}).getByRole('button',{name:'Home',exact:true}).click();
  await expect(page.getByLabel('Four Keeps landing page')).toBeVisible();
  await expect(page.getByText('Campaign deleted from this device.')).toBeHidden({timeout:6000});
  await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();
