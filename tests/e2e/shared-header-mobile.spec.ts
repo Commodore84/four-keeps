@@ -84,4 +84,40 @@ test.describe('shared navigation on mobile',()=>{
   expect(adventure.font).toBe(expected.font);
  });
 
+ test('Help Back returns to the exact originating screen with shared header',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/four-keeps/');
+  await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+  await menuTo(page,'Help');
+  const header=page.getByRole('banner',{name:'Four Keeps persistent header'});
+  await expect(page.getByRole('heading',{name:'Help & Guidance'})).toBeVisible();
+  await expect(header.getByRole('button',{name:'Back to previous screen'})).toBeVisible();
+  await header.getByRole('button',{name:'Back to previous screen'}).click();
+  await expect(page.getByRole('heading',{name:'Campaigns',exact:true})).toBeVisible();
+  await menuTo(page,'Settings');
+  await menuTo(page,'Help');
+  await header.getByRole('button',{name:'Back to previous screen'}).click();
+  await expect(page.getByRole('heading',{name:'Settings',exact:true})).toBeVisible();
+ });
+
+ test('Character Help retains builder state beneath persistent castle header',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/four-keeps/');
+  await page.getByRole('button',{name:'Characters',exact:true}).click();
+  await page.getByRole('button',{name:'Create character'}).click();
+  const header=page.getByRole('banner',{name:'Four Keeps persistent header'});
+  await menuTo(page,'Help');
+  const help=page.getByRole('dialog',{name:'Character Help'});
+  await expect(help).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Help & Guidance'})).toBeVisible();
+  await expect(header).toBeInViewport();
+  const hb=await header.boundingBox(),db=await help.boundingBox();
+  expect(db!.y).toBeGreaterThanOrEqual(hb!.y+hb!.height-2);
+  await help.evaluate(el=>el.scrollTo({top:el.scrollHeight,behavior:'instant'}));
+  await expect(header.getByRole('button',{name:'Back to previous screen'})).toBeInViewport();
+  await header.getByRole('button',{name:'Back to previous screen'}).click();
+  await expect(help).not.toBeVisible();
+  await expect(page.getByRole('navigation',{name:'Character creation steps'})).toBeVisible();
+ });
+
 });
