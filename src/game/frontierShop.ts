@@ -545,10 +545,9 @@ export function merchantResaleOffer(campaign:Campaign,itemName:string,quantity:n
   throw Error('Visit this specialist shop before selling equipment.');
  if(!Number.isSafeInteger(quantity)||quantity<1)throw Error('Invalid sale quantity.');
  const item=OFFICIAL_EQUIPMENT_2024.find(i=>i.name.toLowerCase()===itemName.toLowerCase());
- if(!item||isMagic(item)||item.id==='potion-of-healing'||equipmentPackContents(item.id))throw Error('This item cannot be sold as ordinary equipment. Magic items require a DM-led buyer or quest.');
- if(fourCityFor(campaign.location)?
-   !merchantCatalogFor(settlementTier(campaign),merchant,campaign.location).some(x=>x.id===item.id):
-   merchant!=='general'&&merchant!=='trader'&&merchantTypeForItem(item)!==merchant)
+ if(!item||isMagic(item)||item.id==='potion-of-healing')throw Error('Magic equipment requires a DM-led buyer or quest.');
+ // Buyback is restricted to the exact items sold by this storefront, at every settlement tier.
+ if(!merchantCatalogFor(settlementTier(campaign),merchant,campaign.location).some(x=>x.id===item.id))
   throw Error('This merchant does not buy that kind of equipment.');
  const owned=campaign.inventoryLedger?.gear.find(i=>i.name.toLowerCase()===item.name.toLowerCase());
  if(!owned||owned.quantity<quantity)throw Error('Not enough items in inventory to sell.');
