@@ -1,3 +1,4 @@
+/** [deploy] Starting equipment cart review and confirmation release. */
 import {cityMerchantTradeAvailable,fourCityFor,knownMerchantStore} from '../game/cityMerchants';
 import {Star,TriangleAlert} from 'lucide-react';
 import {equipmentRecommendation} from '../game/merchantRecommendations';
