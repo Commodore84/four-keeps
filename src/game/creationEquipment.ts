@@ -98,7 +98,7 @@ export function inventory(draft:EquipmentDraft,classId:string,backgroundId:strin
 export function remainingCp(draft:EquipmentDraft,classId:string,backgroundId:string):number{
  const c=CLASS_PACKAGES[classId]?.[draft.classPackage??-1];const b=BACKGROUND_PACKAGES[backgroundId]?.[draft.backgroundPackage??-1];
  const spent=Object.entries(draft.purchases).reduce((sum,[id,n])=>sum+(ITEM_BY_ID[id]?.costCp??0)*n,0);
- const resale=Object.entries(draft.sold??{}).reduce((sum,[id,n])=>sum+Math.floor((ITEM_BY_ID[id]?.costCp??0)*n/2),0);
+ const resale=Object.entries(draft.sold??{}).reduce((sum,[id,n])=>sum+Math.floor((ITEM_BY_ID[id]?.costCp??0)/2)*n,0);
  return ((c?.gold??0)+(b?.gold??0))*100-spent+resale;
 }
 export function buy(draft:EquipmentDraft,classId:string,backgroundId:string,id:string):EquipmentDraft{
