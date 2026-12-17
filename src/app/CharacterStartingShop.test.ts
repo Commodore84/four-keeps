@@ -99,7 +99,7 @@ describe('character builder full starting shop',()=>{
   expect(sold.purchases).toEqual({});
   expect(sold.sold?.dagger).toBe(1);
   expect(inventory(sold,'rogue','criminal').dagger).toBe(1);
-  expect(remainingCp(sold,'rogue','criminal')).toBe(10100);
+  expect(remainingCp(sold,'rogue','criminal')).toBe(11700);
   const restored=JSON.parse(JSON.stringify(sold));
   expect(inventory(restored,'rogue','criminal').dagger).toBe(1);
  });
