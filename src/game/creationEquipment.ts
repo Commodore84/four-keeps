@@ -100,6 +100,7 @@ export function inventory(draft:EquipmentDraft,classId:string,backgroundId:strin
   result[id]=(result[id]??0)-n;
   if(result[id]===0)delete result[id];
  }
+ // [deploy] Equipment packs resolve to component inventory for saved and new characters.
  // A pack is only a shop/package offer: every granted component is tracked
  // as its own usable inventory item, including in old saved character drafts.
  const unpacked:Record<string,number>={};
