@@ -63,7 +63,7 @@ export function applyQuestActions(campaign:Campaign,raw:unknown,sourceActionId:s
  const payments=completed.filter(q=>!(campaign.questPayouts??[]).some(x=>x.id==='quest-'+q.id)).map(q=>({id:'quest-'+q.id,questTitle:q.title,payer:q.giver!,amountGp:q.rewardGp!,location:q.location!,status:'available' as const}));
  let rewarded:Campaign=campaign;
  for(const q of quests.filter(q=>q.status==='completed'&&q.rewardXp&&!(campaign.quests??[]).some(old=>old.id===q.id&&old.status==='completed')))
-   rewarded=awardExperience(rewarded,q.rewardXp!,'Quest completed: '+q.title,'quest-xp-'+q.id);
+   rewarded=awardExperience(rewarded,q.rewardXp!,'Quest completed: '+q.title,'quest-xp-'+q.id,'quest',now);
  return {...rewarded,questPayouts:payments.length?[...(rewarded.questPayouts??[]),...payments]:rewarded.questPayouts,quests,appliedQuestActionIds:[...(campaign.appliedQuestActionIds??[]),sourceActionId].slice(-500)};
 }
 export function questDmContext(campaign:Campaign){
