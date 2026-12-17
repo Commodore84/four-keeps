@@ -1,4 +1,5 @@
-import type {VercelRequest,VercelResponse} from '@vercel/node';
+type VercelRequest={method?:string;headers:Record<string,string|string[]|undefined>;body?:any};
+type VercelResponse={setHeader:(name:string,value:string)=>void;status:(code:number)=>VercelResponse;json:(value:unknown)=>void};
 import {providerFailure,classifyDmFailure} from './dm-failures.js';
 type Message={role:'user'|'assistant';content:string};
 const safeStr=(s:unknown,n=1000)=>typeof s==='string'?s.slice(0,n):'';
