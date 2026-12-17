@@ -49,4 +49,39 @@ test.describe('shared navigation on mobile',()=>{
   await menuTo(page,'Help');
   await menuTo(page,'Home');
  });
+ test('every interior and in-game page uses identical header height, placement and branded button',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/four-keeps/');
+  await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+  const metrics=async()=>page.getByRole('banner',{name:'Four Keeps persistent header'}).evaluate(el=>{
+   const header=el.getBoundingClientRect();
+   const button=el.querySelector<HTMLButtonElement>('button[aria-label="Open navigation menu"]');
+   const castle=button?.querySelector<HTMLImageElement>('img[src="/four-keeps-emblem.svg"]');
+   const title=el.querySelector<HTMLElement>('.four-keeps-header-wordmark');
+   const rect=button?.getBoundingClientRect();
+   if(!button||!castle||!title||!rect)throw new Error('Shared header branding missing');
+   return {top:header.top,bottom:header.bottom,height:header.height,buttonY:rect.top,
+    buttonSize:rect.height,font:getComputedStyle(title).fontFamily,buttonIcon:castle.getAttribute('src')};
+  });
+  const expected=await metrics();
+  expect(expected.buttonSize).toBeGreaterThanOrEqual(44);
+  for(const route of ['Characters','Help','Campaigns']){
+   await menuTo(page,route);
+   const actual=await metrics();
+   expect(actual.height).toBeCloseTo(expected.height,1);
+   expect(actual.top).toBeCloseTo(expected.top,1);
+   expect(actual.buttonY).toBeCloseTo(expected.buttonY,1);
+   expect(actual.font).toBe(expected.font);
+  }
+  await page.getByRole('button',{name:'New Adventure',exact:true}).click();
+  expect((await metrics()).height).toBeCloseTo(expected.height,1);
+  await menuTo(page,'Settings');
+  expect((await metrics()).height).toBeCloseTo(expected.height,1);
+  expect((await metrics()).buttonY).toBeCloseTo(expected.buttonY,1);
+  await menuTo(page,'Adventure');
+  const adventure=await metrics();
+  expect(adventure.height).toBeCloseTo(expected.height,1);
+  expect(adventure.font).toBe(expected.font);
+ });
+
 });
