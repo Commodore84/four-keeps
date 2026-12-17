@@ -100,4 +100,59 @@ export function HelpHub({context,accessCode,topics,onClose}:{
  ['Inventory item types',String(Array.isArray(context.campaign?.inventory)?context.campaign.inventory.length:0)],
  ['Last campaign save',context.app.lastSave||'No active campaign'],['Release',context.app.release.slice(0,12)],['App connection',onlineStatus==='unknown'?'Not checked':onlineStatus]];
  return <section className="space-y-4 pb-8" aria-label="Four Keeps help center">
-  <div className="flex items-center justify-between gap-2"><div><h2 cl
+  <div className="flex items-center justify-between gap-2"><div><h2 className="four-keeps-interior-heading">Help &amp; Guidance</h2><p className="mt-2 text-sm text-parchment/75">Rules, characters, campaigns and app support in one place.</p></div>{onClose&&<button type="button" className="min-h-11 shrink-0 rounded-lg border border-gold/50 px-3 text-gold" onClick={onClose}>Back</button>}</div>
+  <div className="rounded-xl border border-gold/40 bg-panel p-3 text-sm">
+   <strong className="text-gold">Current context (read-only)</strong>
+   <p className="mt-1 text-parchment">{effectiveContext.character?.name||'General help'}{effectiveContext.character?.classId?' · '+effectiveContext.character.classId:''}{effectiveContext.character?.builderStep?' · '+effectiveContext.character.builderStep:''}</p>
+   <p className="text-xs text-parchment/70">{effectiveContext.campaign?'Campaign: '+effectiveContext.campaign.title+' · '+(effectiveContext.campaign.location||'Location unknown'):'No active campaign'} · {effectiveContext.screen}</p>
+  </div>
+  <label className="block text-sm text-parchment/80">Use context
+   <select aria-label="Help context" value={scope} onChange={e=>{setScope(e.target.value as typeof scope);setThreadId('');}} className="mt-1 w-full rounded-lg border border-gold/30 bg-panel p-3 text-base">
+    <option value="auto">Automatic · current character and campaign</option>
+    <option value="general">General D&amp;D and app questions</option>
+    {context.character&&<option value="character">Character only · {context.character.name}</option>}
+    {context.campaign&&<option value="campaign">Campaign only · {context.campaign.title}</option>}
+   </select></label>
+  <div role="tablist" aria-label="Help sections" className="grid grid-cols-3 gap-2">
+   {(['ask','guides','status'] as const).map(t=><button key={t} type="button" role="tab" aria-selected={tab===t} onClick={()=>setTab(t)} className={`min-h-11 rounded-lg border px-2 text-sm ${tab===t?'border-gold bg-gold/15 text-gold':'border-white/25 text-parchment'}`}>{t==='ask'?'Ask Help':t==='guides'?'Guides & FAQ':'Status'}</button>)}
+  </div>
+  {notice&&<p role="status" className="rounded-lg border border-gold/30 p-3 text-sm text-gold">{notice}</p>}
+  {tab==='ask'&&<div className="space-y-4">
+   <div className="flex flex-wrap items-center gap-2"><label className="flex-1 text-sm">Conversation
+    <select aria-label="Help conversations" className="mt-1 w-full rounded-lg border border-white/30 bg-panel p-3 text-base" value={threadId} onChange={e=>setThreadId(e.target.value)}><option value="">New conversation</option>{relevant.map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</select>
+   </label><button type="button" onClick={()=>{setThreadId('');setQuestion('');}} className="min-h-11 self-end rounded-lg border border-gold/40 px-3 text-sm text-gold">New</button></div>
+   {active&&<div className="flex gap-2">
+    <button type="button" className="min-h-11 rounded-lg border border-white/25 px-3 text-sm" onClick={()=>{const title=window.prompt('Conversation name',active.title);if(title?.trim()&&title.length<=150)mutateThread(active.id,t=>({...t,title:title.trim()}));}}>Rename conversation</button>
+    <button type="button" className="min-h-11 rounded-lg border border-red-400/40 px-3 text-sm text-red-200" onClick={()=>{if(!window.confirm('Delete this Help conversation? Export a backup first if you need it later.'))return;commit(old=>({...old,threads:old.threads.filter(t=>t.id!==active.id)}));setThreadId('');}}>Delete</button>
+   </div>}
+   {active?.messages.map(m=><div key={m.id} className="rounded-xl border border-white/20 bg-panel p-3">
+    <strong className="text-sm text-gold">{m.role==='assistant'?'Four Keeps Guide':'You'}</strong>
+    <div className="mt-2">{m.role==='assistant'?<DMAnswer content={m.text}/>:<p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{m.text}</p>}</div>
+    {m.status==='pending'&&<p className="mt-2 text-xs text-gold">Awaiting answer · you can retry if this was interrupted</p>}
+    {(m.status==='failed'||m.status==='pending')&&<button type="button" disabled={sending} onClick={()=>void submit(m.id)} className="mt-2 min-h-11 rounded-lg border border-gold/40 px-3 text-sm text-gold">Retry this question</button>}
+   </div>)}
+   <label className="block text-sm">Your question<textarea aria-label="Ask Help question" maxLength={1800} value={question} onChange={e=>setQuestion(e.target.value)} rows={3} placeholder="What would you like help with?" className="mt-2 w-full rounded-lg border border-white/30 bg-ink px-3 py-3 text-base"/></label>
+   <button type="button" disabled={sending||!question.trim()} onClick={()=>void submit()} className="min-h-11 rounded-lg bg-gold px-5 py-3 font-semibold text-ink disabled:opacity-50">{sending?'Answering…':'Ask Help'}</button>
+   <p className="text-xs text-parchment/70">Questions and replies save locally. Help cannot change your character, inventory, or campaign.</p>
+  </div>}
+  {tab==='guides'&&<div className="space-y-4">
+    <label className="block text-sm">Search help topics<input type="search" value={search} onChange={e=>setSearch(e.target.value)} aria-label="Search help topics" placeholder="Search character, shops, saving…" className="mt-2 w-full rounded-lg border border-white/25 bg-panel p-3 text-base"/></label>
+    {categories.map(groupName=><div key={groupName} className="space-y-2">
+     <h3 className="font-serif text-lg text-gold">{groupName}</h3>
+     {matching.filter(t=>group(t)===groupName).map(topic=><details key={topic.title} className="rounded-lg border border-white/20 bg-panel p-3"><summary className="cursor-pointer font-semibold">{topic.title}</summary><p className="mt-2 text-sm leading-relaxed">{topic.intro}</p><ol className="mt-2 list-decimal space-y-2 pl-5 text-sm leading-relaxed">{topic.steps.map((step,i)=><li key={i}>{step}</li>)}</ol>{topic.note&&<p className="mt-2 border-t border-white/10 pt-2 text-xs text-parchment/70">{topic.note}</p>}<button type="button" onClick={()=>{setQuestion('Can you explain '+topic.title.toLowerCase()+' in the context of my current game?');setThreadId('');setTab('ask');}} className="mt-3 min-h-11 rounded-lg border border-gold/40 px-3 text-sm text-gold">Ask a follow-up</button></details>)}
+    </div>)}
+    {matching.length===0&&<p>No guides matched. Try a broader term.</p>}
+   </div>}
+  {tab==='status'&&<div className="space-y-3">
+   <p className="text-sm text-parchment/75">Only saved app information is shown. Unknown or unavailable data is labeled explicitly.</p>
+   <dl className="rounded-lg border border-white/20 bg-panel p-3">{diagnostics.map(([label,value])=><div key={label} className="flex flex-wrap justify-between gap-2 border-b border-white/10 py-2 text-sm"><dt className="text-parchment/75">{label}</dt><dd className="min-w-0 break-all text-right">{value}</dd></div>)}</dl>
+   <button type="button" className="min-h-11 rounded-lg border border-gold/50 px-4 text-sm text-gold" onClick={()=>void checkStatus()}>Check app connection</button>
+   <p className="text-xs text-parchment/65">Connection checks do not verify AI billing, private server keys or gameplay mechanics.</p>
+  </div>}
+  <details className="rounded-xl border border-white/20 bg-panel p-3"><summary className="cursor-pointer text-sm font-semibold">Help history backup &amp; recovery</summary>
+   <p className="my-2 text-xs leading-relaxed text-parchment/70">Export all Help conversations before reinstalling or clearing storage. Imports validate and merge without overwriting existing threads.</p>
+   <div className="flex flex-wrap gap-2"><button type="button" onClick={downloadHelpArchive} className="min-h-11 rounded-lg border border-gold/40 px-3 text-sm text-gold">Export Help</button><button type="button" onClick={()=>importRef.current?.click()} className="min-h-11 rounded-lg border border-white/30 px-3 text-sm">Import Help</button></div>
+   <input ref={importRef} type="file" accept=".json,application/json" className="sr-only" aria-label="Import Help backup" onChange={e=>{const f=e.target.files?.[0];if(f)void importFile(f);}}/>
+  </details>
+ </section>;
+}
