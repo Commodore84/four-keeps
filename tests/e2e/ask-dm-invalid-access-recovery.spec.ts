@@ -23,9 +23,15 @@ test('Ask DM explains invalid saved code and can verify replacement without losi
  await page.getByRole('button',{name:'Ask DM',exact:true}).click();
  await expect(page.getByRole('alert')).toContainText('rejected');
  await expect(page.getByRole('textbox',{name:'Your question'})).toHaveValue(prompt);
- await page.getByRole('textbox',{name:'Verify or replace game access code'}).fill('correct-test-code');
- await page.getByRole('button',{name:'Verify & Save'}).click();
- await expect(page.getByText('DM access verified and saved on this device. You can retry your question.')).toBeVisible();
+ await page.getByRole('button',{name:'Open DM Settings'}).click();
+ await page.getByRole('textbox',{name:'Game access code (remembered on this device)'}).fill('correct-test-code');
+ await page.getByRole('button',{name:'Check DM connection'}).click();
+ await expect(page.getByRole('status',{name:'DM connection status'})).toBeVisible();
+ await page.getByRole('button',{name:'Open navigation menu'}).click();
+ await page.getByRole('button',{name:'Home',exact:true}).click();
+ await page.getByRole('button',{name:'Characters',exact:true}).click();
+ await page.getByRole('button',{name:/Rogue Test.*Resume draft/}).click();
+ await expect(page.getByRole('textbox',{name:'Your question'})).toHaveValue(prompt);
  await page.getByRole('button',{name:'Ask DM',exact:true}).click();
  await expect(page.getByText('The Disguise Kit is useful for infiltration.')).toBeVisible();
 });
