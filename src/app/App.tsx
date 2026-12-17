@@ -651,7 +651,7 @@ export function App() {
   const [portalScreen,setPortalScreen] = useState<'home'|'characters'|'campaigns'|'new'|'help'|'adventure'>('home');
   const [portalMenuOpen,setPortalMenuOpen]=useState(false);
   const [editCharacterTarget,setEditCharacterTarget]=useState<{id:string;step:'playstyle'|'review'|'forecast'|'equipment'|'spells'}|null>(null);
-  const [helpReturnToAdventure,setHelpReturnToAdventure]=useState(false);
+  const [,setHelpReturnToAdventure]=useState(false);
   const [helpBuilderDraft,setHelpBuilderDraft]=useState<import('./CharacterCreator').CharacterDraft|null>(null);
   const [helpOverlay,setHelpOverlay]=useState(false);
   const [dmEquipmentRecommendations,setDmEquipmentRecommendations]=useState(()=>localStorage.getItem('four-keeps-dm-equipment-recommendations')!=='off');
