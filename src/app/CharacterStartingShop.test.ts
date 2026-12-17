@@ -92,4 +92,16 @@ describe('character builder full starting shop',()=>{
   expect(inventory(repeat,'rogue','criminal').dagger).toBe(1);
   expect(remainingCp(repeat,'rogue','criminal')).toBe(15000-200+100-200);
  });
+ it('allows resale of gear supplied by an original background package',()=>{
+  const mixed={...emptyEquipment(),classPackage:1,backgroundPackage:0};
+  expect(inventory(mixed,'rogue','criminal').dagger).toBe(2);
+  const sold=sellStartingEquipment(mixed,'rogue','criminal','dagger',1);
+  expect(sold.purchases).toEqual({});
+  expect(sold.sold?.dagger).toBe(1);
+  expect(inventory(sold,'rogue','criminal').dagger).toBe(1);
+  expect(remainingCp(sold,'rogue','criminal')).toBe(10100);
+  const restored=JSON.parse(JSON.stringify(sold));
+  expect(inventory(restored,'rogue','criminal').dagger).toBe(1);
+ });
+
 });
