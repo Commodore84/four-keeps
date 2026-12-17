@@ -2487,7 +2487,7 @@ export function App() {
           </nav>
         </div>
       </section>}
-      {portalScreen==='characters'&&<div className="space-y-4"><h2 className="four-keeps-interior-heading">My Characters</h2><CharacterCreator accessCode={accessCode} onAccessCodeChange={setAccessCode} initialCharacterId={editCharacterTarget?.id} initialStep={editCharacterTarget?.step} onBeginAdventure={(draftId)=>{const selected=readCharacterDrafts().find(item=>item.id===draftId);if(!selected)return;setSelectedCharacterDraft(draftId);setNewTitle(`${selected.identity.name || "New Hero"}’s Adventure`);setPortalScreen('new');}}/></div>}
+      {portalScreen==='characters'&&<div className="space-y-4"><h2 className="four-keeps-interior-heading">My Characters</h2><CharacterCreator accessCode={accessCode} onOpenSettings={()=>{setActiveView('settings');setPortalScreen('adventure');}} onAccessCodeChange={setAccessCode} initialCharacterId={editCharacterTarget?.id} initialStep={editCharacterTarget?.step} onBeginAdventure={(draftId)=>{const selected=readCharacterDrafts().find(item=>item.id===draftId);if(!selected)return;setSelectedCharacterDraft(draftId);setNewTitle(`${selected.identity.name || "New Hero"}’s Adventure`);setPortalScreen('new');}}/></div>}
       {portalScreen==='new'&&<section className="space-y-4 rounded-xl border border-white/20 bg-panel p-4">
         <h2 className="font-serif text-2xl">New Adventure</h2>
         <p className="text-sm text-parchment/65">Select a fully validated level-one character to begin. Create and complete a character under My Characters first. Existing campaigns are never overwritten.</p>
@@ -2667,15 +2667,15 @@ export function App() {
           </div>
           <p className="text-xs text-parchment/55">Local saves may be lost if browser website data is cleared. Export a backup regularly.</p>
         </section>
-        {campaign && <section className="mb-4 rounded-xl border border-white/10 bg-panel p-4 space-y-3">
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={dmMode} onChange={(event) => setDmMode(event.target.checked)}/> AI Dungeon Master mode</label>
-          {dmMode && <><label htmlFor="access-code" className="block text-xs text-parchment/70">Game access code (remembered on this device)</label>
+        <section className="mb-4 rounded-xl border border-white/10 bg-panel p-4 space-y-3" aria-label="DM access settings">
+          {campaign&&<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={dmMode} onChange={(event) => setDmMode(event.target.checked)}/> AI Dungeon Master mode</label>}
+          <label htmlFor="access-code" className="block text-xs text-parchment/70">Game access code (remembered on this device)</label>
           <input id="access-code" type="password" autoComplete="off" value={accessCode} onFocus={(event) => { const input = event.currentTarget; const bringIntoView = () => input.scrollIntoView({ behavior: "smooth", block: "center" }); bringIntoView(); window.setTimeout(bringIntoView, 350); }} onChange={(event) => {setAccessCode(event.target.value);setDmConnection('');}} placeholder="Enter your private access code" className="w-full scroll-mt-40 scroll-mb-48 rounded-lg border border-white/20 bg-ink px-3 py-2 text-base"/>
           <p className="text-xs text-parchment/70">For your first iPhone playtest: enter the private game access code, check the connection, then open Adventure and choose Begin AI-led adventure on an imported character. The check does not spend AI tokens.</p>
           <button type="button" disabled={!accessCode||dmConnectionChecking} onClick={()=>void checkDmConnection()} className="rounded-lg border border-gold/40 px-3 py-2 text-sm text-gold disabled:opacity-40">{dmConnectionChecking?'Checking…':'Check DM connection'}</button>
           {dmConnection && <p role="status" aria-label="DM connection status" className="text-xs text-parchment/80">{dmConnection}</p>}
-          <button type="button" onClick={() => { setAccessCode(''); setDmConnection(''); setNotice('Saved access code cleared from this browser.'); }} className="rounded-lg border border-white/20 px-3 py-2 text-xs text-parchment/70">Forget access code</button><p className="text-xs text-parchment/55">Your access code stays in this browser until you clear it. Do not use this on a shared device. The rules engine resolves skill checks; combat and inventory are not yet connected.</p></>}
-        </section>}
+          <button type="button" onClick={() => { setAccessCode(''); setDmConnection(''); setNotice('Saved access code cleared from this browser.'); }} className="rounded-lg border border-white/20 px-3 py-2 text-xs text-parchment/70">Forget access code</button><p className="text-xs text-parchment/55">Your access code stays in this browser until you clear it. Do not use this on a shared device. The rules engine resolves skill checks; combat and inventory are not yet connected.</p>
+        </section>
         </>}
         {activeView === 'development' && campaign?.characterIdentity && !campaign.merchantShopOpen && !campaign.combat && <section aria-label="Travel development tools" className="mb-3 space-y-2">
           <p className="text-xs text-parchment/65">Wilderness travel is in playtest. Routes near Dasahi are testing fixtures; normal travel remains directed through the Dungeon Master.</p>
