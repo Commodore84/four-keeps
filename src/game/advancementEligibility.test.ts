@@ -14,17 +14,17 @@ describe('V47 XP eligibility',()=>{
   expect(advancementStatus(c).rested).toBe(true);
   expect(isCampaign(JSON.parse(JSON.stringify(c)))).toBe(true);
  });
- it('shares XP only with active classed recruits and refuses duplicate awards',()=>{
+ it('keeps permanent companions on the player's total across inactivity and refuses duplicate awards',()=>{
   let c=newCampaign('Party');
   c=awardExperience(c,300,'First victory','v1');
   c=recruitPartyAlly(c,{id:'ally-abcde',name:'Tess',classId:'fighter'},true);
-  expect(c.partyAllies![0].xp).toBe(0);
-  c=awardExperience(c,300,'Second victory','v2');
   expect(c.partyAllies![0].xp).toBe(300);
+  c=awardExperience(c,300,'Second victory','v2');
+  expect(c.partyAllies![0].xp).toBe(600);
   expect(awardExperience(c,300,'Second victory','v2')).toBe(c);
   c=setPartyAllyActive(c,'ally-abcde',false);
   c=awardExperience(c,300,'Third victory','v3');
-  expect(c.partyAllies![0].xp).toBe(300);
+  expect(c.partyAllies![0].xp).toBe(900);
   expect(isCampaign(JSON.parse(JSON.stringify(c)))).toBe(true);
  });
  it('awards declared quest XP exactly once on completed objectives',()=>{
