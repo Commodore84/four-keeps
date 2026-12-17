@@ -14,7 +14,7 @@ describe('V47 XP eligibility',()=>{
   expect(advancementStatus(c).rested).toBe(true);
   expect(isCampaign(JSON.parse(JSON.stringify(c)))).toBe(true);
  });
- it('keeps permanent companions on the player's total across inactivity and refuses duplicate awards',()=>{
+ it('keeps permanent companions on the player total across inactivity and refuses duplicate awards',()=>{
   let c=newCampaign('Party');
   c=awardExperience(c,300,'First victory','v1');
   c=recruitPartyAlly(c,{id:'ally-abcde',name:'Tess',classId:'fighter'},true);
