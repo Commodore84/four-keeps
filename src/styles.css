@@ -192,3 +192,14 @@ four-keeps-home-card-chevron {
   border-bottom: 1px solid rgba(196,166,108,.4);
   margin-bottom: .4rem;
 }
+
+
+/* Installed iPhone Home Screen PWAs reserve a larger top status-bar
+   material region than the browser viewport reports. Keep decorative
+   branding entirely below that region; do not change Adventure or Home. */
+.four-keeps-character-safe-header {
+  padding-top: calc(max(.5rem, env(safe-area-inset-top)) + 2.5rem);
+}
+.four-keeps-interior-safe-content {
+  padding-top: calc(max(2rem, env(safe-area-inset-top)) + 2.5rem);
+}
