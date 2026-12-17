@@ -26,6 +26,7 @@ export function checkoutStartingEquipment(eq:EquipmentDraft,classId:string,backg
 import {ITEM_BY_ID} from '../game/creationEquipment';
 import {OFFICIAL_EQUIPMENT_2024} from '../game/officialEquipment2024';
 
+/** [deploy] iPhone-safe starting-shop overlay: shared merchant UI with fixed visible checkout. */
 /** Full-screen reuse of the in-game merchant UI, not an independent shop.
  * Its only difference is the wallet and checkout destination (character draft).
  */
