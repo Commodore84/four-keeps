@@ -203,3 +203,20 @@ four-keeps-home-card-chevron {
 .four-keeps-interior-safe-content {
   padding-top: calc(max(2rem, env(safe-area-inset-top)) + 2.5rem);
 }
+
+/* Shared navigation uses the same physical-iPhone-safe top offset on every
+   interior page; home retains its own larger hero treatment. */
+.four-keeps-shared-header {
+  padding-top: calc(max(.5rem, env(safe-area-inset-top)) + 2.5rem);
+}
+.four-keeps-home-safe-content {
+  padding-top: calc(max(2rem, env(safe-area-inset-top)) + 3rem);
+}
+.four-keeps-shared-header button:focus-visible {
+  outline: 2px solid #e3c28a;
+  outline-offset: 2px;
+}
+@media (max-height: 750px) {
+  .four-keeps-home-safe-content { padding-top: calc(max(2rem, env(safe-area-inset-top)) + 2rem); }
+  .four-keeps-home-safe-content .four-keeps-home-card { min-height: 6rem; }
+}
