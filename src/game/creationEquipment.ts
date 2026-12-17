@@ -1,6 +1,7 @@
 import {modifier,type Scores} from './creationAbilities';
 import {classSummary} from './creationClasses';
 import {OFFICIAL_EQUIPMENT_2024} from './officialEquipment2024';
+import {equipmentPackContents} from './equipmentPacks';
 export type Category='weapon'|'armor'|'shield'|'gear'|'tool'|'ammunition';
 export interface Item {id:string;name:string;category:Category;costCp:number;weight:number;weaponGroup?:'simple'|'martial';damage?:string;properties?:string[];mastery?:string;armorGroup?:'Light'|'Medium'|'Heavy';baseAC?:number;dexCap?:number;strength?:number;stealthDisadvantage?:boolean;official2024?:boolean;packQuantity?:number}
 const item=(name:string,category:Category,gp:number,weight:number,extra:Partial<Item>={}):Item=>({id:name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/-$/,''),name,category,costCp:Math.round(gp*100),weight,...extra});
@@ -92,8 +93,27 @@ export function inventory(draft:EquipmentDraft,classId:string,backgroundId:strin
  if(c)add(c.items);if(b)add(b.items);
  for(const placeholder of packageVariantIds(draft,classId,backgroundId)){const choice=draft.packageVariants?.[placeholder];if(choice&&EQUIPMENT_VARIANTS[placeholder].includes(choice)&&canonicalById.has(choice)){const count=result[placeholder]??0;if(count){delete result[placeholder];result[choice]=(result[choice]??0)+count;}}}
  add(draft.purchases);
- for(const [id,n] of Object.entries(draft.sold??{})){result[id]=(result[id]??0)-n;if(result[id]===0)delete result[id];}
- return result;
+ // Historical drafts may record the sale of a complete pack. Remove those
+ // before unpacking so the already-paid proceeds do not create free contents.
+ for(const [id,n] of Object.entries(draft.sold??{})){
+  if(!equipmentPackContents(id))continue;
+  result[id]=(result[id]??0)-n;
+  if(result[id]===0)delete result[id];
+ }
+ // A pack is only a shop/package offer: every granted component is tracked
+ // as its own usable inventory item, including in old saved character drafts.
+ const unpacked:Record<string,number>={};
+ for(const [id,n] of Object.entries(result)){
+  const contents=equipmentPackContents(id);
+  if(contents){for(const {item,quantity} of contents)unpacked[item.id]=(unpacked[item.id]??0)+quantity*n;}
+  else unpacked[id]=(unpacked[id]??0)+n;
+ }
+ for(const [id,n] of Object.entries(draft.sold??{})){
+  if(equipmentPackContents(id))continue;
+  unpacked[id]=(unpacked[id]??0)-n;
+  if(unpacked[id]===0)delete unpacked[id];
+ }
+ return unpacked;
 }
 export function remainingCp(draft:EquipmentDraft,classId:string,backgroundId:string):number{
  const c=CLASS_PACKAGES[classId]?.[draft.classPackage??-1];const b=BACKGROUND_PACKAGES[backgroundId]?.[draft.backgroundPackage??-1];
