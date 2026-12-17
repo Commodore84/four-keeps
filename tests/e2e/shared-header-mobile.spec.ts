@@ -90,14 +90,14 @@ test.describe('shared navigation on mobile',()=>{
   await page.getByRole('button',{name:'Campaigns',exact:true}).click();
   await menuTo(page,'Help');
   const header=page.getByRole('banner',{name:'Four Keeps persistent header'});
-  await expect(page.getByRole('heading',{name:'Help & Guidance'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Help & Guidance'}).last()).toBeVisible();
   await expect(header.getByRole('button',{name:'Back to previous screen'})).toBeVisible();
   await header.getByRole('button',{name:'Back to previous screen'}).click();
   await expect(page.getByRole('heading',{name:'Campaigns',exact:true})).toBeVisible();
   await menuTo(page,'Settings');
   await menuTo(page,'Help');
   await header.getByRole('button',{name:'Back to previous screen'}).click();
-  await expect(page.getByRole('heading',{name:'Settings',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Settings',exact:true}).last()).toBeVisible();
  });
 
  test('Character Help retains builder state beneath persistent castle header',async({page})=>{
@@ -109,7 +109,7 @@ test.describe('shared navigation on mobile',()=>{
   await menuTo(page,'Help');
   const help=page.getByRole('dialog',{name:'Character Help'});
   await expect(help).toBeVisible();
-  await expect(page.getByRole('heading',{name:'Help & Guidance'})).toBeVisible();
+  await expect(help.getByRole('heading',{name:'Help & Guidance'})).toBeVisible();
   await expect(header).toBeInViewport();
   const hb=await header.boundingBox(),db=await help.boundingBox();
   expect(db!.y).toBeGreaterThanOrEqual(hb!.y+hb!.height-2);
