@@ -41,7 +41,15 @@ test('iPhone starting-equipment shop saves cart purchases into the character dra
  await page.getByRole('button',{name:'Add Dagger',exact:true}).click();
  await page.getByRole('button',{name:'Add Dagger',exact:true}).click();
  await expect(page.getByRole('button',{name:'Purchase Starting Equipment'})).toBeEnabled();
- await page.getByRole('button',{name:'Purchase Starting Equipment'}).click();
+ await page.getByRole('button',{name:/Review Cart/}).click();
+ await expect(page.getByRole('region',{name:'Starting equipment checkout review'})).toBeVisible();
+ await expect(page.getByRole('button',{name:/Confirm Purchase/})).toBeVisible();
+ await page.getByRole('button',{name:'Increase Dagger in cart'}).click();
+ await page.getByRole('button',{name:'Decrease Dagger in cart'}).click();
+ await page.getByRole('button',{name:'Continue Shopping'}).click();
+ await expect(page.getByRole('region',{name:'Starting equipment checkout review'})).not.toBeVisible();
+ await page.getByRole('button',{name:/Review Cart/}).click();
+ await page.getByRole('button',{name:/Confirm Purchase/}).click();
  await page.getByRole('button',{name:'Back to Builder'}).click();
  await expect(page.getByText('2 × Dagger',{exact:true})).toBeVisible();
  const persisted=await page.evaluate(()=>JSON.parse(localStorage.getItem('four-keeps-character-drafts-v1')||'[]')[0].selections.equipment.purchases);
