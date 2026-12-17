@@ -2472,14 +2472,13 @@ export function App() {
         </nav></>}
     </header>}
     <div className={`mx-auto min-h-dvh w-full max-w-3xl px-5 pb-[max(2rem,env(safe-area-inset-bottom))] ${portalScreen==='home'?'four-keeps-home-safe-content':'pt-4'} ${portalScreen==='home'?'flex flex-col gap-5':'space-y-5'}`}>
-      {portalScreen==='home'&&<header className={'flex flex-col items-center gap-2 border-b border-gold/20 pb-4 pt-2'}>
-        <h1 className={portalScreen==='home'?'flex flex-col items-center gap-2 text-center text-3xl font-semibold text-white':portalScreen==='campaigns'||portalScreen==='new'?'flex items-center justify-center gap-2 text-center text-xl font-semibold text-white':'flex items-center justify-center gap-3 text-center text-2xl font-semibold text-white'}>
-          <img src="/four-keeps-emblem.svg" alt="" aria-hidden="true" className={portalScreen==='home'?'h-20 w-20 object-contain':portalScreen==='campaigns'||portalScreen==='new'?'h-9 w-9 object-contain':'h-12 w-12 object-contain'}/>
-          <span className={portalScreen==='home'?'four-keeps-title text-[clamp(3rem,12vw,4rem)] leading-[1.1]':'four-keeps-title'}>Four Keeps</span>
+      {portalScreen==='home'&&<header className="flex flex-col items-center gap-2 border-b border-gold/20 pb-4 pt-2">
+        <h1 className="flex flex-col items-center gap-2 text-center text-3xl font-semibold text-white">
+          <img src="/four-keeps-emblem.svg" alt="" aria-hidden="true" className="h-20 w-20 object-contain"/>
+          <span className="four-keeps-title text-[clamp(3rem,12vw,4rem)] leading-[1.1]">Four Keeps</span>
         </h1>
-        <p className={portalScreen==='campaigns'||portalScreen==='new'?'four-keeps-tagline text-center text-sm text-gold/90':'four-keeps-tagline text-center text-lg text-gold/90'}>Adventure Without Limits</p>
-      </header>}
-      {portalScreen!=='home'&&portalScreen!=='characters'&&<button type="button" className="four-keeps-back-link min-h-11 rounded-lg border border-gold/35 px-3 py-2 text-sm" onClick={()=>{if(portalScreen==='help'&&helpReturnToAdventure){setPortalScreen('adventure');setHelpReturnToAdventure(false);}else setPortalScreen('home');}}>{portalScreen==='help'&&helpReturnToAdventure?'← Back to Game':'← Home'}</button>}
+        <p className="four-keeps-tagline text-center text-lg text-gold/90">Adventure Without Limits</p>
+      </header>}      {portalScreen!=='home'&&portalScreen!=='characters'&&<button type="button" className="four-keeps-back-link min-h-11 rounded-lg border border-gold/35 px-3 py-2 text-sm" onClick={()=>{if(portalScreen==='help'&&helpReturnToAdventure){setPortalScreen('adventure');setHelpReturnToAdventure(false);}else setPortalScreen('home');}}>{portalScreen==='help'&&helpReturnToAdventure?'← Back to Game':'← Home'}</button>}
       {portalScreen==='home'&&<section className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-4" aria-label="Four Keeps landing page">
         <div className="grid gap-4" aria-label="Main navigation">
           <button type="button" aria-label="Campaigns" onClick={()=>setPortalScreen('campaigns')} className="four-keeps-home-card flex min-h-28 w-full items-center gap-6 rounded-2xl px-5 py-5 text-left">
