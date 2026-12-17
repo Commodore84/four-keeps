@@ -1,5 +1,4 @@
 import {cityMerchantTradeAvailable,fourCityFor,knownMerchantStore} from '../game/cityMerchants';
-import {OFFICIAL_EQUIPMENT_2024} from '../game/officialEquipment2024';
 import {Star,TriangleAlert} from 'lucide-react';
 import {equipmentRecommendation} from '../game/merchantRecommendations';
 import {carriedWeight,carryingCapacity,purchaseWeightAfter,purchaseWeight,coinWeight} from '../game/carryingCapacity';
