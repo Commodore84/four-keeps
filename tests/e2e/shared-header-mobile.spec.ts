@@ -73,7 +73,7 @@ test.describe('shared navigation on mobile',()=>{
    expect(actual.buttonY).toBeCloseTo(expected.buttonY,1);
    expect(actual.font).toBe(expected.font);
   }
-  await page.getByRole('button',{name:'New Adventure',exact:true}).click();
+  await page.getByRole('button',{name:/New Adventure/}).first().click();
   expect((await metrics()).height).toBeCloseTo(expected.height,1);
   await menuTo(page,'Settings');
   expect((await metrics()).height).toBeCloseTo(expected.height,1);
