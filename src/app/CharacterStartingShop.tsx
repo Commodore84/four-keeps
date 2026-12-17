@@ -6,6 +6,28 @@ import {CLASS_PACKAGES,BACKGROUND_PACKAGES,inventory,remainingCp,carryingCapacit
 import type {Scores} from '../game/creationAbilities';
 
 type Cart=Record<string,number>;
+/** The starter shop stocks official 2024 mundane equipment, not magic consumables or scrolls. */
+export const STARTING_EQUIPMENT_CATALOG=OFFICIAL_EQUIPMENT_2024.filter(item=>!(/magic item|spell scroll/i.test(item.category)||item.id==='potion-of-healing'||item.id.startsWith('spell-scroll-')));
+const STARTING_EQUIPMENT_IDS=new Set(STARTING_EQUIPMENT_CATALOG.map(item=>item.id));
+/** Preserve granted package items; account for resales as a separate durable ledger. */
+export function sellStartingEquipment(eq:EquipmentDraft,classId:string,backgroundId:string,itemId:string,quantity:number):EquipmentDraft{
+ if(!startingEquipmentShopAvailable(eq,classId,backgroundId))throw Error('Select GP starting equipment before trading.');
+ if(!STARTING_EQUIPMENT_IDS.has(itemId))throw Error('The starting shop does not buy that item.');
+ if(!Number.isSafeInteger(quantity)||quantity<1)throw Error('Invalid sale quantity.');
+ if((inventory(eq,classId,backgroundId)[itemId]??0)<quantity)throw Error('Not enough owned equipment to sell.');
+ const sold={...eq.sold,[itemId]:(eq.sold?.[itemId]??0)+quantity};
+ if(!Number.isSafeInteger(sold[itemId]))throw Error('Sale quantity overflow.');
+ const next:EquipmentDraft={...eq,sold,equipped:{...eq.equipped,weapons:[...eq.equipped.weapons]}};
+ const after=inventory(next,classId,backgroundId);
+ if(next.equipped.armor===itemId&&(after[itemId]??0)<1)delete next.equipped.armor;
+ if(next.equipped.shield===itemId&&(after[itemId]??0)<1)delete next.equipped.shield;
+ const equippedCount=next.equipped.weapons.filter(id=>id===itemId).length;
+ if(equippedCount>(after[itemId]??0)){
+  let remove=equippedCount-(after[itemId]??0);
+  next.equipped.weapons=next.equipped.weapons.filter(id=>id!==itemId||remove--<=0);
+ }
+ return next;
+}
 export function startingEquipmentShopAvailable(eq:EquipmentDraft,classId:string,backgroundId:string):boolean{
  const classChoice=CLASS_PACKAGES[classId]?.[eq.classPackage??-1];
  const backgroundChoice=BACKGROUND_PACKAGES[backgroundId]?.[eq.backgroundPackage??-1];
@@ -16,7 +38,7 @@ export function checkoutStartingEquipment(eq:EquipmentDraft,classId:string,backg
  if(!startingEquipmentShopAvailable(eq,classId,backgroundId))throw Error('Select a GP starting-equipment option first.');
  const valid=Object.entries(cart);
  if(!valid.length)throw Error('Add equipment to your cart first.');
- for(const [id,n] of valid)if(!ITEM_BY_ID[id]||!OFFICIAL_EQUIPMENT_2024.some(item=>item.id===id)||!Number.isSafeInteger(n)||n<=0||n>999)throw Error('Invalid item or quantity.');
+ for(const [id,n] of valid)if(!ITEM_BY_ID[id]||!STARTING_EQUIPMENT_IDS.has(id)||!Number.isSafeInteger(n)||n<=0||n>999)throw Error('Invalid item or quantity.');
  const spent=valid.reduce((sum,[id,n])=>sum+ITEM_BY_ID[id].costCp*n,0);
  if(spent>remainingCp(eq,classId,backgroundId))throw Error('Not enough starting gold for this cart.');
  const purchases={...eq.purchases};
@@ -60,7 +82,7 @@ export function CharacterStartingShop({draftId,equipment,classId,backgroundId,sc
    <MerchantShop campaign={campaign} saving={false} onClose={()=>setOpen(false)}
     onPrepare={async()=>{}} onRevise={async()=>{}} onSettle={async()=>{}} onDiscuss={async()=>{}} onSupplyChange={()=>{}}
     showDmRecommendations={true}
-    startingShop={{fundsCp:funds,owned,weight,capacity,onCheckout:checkout}}/>
+    startingShop={{fundsCp:funds,owned,weight,capacity,catalog:STARTING_EQUIPMENT_CATALOG,onCheckout:checkout,onSell:(itemId,quantity)=>onChange(sellStartingEquipment(equipment,classId,backgroundId,itemId,quantity))}}/>
   </div>}
  </section>;
 }
