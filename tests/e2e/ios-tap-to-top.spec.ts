@@ -8,7 +8,7 @@ test('tapping the iPhone top edge returns long character-builder content to its 
  const scroller=page.getByLabel('Page content',{exact:true});
  await scroller.evaluate(el=>el.scrollTo({top:el.scrollHeight,behavior:'instant'}));
  await expect.poll(()=>scroller.evaluate(el=>el.scrollTop)).toBeGreaterThan(500);
- await page.getByRole('button',{name:'Scroll to top'}).click();
+ await page.getByRole('banner',{name:'Four Keeps persistent header'}).getByRole('button',{name:'Scroll to top of page'}).click();
  await expect.poll(()=>scroller.evaluate(el=>el.scrollTop)).toBeLessThan(5);
  await expect(page.getByRole('heading',{name:'My Characters'})).toBeInViewport();
 });
