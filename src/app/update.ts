@@ -36,4 +36,21 @@ export function startReleaseWatch(): () => void {
       const banner = document.createElement('div');
       banner.setAttribute('role','status');
       banner.setAttribute('aria-label','Four Keeps update available');
-      banner.style.cssText = 'position:fixed;bottom:calc(env(safe-area-inset-bottom) + 16px);left:16px;right:16px;z-index:99999;display:flex;align-items:cent...[truncated]
+      banner.style.cssText = 'position:fixed;bottom:calc(env(safe-area-inset-bottom) + 16px);left:16px;right:16px;z-index:99999;display:flex;align-items:cent...[truncated]stify-content:space-between;background:#303034;color:#f6f0e5;border:1px solid #c4a66c;padding:12px 16px;border-radius:12px;font:500 15px system-ui;box-shadow:0 8px 25px #0008';
+      const label = document.createElement('span');
+      label.textContent = 'Four Keeps has an update ready.';
+      const action = document.createElement('button');
+      action.type='button';
+      action.textContent='Update';
+      action.style.cssText='min-height:44px;padding:8px 16px;border-radius:8px;border:0;background:#c9aa75;color:#191b20;font:700 15px system-ui';
+      action.addEventListener('click', refreshAppPreservingSaves);
+      banner.append(label,action);
+      document.body.appendChild(banner);
+    } catch { /* Offline is expected on boats, trains, and mobile networks. */ }
+  }
+  const onVisible = () => { if (document.visibilityState === 'visible') void check(); };
+  document.addEventListener('visibilitychange',onVisible);
+  window.addEventListener('pageshow',onVisible);
+  const initial = window.setTimeout(()=>{void check()},checkDelayMs);
+  return () => { controller.abort();window.clearTimeout(initial);document.removeEventListener('visibilitychange',onVisible);window.removeEventListener('pageshow',onVisible); };
+}
