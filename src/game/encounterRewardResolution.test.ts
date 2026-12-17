@@ -23,7 +23,7 @@ describe('deterministic encounter XP and posted quest pay',()=>{
   const saved=base();
   const awarded=settleClassicVictory(saved,combat(),'victory-1');
   expect(awarded.xp).toBe(50);
-  expect(awarded.xpAwards).toEqual([{id:'classic-encounter-victory-1',amount:50,reason:'Defeated Giant Rat and Giant Rat'}]);
+  expect(awarded.xpAwards).toMatchObject([{id:'classic-encounter-victory-1',amount:50,reason:'Defeated Giant Rat and Giant Rat',source:'combat',eventId:'classic-encounter-victory-1'}]);
   expect(awarded.inventoryLedger?.currency.GP).toBe(10);
   expect(awarded.questPayouts).toMatchObject([{id:'contract-victory-1',payer:'Harl Mesk',amountGp:5,status:'available'}]);
   expect(settleClassicVictory(awarded,combat(),'victory-1')).toEqual(awarded);
