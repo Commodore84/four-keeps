@@ -180,7 +180,7 @@ export function MerchantShop({campaign,saving,onClose,onPrepare,onRevise,onSettl
    {Object.entries(startingShop.owned).filter(([id,n])=>n>0&&startingShop.catalog.some(item=>item.id===id)).map(([id,owned])=>{
      const item=startingShop.catalog.find(i=>i.id===id)!;
      const quantity=Math.max(1,Math.min(owned,sellQuantities[id]??1));
-     const proceeds=Math.floor(item.costCp*quantity/2);
+     const proceeds=Math.floor(item.costCp/2)*quantity;
      return <div key={id} className="flex flex-wrap items-center gap-2 rounded-lg border border-white/20 p-2 text-sm">
       <div className="min-w-0 flex-1"><strong>{item.name}</strong><p className="text-xs text-parchment/65">Owned {owned} · {merchantCategory(item)} · Half price</p></div>
       <label className="flex items-center gap-1 text-xs">Quantity<input aria-label={'Sell quantity '+item.name} className="w-14 rounded border border-white/30 bg-ink p-2 text-sm" inputMode="numeric" type="number" min={1} max={owned} value={quantity} onChange={e=>setSellQuantities(old=>({...old,[id]:Math.max(1,Math.min(owned,Number(e.target.value)||1))}))}/></label>
