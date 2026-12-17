@@ -5,7 +5,7 @@ import {validStoredDialogueSegments} from './dialogueSegments';
 import {validateThreadState} from './campaignThreads';
 import {validQuestState} from './questEngine';
 import {validWildernessState} from './wildernessTravel';
-import {validPartyAllies} from './partyAllies';
+import {validPartyAllies,syncPermanentParty} from './partyAllies';
 import {eligibleLevel,validAdvancementRest} from './advancementEligibility';
 import {validNpcInvitation} from './npcRecruitment';
 import {enemyRole,selectEnemyTactic,isConcealedFrom,type EnemyTacticalPlan} from './tacticalEnemyAI';
@@ -52,6 +52,8 @@ export interface Campaign {
   pendingNpcInvitation?:import('./npcRecruitment').NpcInvitation;
   /** DM-confirmed, optional NPC combat allies; not equivalent to fully built player characters. */
   partyAllies?:import('./partyAllies').PartyAlly[];
+  /** Retired companions stay in save data so a returning NPC retains identity. */
+  departedPartyAllies?:import('./partyAllies').PartyAlly[];
   schemaVersion: 1;
   encounterJournal?: EncounterRecord[];
   /** Original reviewed build; independent of later draft edits and advancement plans. */
@@ -138,7 +140,7 @@ export interface Campaign {
   magicSaleAuthorization?: {buyer:string;questId:string;itemName:string;quantity:number;proceedsCp:number;approvalId:string};
   completedMagicSales?: string[];
   xp?: number;
-  xpAwards?: { id: string; amount: number; reason: string }[];
+  xpAwards?: { id: string; amount: number; reason: string; source?:string;eventId?:string;timestamp?:string }[];
   /** Safe long rest unlocks a review, never automatic features. */
   advancementRest?:{completedAt:number;playerLevel:number;allyIds:string[]};
   levelOneSnapshot?: { character: CharacterStats; xp: number; xpAwards: { id: string; amount: number; reason: string }[] };
@@ -174,11 +176,11 @@ const stableSceneJson=(value:unknown):string|undefined=>JSON.stringify(value,(_k
 export function isCampaign(value: unknown): value is Campaign {
   if (!value || typeof value !== 'object') return false;
   const c = value as Partial<Campaign>;
-  return validAdvancementRest(c.advancementRest) && validCombatCalculations(c.combatCalculations) && (c.openingOpportunities===undefined||validOpeningOpportunities(c.openingOpportunities)) && validateMerchantStores(c.merchantStores) && validateThreadState(c.campaignThreads,c.campaignConsequences,c.appliedThreadActionIds) && validQuestState(c.quests,c.appliedQuestActionIds) && (c.pendingNpcInvitation===undefined||validNpcInvitation(c.pendingNpcInvitation)) && (c.partyAllies===undefined||validPartyAllies(c.partyAllies)) && (c.wilderness===undefined||validWildernessState(c.wilderness)) && (c.allyHitDiceRemaining===undefined||(typeof c.allyHitDiceRemaining==='object'&&c.allyHitDiceRemaining!==null&&Object.entries(c.allyHitDiceRemaining).every(([id,v])=>id.length>0&&Number.isInteger(v)&&v>=0&&v<=20))) && (c.heroicInspiration===undefined||(typeof c.heroicInspiration==='object'&&c.heroicInspiration!==null&&Object.entries(c.heroicInspiration).every(([id,value])=>id.length>0&&typeof value==='boolean'))) && validCampaignBuild(c) && c.schemaVersion === 1 && typeof c.id === 'string' && typeof c.title === 'string'
+  return validAdvancementRest(c.advancementRest) && validCombatCalculations(c.combatCalculations) && (c.openingOpportunities===undefined||validOpeningOpportunities(c.openingOpportunities)) && validateMerchantStores(c.merchantStores) && validateThreadState(c.campaignThreads,c.campaignConsequences,c.appliedThreadActionIds) && validQuestState(c.quests,c.appliedQuestActionIds) && (c.pendingNpcInvitation===undefined||validNpcInvitation(c.pendingNpcInvitation)) && (c.partyAllies===undefined||validPartyAllies(c.partyAllies)) && (c.departedPartyAllies===undefined||validPartyAllies(c.departedPartyAllies)) && (c.wilderness===undefined||validWildernessState(c.wilderness)) && (c.allyHitDiceRemaining===undefined||(typeof c.allyHitDiceRemaining==='object'&&c.allyHitDiceRemaining!==null&&Object.entries(c.allyHitDiceRemaining).every(([id,v])=>id.length>0&&Number.isInteger(v)&&v>=0&&v<=20))) && (c.heroicInspiration===undefined||(typeof c.heroicInspiration==='object'&&c.heroicInspiration!==null&&Object.entries(c.heroicInspiration).every(([id,value])=>id.length>0&&typeof value==='boolean'))) && validCampaignBuild(c) && c.schemaVersion === 1 && typeof c.id === 'string' && typeof c.title === 'string'
     && typeof c.location === 'string' && typeof c.createdAt === 'string'
     && typeof c.updatedAt === 'string' && (c.character === undefined || (typeof c.character === 'object' && c.character !== null && validPlayerState(c.character) && ['str','dex','con','int','wis','cha'].every(a => Number.isInteger(c.character?.scores?.[a as keyof CharacterStats['scores']]) && c.character!.scores[a as keyof CharacterStats['scores']] >= 1 && c.character!.scores[a as keyof CharacterStats['scores']] <= 30) && Number.isInteger(c.character.proficiencyBonus) && c.character.proficiencyBonus >= 2 && c.character.proficiencyBonus <= 9 && Array.isArray(c.character.proficientSkills) && c.character.proficientSkills.every(s => typeof s === 'string'))) && (c.characterIdentity === undefined || (typeof c.characterIdentity.name === 'string' && c.characterIdentity.name.trim().length > 0 && typeof c.characterIdentity.classId === 'string' && typeof c.characterIdentity.speciesId === 'string' && typeof c.characterIdentity.backgroundId === 'string' && typeof c.characterIdentity.draftId === 'string'))
     && (c.adventureSession === undefined || (['exploring','encounter'].includes(c.adventureSession.status) && ['frontier','crossroads','watchtower'].includes(c.adventureSession.site) && c.adventureSession.characterSource === 'campaign-character' && Array.isArray(c.adventureSession.visited) && c.adventureSession.visited.every(site => ['frontier','crossroads','watchtower'].includes(site)) && Array.isArray(c.adventureSession.interactions) && c.adventureSession.interactions.every(entry => ['frontier','crossroads','watchtower'].includes(entry.site) && typeof entry.choice === 'string' && typeof entry.response === 'string')))
-    && (c.xp === undefined || (Number.isInteger(c.xp) && c.xp >= 0)) && (c.xpAwards === undefined || (Array.isArray(c.xpAwards) && c.xpAwards.every(a => typeof a.id === 'string' && Number.isInteger(a.amount) && a.amount > 0 && typeof a.reason === 'string'))) && (c.pendingCheck === undefined || (typeof c.pendingCheck.skill === 'string' && typeof c.pendingCheck.token === 'string' && typeof c.pendingCheck.reason === 'string' && ['normal','advantage','disadvantage'].includes(c.pendingCheck.mode) && (c.pendingCheck.dice === undefined || (Array.isArray(c.pendingCheck.dice) && c.pendingCheck.dice.every(n => Number.isInteger(n) && n >= 1 && n <= 20))))) && (c.knownNpcNames===undefined||(Array.isArray(c.knownNpcNames)&&c.knownNpcNames.length<=60&&c.knownNpcNames.every(name=>typeof name==='string'&&name.trim()===name&&name.length>=2&&name.length<=80))) && (c.world === undefined || JSON.stringify(normalizeWorld(c.world)) === JSON.stringify(c.world)) && (c.explorationScene===undefined || stableSceneJson(normalizeExplorationScene(c.explorationScene))===stableSceneJson(c.explorationScene)) && (c.pendingTrapSave===undefined || pendingTrapValid(c.pendingTrapSave)) && (c.pendingSceneCheck===undefined || (typeof c.pendingSceneCheck.sceneId==='string' && typeof c.pendingSceneCheck.featureId==='string' && typeof c.pendingSceneCheck.token==='string' && ['discover','disarm','unlock','heavy-shift','heavy-lift'].includes(c.pendingSceneCheck.goal) && (c.pendingSceneCheck.method===undefined||['crowbar','rig','helper'].includes(c.pendingSceneCheck.method)) && (c.pendingSceneCheck.npcId===undefined||(/^([a-z0-9][a-z0-9-]{2,63})$/.test(c.pendingSceneCheck.npcId)&&c.pendingSceneCheck.goal==='discover')) && (c.pendingSceneCheck.goal==='heavy-shift'?Number.isInteger(c.pendingSceneCheck.x)&&Number.isInteger(c.pendingSceneCheck.y):c.pendingSceneCheck.x===undefined&&c.pendingSceneCheck.y===undefined))) && (c.pendingClarification === undefined || (typeof c.pendingClarification.actionId === 'string' && typeof c.pendingClarification.question === 'string' && (c.pendingClarification.answer === undefined || typeof c.pendingClarification.answer === 'string'))) && (c.pendingAdventureAction === undefined || (typeof c.pendingAdventureAction.id === 'string' && typeof c.pendingAdventureAction.message === 'string' && typeof c.pendingAdventureAction.createdAt === 'string')) && (c.worldFacts === undefined || (Array.isArray(c.worldFacts) && c.worldFacts.every((fact) => typeof fact === 'string'))) && Array.isArray(c.journal)
+    && (c.xp === undefined || (Number.isInteger(c.xp) && c.xp >= 0)) && (c.xpAwards === undefined || (Array.isArray(c.xpAwards) && c.xpAwards.every(a => typeof a.id === 'string' && Number.isInteger(a.amount) && a.amount > 0 && typeof a.reason === 'string' && (a.source===undefined||typeof a.source==='string') && (a.eventId===undefined||typeof a.eventId==='string') && (a.timestamp===undefined||(typeof a.timestamp==='string'&&!Number.isNaN(Date.parse(a.timestamp))))))) && (c.pendingCheck === undefined || (typeof c.pendingCheck.skill === 'string' && typeof c.pendingCheck.token === 'string' && typeof c.pendingCheck.reason === 'string' && ['normal','advantage','disadvantage'].includes(c.pendingCheck.mode) && (c.pendingCheck.dice === undefined || (Array.isArray(c.pendingCheck.dice) && c.pendingCheck.dice.every(n => Number.isInteger(n) && n >= 1 && n <= 20))))) && (c.knownNpcNames===undefined||(Array.isArray(c.knownNpcNames)&&c.knownNpcNames.length<=60&&c.knownNpcNames.every(name=>typeof name==='string'&&name.trim()===name&&name.length>=2&&name.length<=80))) && (c.world === undefined || JSON.stringify(normalizeWorld(c.world)) === JSON.stringify(c.world)) && (c.explorationScene===undefined || stableSceneJson(normalizeExplorationScene(c.explorationScene))===stableSceneJson(c.explorationScene)) && (c.pendingTrapSave===undefined || pendingTrapValid(c.pendingTrapSave)) && (c.pendingSceneCheck===undefined || (typeof c.pendingSceneCheck.sceneId==='string' && typeof c.pendingSceneCheck.featureId==='string' && typeof c.pendingSceneCheck.token==='string' && ['discover','disarm','unlock','heavy-shift','heavy-lift'].includes(c.pendingSceneCheck.goal) && (c.pendingSceneCheck.method===undefined||['crowbar','rig','helper'].includes(c.pendingSceneCheck.method)) && (c.pendingSceneCheck.npcId===undefined||(/^([a-z0-9][a-z0-9-]{2,63})$/.test(c.pendingSceneCheck.npcId)&&c.pendingSceneCheck.goal==='discover')) && (c.pendingSceneCheck.goal==='heavy-shift'?Number.isInteger(c.pendingSceneCheck.x)&&Number.isInteger(c.pendingSceneCheck.y):c.pendingSceneCheck.x===undefined&&c.pendingSceneCheck.y===undefined))) && (c.pendingClarification === undefined || (typeof c.pendingClarification.actionId === 'string' && typeof c.pendingClarification.question === 'string' && (c.pendingClarification.answer === undefined || typeof c.pendingClarification.answer === 'string'))) && (c.pendingAdventureAction === undefined || (typeof c.pendingAdventureAction.id === 'string' && typeof c.pendingAdventureAction.message === 'string' && typeof c.pendingAdventureAction.createdAt === 'string')) && (c.worldFacts === undefined || (Array.isArray(c.worldFacts) && c.worldFacts.every((fact) => typeof fact === 'string'))) && Array.isArray(c.journal)
     && (c.bastion===undefined||validBastionState(c.bastion))
     && c.journal.every((entry) => entry && typeof entry.id === 'string' && typeof entry.text === 'string'
       && typeof entry.createdAt === 'string' && (entry.kind === 'note' || entry.kind === 'system' || entry.kind === 'player' || entry.kind === 'dm')&&validStoredDialogueSegments(entry.segments));
@@ -212,26 +214,27 @@ export function publicCombatText(message:string):string{
   .replace(/\b(?:Dummy|Opponent|Enemy)\s+(?:has|at)\s+\d+\s*(?:\/\s*\d+)?\s*HP\b/gi,'Enemy health concealed');
 }
 export const xpThresholds = [0,300,900,2700,6500,14000,23000,34000,48000,64000,85000,100000,120000,140000,165000,195000,225000,265000,305000,355000];
-export function awardExperience(campaign: Campaign, amount: number, reason: string, awardId: string): Campaign {
-  if (!Number.isSafeInteger(amount) || amount < 1 || amount > 100000 || !reason.trim() || !awardId.trim()) throw new Error('Invalid XP award');
-  if (campaign.xpAwards?.some(a => a.id === awardId)) return campaign;
-  const awards = [...(campaign.xpAwards ?? []), { id: awardId, amount, reason: reason.trim().slice(0,180) }];
-  const xp = (campaign.xp ?? 0) + amount;
-  if (!Number.isSafeInteger(xp)) throw new Error('XP exceeds safe range');
-  const party=(campaign.partyAllies??[]).map(a=>a.active&&a.classId?{...a,xp:(a.xp??0)+amount}:a);
-  if(party.some(a=>a.xp!==undefined&&!Number.isSafeInteger(a.xp)))throw Error('Companion XP exceeds safe range');
-  const oldEligible=eligibleLevel(campaign.xp??0),nextEligible=eligibleLevel(xp);
-  const notices=[
-   ...(nextEligible>oldEligible&&nextEligible>(campaign.character?.level??1)?
-     ['You have earned enough experience for level '+nextEligible+'. Complete a safe long rest anywhere suitable to review advancement.']:[]),
-   ...party.flatMap((a,i)=>a.active&&a.classId&&eligibleLevel(a.xp??0)>eligibleLevel(campaign.partyAllies?.[i].xp??0)?
-     [a.name+' has earned enough experience for level '+eligibleLevel(a.xp??0)+'. New companion mechanics are not automatically granted.'] : [])
-  ];
-  const now=new Date().toISOString();
-  return {...campaign,xp,xpAwards:awards,partyAllies:campaign.partyAllies?party:undefined,updatedAt:now,
-   journal:[...campaign.journal,{id:crypto.randomUUID(),kind:'system' as const,text:'+'+amount+' XP — '+reason.trim().slice(0,180),createdAt:now},
-    ...notices.map(text=>({id:crypto.randomUUID(),kind:'system' as const,text,createdAt:now}))]};
+/** One durable player-led XP event, shared by combat, quests, and future sources.
+ * Historical entries are enriched without modifying their amounts or player total.
+ */
+export function awardExperience(campaign:Campaign,amount:number,reason:string,awardId:string,source?:string,now=new Date().toISOString()):Campaign{
+ if(!Number.isSafeInteger(amount)||amount<1||amount>100000||!reason.trim()||!awardId.trim()||
+    !Number.isFinite(Date.parse(now)))throw Error('Invalid XP award');
+ if(campaign.xpAwards?.some(a=>a.id===awardId||a.eventId===awardId))return campaign;
+ const xp=(campaign.xp??0)+amount;
+ if(!Number.isSafeInteger(xp))throw Error('XP exceeds safe range');
+ const inferred=(id:string)=>id.startsWith('quest-xp-')?'quest':id.startsWith('classic-encounter-')||id.includes('encounter')?'combat':'legacy';
+ const awards=[...(campaign.xpAwards??[]).map(a=>({...a,source:a.source??inferred(a.id),eventId:a.eventId??a.id,timestamp:a.timestamp??campaign.createdAt})),
+  {id:awardId,eventId:awardId,amount,reason:reason.trim().slice(0,180),source:source??inferred(awardId),timestamp:now}];
+ const party=syncPermanentParty({...campaign,xp,partyAllies:campaign.partyAllies},campaign.character?.level??1).partyAllies;
+ const oldEligible=eligibleLevel(campaign.xp??0),nextEligible=eligibleLevel(xp);
+ const notices=nextEligible>oldEligible&&nextEligible>(campaign.character?.level??1)?
+  ['You have earned enough experience for level '+nextEligible+'. Complete a safe long rest anywhere suitable to review advancement.']:[];
+ return {...campaign,xp,xpAwards:awards,partyAllies:party,updatedAt:now,
+  journal:[...campaign.journal,{id:crypto.randomUUID(),kind:'system' as const,text:'+'+amount+' XP — '+reason.trim().slice(0,180),createdAt:now},
+  ...notices.map(text=>({id:crypto.randomUUID(),kind:'system' as const,text,createdAt:now}))]};
 }
+
 export function levelUpRogue(campaign: Campaign, hpGain: number): Campaign {
   requireRogue(campaign);
   const character = campaign.character ?? structuredClone(prototypeNighthawk);
