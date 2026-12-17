@@ -2473,10 +2473,10 @@ export function App() {
           </button>
         </div>
         <div className="mt-auto space-y-2 pt-8">
-          <nav aria-label="Home utilities" className="flex flex-col items-center gap-0.5 text-xs text-parchment/65">
-            <button type="button" onClick={()=>{setActiveView('settings');setPortalScreen('adventure');}} className="flex min-h-10 items-center justify-center gap-2 px-4"><Settings size={15}/>Settings</button>
-            <button type="button" onClick={()=>{setHelpReturnToAdventure(false);setPortalScreen('help');}} className="flex min-h-10 items-center justify-center gap-2 px-4"><CircleHelp size={15}/>Help</button>
-            <button type="button" onClick={refreshAppPreservingSaves} aria-label="Refresh Four Keeps" className="flex min-h-10 items-center justify-center gap-2 px-4 text-parchment/60"><RefreshCw size={15}/>Refresh</button>
+          <nav aria-label="Home utilities" className="flex w-full flex-col items-center gap-1 text-base text-parchment/75">
+            <button type="button" onClick={()=>{setActiveView('settings');setPortalScreen('adventure');}} className="flex min-h-14 w-full max-w-56 touch-manipulation items-center justify-center gap-3 rounded-xl px-5 transition-colors active:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold"><Settings size={20}/>Settings</button>
+            <button type="button" onClick={()=>{setHelpReturnToAdventure(false);setPortalScreen('help');}} className="flex min-h-14 w-full max-w-56 touch-manipulation items-center justify-center gap-3 rounded-xl px-5 transition-colors active:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold"><CircleHelp size={20}/>Help</button>
+            <button type="button" onClick={(event)=>{const button=event.currentTarget;button.setAttribute('aria-label','Refreshing Four Keeps');button.setAttribute('aria-busy','true');button.querySelector('[data-refresh-label]')!.textContent='Refreshing…';window.setTimeout(refreshAppPreservingSaves,220);}} aria-label="Refresh Four Keeps" className="flex min-h-14 w-full max-w-56 touch-manipulation items-center justify-center gap-3 rounded-xl px-5 text-parchment/75 transition-colors active:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold"><RefreshCw size={20}/><span data-refresh-label>Refresh</span></button>
           </nav>
         </div>
       </section>}
