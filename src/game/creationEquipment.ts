@@ -83,7 +83,7 @@ export function selectEquipmentVariant(draft:EquipmentDraft,classId:string,backg
  if(!packageVariantIds(draft,classId,backgroundId).includes(placeholder)||!EQUIPMENT_VARIANTS[placeholder]?.includes(choice)||!canonicalById.has(choice))throw Error('Invalid official equipment choice.');
  return {...draft,packageVariants:{...draft.packageVariants,[placeholder]:choice}};
 }
-export interface EquipmentDraft {packageVariants?:Record<string,string>;classPackage:number|null;backgroundPackage:number|null;purchases:Record<string,number>;equipped:{armor?:string;shield?:string;weapons:string[]}}
+export interface EquipmentDraft {packageVariants?:Record<string,string>;classPackage:number|null;backgroundPackage:number|null;purchases:Record<string,number>;sold?:Record<string,number>;equipped:{armor?:string;shield?:string;weapons:string[]}}
 export const emptyEquipment=():EquipmentDraft=>({classPackage:null,backgroundPackage:null,purchases:{},equipped:{weapons:[]}});
 export function inventory(draft:EquipmentDraft,classId:string,backgroundId:string):Record<string,number>{
  const result:Record<string,number>={};
@@ -92,12 +92,14 @@ export function inventory(draft:EquipmentDraft,classId:string,backgroundId:strin
  if(c)add(c.items);if(b)add(b.items);
  for(const placeholder of packageVariantIds(draft,classId,backgroundId)){const choice=draft.packageVariants?.[placeholder];if(choice&&EQUIPMENT_VARIANTS[placeholder].includes(choice)&&canonicalById.has(choice)){const count=result[placeholder]??0;if(count){delete result[placeholder];result[choice]=(result[choice]??0)+count;}}}
  add(draft.purchases);
+ for(const [id,n] of Object.entries(draft.sold??{})){result[id]=(result[id]??0)-n;if(result[id]===0)delete result[id];}
  return result;
 }
 export function remainingCp(draft:EquipmentDraft,classId:string,backgroundId:string):number{
  const c=CLASS_PACKAGES[classId]?.[draft.classPackage??-1];const b=BACKGROUND_PACKAGES[backgroundId]?.[draft.backgroundPackage??-1];
  const spent=Object.entries(draft.purchases).reduce((sum,[id,n])=>sum+(ITEM_BY_ID[id]?.costCp??0)*n,0);
- return ((c?.gold??0)+(b?.gold??0))*100-spent;
+ const resale=Object.entries(draft.sold??{}).reduce((sum,[id,n])=>sum+Math.floor((ITEM_BY_ID[id]?.costCp??0)*n/2),0);
+ return ((c?.gold??0)+(b?.gold??0))*100-spent+resale;
 }
 export function buy(draft:EquipmentDraft,classId:string,backgroundId:string,id:string):EquipmentDraft{
  const item=ITEM_BY_ID[id];if(!item||draft.classPackage===null||draft.backgroundPackage===null||remainingCp(draft,classId,backgroundId)<item.costCp)return draft;
@@ -140,6 +142,7 @@ export function equipmentErrors(draft:EquipmentDraft,classId:string,backgroundId
  const owned=inventory(draft,classId,backgroundId);
  for(const [id,n] of Object.entries(owned))if(!ITEM_BY_ID[id]||!Number.isInteger(n)||n<0)errors.push('Invalid inventory item '+id+'.');
  for(const [id,n] of Object.entries(draft.purchases))if(!ITEM_BY_ID[id]||!Number.isInteger(n)||n<0)errors.push('Invalid purchase '+id+'.');
+ for(const [id,n] of Object.entries(draft.sold??{}))if(!ITEM_BY_ID[id]||!Number.isSafeInteger(n)||n<0)errors.push('Invalid sale '+id+'.');
  for(const [id,category] of [[draft.equipped.armor,'armor'],[draft.equipped.shield,'shield']] as const){
   if(!id)continue;const it=ITEM_BY_ID[id];if(!it||(owned[id]??0)<1||it.category!==category)errors.push('Cannot equip unowned '+category+'.');
   else if(!armorTrained(classId,it))errors.push('No training for '+it.name+'.');
