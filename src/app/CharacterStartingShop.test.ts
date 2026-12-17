@@ -92,6 +92,20 @@ describe('character builder full starting shop',()=>{
   expect(inventory(repeat,'rogue','criminal').dagger).toBe(1);
   expect(remainingCp(repeat,'rogue','criminal')).toBe(15000-200+100-200);
  });
+ it('shows owned component counts from the class Burglar’s Pack and sells individual supplies',()=>{
+  const starting={...emptyEquipment(),classPackage:0,backgroundPackage:1};
+  const available=inventory(starting,'rogue','criminal');
+  expect(available['burglar-s-pack']).toBeUndefined();
+  expect(available.rations).toBe(5);
+  expect(available.rope).toBe(1);
+  expect(()=>sellStartingEquipment(starting,'rogue','criminal','burglar-s-pack',1)).toThrow('Not enough');
+  const sold=sellStartingEquipment(starting,'rogue','criminal','rations',2);
+  expect(inventory(sold,'rogue','criminal').rations).toBe(3);
+  expect(remainingCp(sold,'rogue','criminal')).toBeGreaterThan(remainingCp(starting,'rogue','criminal'));
+  const purchased=checkoutStartingEquipment(sold,'rogue','criminal',{rations:4});
+  expect(inventory(purchased,'rogue','criminal').rations).toBe(7);
+  expect(inventory(JSON.parse(JSON.stringify(purchased)),'rogue','criminal').rations).toBe(7);
+ });
  it('allows resale of gear supplied by an original background package',()=>{
   const mixed={...emptyEquipment(),classPackage:1,backgroundPackage:0};
   expect(inventory(mixed,'rogue','criminal').dagger).toBe(2);
