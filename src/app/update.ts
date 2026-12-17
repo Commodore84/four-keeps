@@ -36,7 +36,7 @@ export function startReleaseWatch(): () => void {
       const banner = document.createElement('div');
       banner.setAttribute('role','status');
       banner.setAttribute('aria-label','Four Keeps update available');
-      banner.style.cssText = 'position:fixed;bottom:calc(env(safe-area-inset-bottom) + 16px);left:16px;right:16px;z-index:99999;display:flex;align-items:cent...[truncated]stify-content:space-between;background:#303034;color:#f6f0e5;border:1px solid #c4a66c;padding:12px 16px;border-radius:12px;font:500 15px system-ui;box-shadow:0 8px 25px #0008';
+      banner.style.cssText = 'position:fixed;bottom:calc(env(safe-area-inset-bottom) + 16px);left:16px;right:16px;z-index:99999;display:flex;align-items:center;gap:12px;justify-content:space-between;background:#303034;color:#f6f0e5;border:1px solid #c4a66c;padding:12px 16px;border-radius:12px;font:500 15px system-ui;box-shadow:0 8px 25px #0008';
       const label = document.createElement('span');
       label.textContent = 'Four Keeps has an update ready.';
       const action = document.createElement('button');
