@@ -3,7 +3,7 @@ import {createElement} from 'react';
 import {renderToString} from 'react-dom/server';
 import {MerchantShop} from './MerchantShop';
 import {newCampaign} from '../game/campaign';
-import {checkoutStartingEquipment,startingEquipmentShopAvailable} from './CharacterStartingShop';
+import {checkoutStartingEquipment,startingEquipmentShopAvailable,sellStartingEquipment,STARTING_EQUIPMENT_CATALOG} from './CharacterStartingShop';
 import {emptyEquipment,remainingCp,inventory,carryingWeight,ITEM_BY_ID} from '../game/creationEquipment';
 
 describe('character builder full starting shop',()=>{
@@ -50,7 +50,7 @@ describe('character builder full starting shop',()=>{
    campaign,saving:false,onClose:()=>{},onPrepare:async()=>{},onRevise:async()=>{},
    onSettle:async()=>{},onDiscuss:async()=>{},onSupplyChange:()=>{},
    showDmRecommendations:false,
-   startingShop:{fundsCp:15000,weight:0,capacity:120,owned:{},onCheckout:()=>{}},
+   startingShop:{fundsCp:15000,weight:0,capacity:120,owned:{},catalog:STARTING_EQUIPMENT_CATALOG,onCheckout:()=>{},onSell:()=>{}},
   }));
   expect(html).toContain('Starting Equipment Shop');
   expect(html).toContain('Search merchandise');
@@ -59,14 +59,37 @@ describe('character builder full starting shop',()=>{
   expect(html).toContain('Compact purchase summary');
   expect(html).toContain('Purchase Starting Equipment');
   expect(html).toContain('Acid');
-  expect(html).toContain('Potion of Healing');
+  expect(html).not.toContain('Potion of Healing');
   expect(html).not.toContain('Discuss order with DM');
   expect(html).not.toContain('City supplier orders');
  });
  it('uses official equipment IDs and prevents shopping before a GP choice',()=>{
   const packaged={...emptyEquipment(),classPackage:0,backgroundPackage:0};
   expect(()=>checkoutStartingEquipment(packaged,'rogue','criminal',{dagger:1})).toThrow('GP');
-  const scroll=checkoutStartingEquipment(gold(),'rogue','criminal',{'spell-scroll-cantrip':1});
-  expect(scroll.purchases['spell-scroll-cantrip']).toBe(1);
+  expect(()=>checkoutStartingEquipment(gold(),'rogue','criminal',{'spell-scroll-cantrip':1})).toThrow('Invalid');
+  expect(()=>checkoutStartingEquipment(gold(),'rogue','criminal',{'potion-of-healing':1})).toThrow('Invalid');
+ });
+ it('resells owned leather armor for 5 GP without altering original package grants',()=>{
+  const purchased=checkoutStartingEquipment(gold(),'rogue','criminal',{'leather-armor':1,'dagger':2});
+  const before=remainingCp(purchased,'rogue','criminal');
+  const sold=sellStartingEquipment(purchased,'rogue','criminal','leather-armor',1);
+  expect(remainingCp(sold,'rogue','criminal')).toBe(before+500);
+  expect(inventory(sold,'rogue','criminal')['leather-armor']).toBeUndefined();
+  expect(sold.purchases['leather-armor']).toBe(1);
+  expect(sold.sold?.['leather-armor']).toBe(1);
+  expect(inventory(JSON.parse(JSON.stringify(sold)),'rogue','criminal').dagger).toBe(2);
+  expect(()=>sellStartingEquipment(sold,'rogue','criminal','leather-armor',1)).toThrow('Not enough');
+ });
+ it('prevents sales of absent or magical items and preserves funds after invalid transactions',()=>{
+  const start=gold();
+  expect(()=>sellStartingEquipment(start,'rogue','criminal','leather-armor',1)).toThrow('Not enough');
+  expect(()=>sellStartingEquipment(start,'rogue','criminal','potion-of-healing',1)).toThrow('does not buy');
+  expect(()=>sellStartingEquipment(start,'rogue','criminal','dagger',0)).toThrow('quantity');
+  expect(remainingCp(start,'rogue','criminal')).toBe(15000);
+  const first=checkoutStartingEquipment(start,'rogue','criminal',{dagger:1});
+  const sold=sellStartingEquipment(first,'rogue','criminal','dagger',1);
+  const repeat=checkoutStartingEquipment(sold,'rogue','criminal',{dagger:1});
+  expect(inventory(repeat,'rogue','criminal').dagger).toBe(1);
+  expect(remainingCp(repeat,'rogue','criminal')).toBe(15000-200+100-200);
  });
 });
