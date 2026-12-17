@@ -62,6 +62,11 @@ export function validPartyAllies(value:unknown):value is PartyAlly[]{
   new Set(value.map(v=>v.id)).size===value.length&&
   new Set(value.map(v=>v.name.toLowerCase())).size===value.length;
 }
+/** Former companions are archival records, not current combat party slots. */
+export function validDepartedPartyAllies(value:unknown):value is PartyAlly[]{
+ return Array.isArray(value)&&value.length<=100&&value.every(a=>valid(a)&&!a.active)&&
+  new Set(value.map(a=>a.id)).size===value.length;
+}
 /** Legacy classed allies were party companions; ordinary guards/NPCs remain temporary.
  * Mechanical NPC support is only levels 1–3. Never synthesize higher-level features.
  */
