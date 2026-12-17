@@ -571,7 +571,7 @@ describe('authoritative carrying capacity checkout enforcement',()=>{
 });
 
 describe('2024 mundane equipment resale',()=>{
- const seller=()=>({...fixture(),merchantShopOpen:true,merchantShopType:'general' as const,inventoryLedger:{currency:{GP:10,SP:0,CP:0,EP:0,PP:0},gear:[{name:'Dagger',quantity:2},{name:'Rope',quantity:1},{name:'Potion of Healing',quantity:1}]}});
+ const seller=()=>({...fixture(),merchantShopOpen:true,merchantShopType:'weaponsmith' as const,inventoryLedger:{currency:{GP:10,SP:0,CP:0,EP:0,PP:0},gear:[{name:'Dagger',quantity:2},{name:'Rope',quantity:1},{name:'Potion of Healing',quantity:1}]}});
  it('sells a partial stack for half listed value, removes only sold gear, and credits wallet',()=>{
   const c=seller();const offer=merchantResaleOffer(c,'Dagger',1);
   expect(offer.proceedsCp).toBe(100);
@@ -585,18 +585,30 @@ describe('2024 mundane equipment resale',()=>{
   expect(sellMerchantEquipment(legacy,'Dagger',1).equipment?.daggers).toBe(1);
  });
  it('rejects magic resale and missing quantities without changing state',()=>{
-  const c=seller();expect(()=>sellMerchantEquipment(c,'Potion of Healing',1)).toThrow(/magic items/i);
+  const c=seller();expect(()=>sellMerchantEquipment(c,'Potion of Healing',1)).toThrow(/Magic equipment/i);
   expect(()=>sellMerchantEquipment(c,'Dagger',3)).toThrow(/not enough/i);
  });
  it('requires confirmation before selling equipped items and unequips on confirmation',()=>{
   const c={...seller(),encounterLoadout:{weaponId:'dagger'}};
   expect(()=>sellMerchantEquipment(c,'Dagger',1)).toThrow(/equipped/i);
-  expect(sellMerchantEquipment(c,'Dagger',1,'general',true).encounterLoadout?.weaponId).toBeUndefined();
+  expect(sellMerchantEquipment(c,'Dagger',1,'weaponsmith',true).encounterLoadout?.weaponId).toBeUndefined();
  });
  it('limits specialized merchants to appropriate merchandise',()=>{
   const c={...seller(),merchantSettlementTier:'city' as const,merchantShopType:'weaponsmith' as const};
   expect(()=>merchantResaleOffer(c,'Rope',1,'weaponsmith')).toThrow(/does not buy/i);
   expect(merchantResaleOffer(c,'Dagger',1,'weaponsmith').proceedsCp).toBe(100);
+ });
+ it('a general shop cannot buy a weaponsmith item, even when the player owns it',()=>{
+  const c={...seller(),merchantShopType:'general' as const};
+  expect(()=>merchantResaleOffer(c,'Dagger',1,'general')).toThrow(/does not buy/);
+  expect(merchantResaleOffer(c,'Rope',1,'general').proceedsCp).toBeGreaterThan(0);
+ });
+ it('merchant buyback catalog equals its actual buy catalog',()=>{
+  const c=seller();
+  const listed=merchantCatalogFor('town','weaponsmith',c.location);
+  expect(listed.some(item=>item.id==='dagger')).toBe(true);
+  expect(merchantResaleOffer(c,'Dagger',1,'weaponsmith').proceedsCp).toBe(100);
+  expect(()=>merchantResaleOffer(c,'Rope',1,'weaponsmith')).toThrow(/does not buy/);
  });
  it('refuses sale when merchant is not open',()=>{
   expect(()=>merchantResaleOffer({...seller(),merchantShopOpen:false},'Dagger',1)).toThrow(/open/i);
