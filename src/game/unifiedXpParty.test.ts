@@ -39,6 +39,17 @@ describe('V52 unified player-led XP and membership',()=>{
   expect(c.departedPartyAllies).toHaveLength(0);
   expect(isCampaign(JSON.parse(JSON.stringify(c)))).toBe(true);
  });
+ it('preserves more historical departures than there are active party slots',()=>{
+  let c=base();
+  for(let i=0;i<5;i++){
+   const id='ally-'+String(i+10000);
+   c=recruitPartyAlly(c,{id,name:'Guard '+i,profile:'guard'},true);
+   c=dismissPartyAlly(c,id,true);
+  }
+  expect(c.partyAllies).toHaveLength(0);
+  expect(c.departedPartyAllies).toHaveLength(5);
+  expect(isCampaign(JSON.parse(JSON.stringify(c)))).toBe(true);
+ });
  it('temporary guards keep independent stats and XP',()=>{
   let c=recruitPartyAlly(base(),{id:'ally-abcde',name:'Guard',profile:'guard',membership:'escort'},true);
   c=awardExperience(c,350,'Combat','combat-3');
