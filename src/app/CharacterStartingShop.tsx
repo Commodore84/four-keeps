@@ -48,7 +48,7 @@ export function checkoutStartingEquipment(eq:EquipmentDraft,classId:string,backg
 import {ITEM_BY_ID} from '../game/creationEquipment';
 import {OFFICIAL_EQUIPMENT_2024} from '../game/officialEquipment2024';
 
-/** [deploy] iPhone shop backdrop shields underlying builder outside safe-area-constrained panel. */
+/** [deploy] Shop fills lower viewport with checkout padded above iPhone home indicator. */
 /** Full-screen reuse of the in-game merchant UI, not an independent shop.
  * Its only difference is the wallet and checkout destination (character draft).
  */
