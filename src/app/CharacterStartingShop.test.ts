@@ -57,7 +57,7 @@ describe('character builder full starting shop',()=>{
   expect(html).toContain('Jump to merchandise sections');
   expect(html).toContain('Merchant inventory');
   expect(html).toContain('Compact purchase summary');
-  expect(html).toContain('Purchase Starting Equipment');
+  expect(html).toContain('Review Cart');
   expect(html).toContain('Acid');
   expect(html).not.toContain('Potion of Healing');
   expect(html).not.toContain('Discuss order with DM');
