@@ -1,3 +1,4 @@
+import { refreshAppPreservingSaves } from './update';
 import {establishOpeningOpportunities,openingOpportunityContext} from '../game/openingOpportunities';
 import {attachDialogueSegments} from '../game/dialogueSegments';
 import {applyThreadActions,threadDmContext} from '../game/campaignThreads';
@@ -2482,7 +2483,7 @@ export function App() {
           <nav aria-label="Home utilities" className="flex flex-col items-center gap-0.5 text-xs text-parchment/65">
             <button type="button" onClick={()=>{setActiveView('settings');setPortalScreen('adventure');}} className="flex min-h-10 items-center justify-center gap-2 px-4"><Settings size={15}/>Settings</button>
             <button type="button" onClick={()=>{setHelpReturnToAdventure(false);setPortalScreen('help');}} className="flex min-h-10 items-center justify-center gap-2 px-4"><CircleHelp size={15}/>Help</button>
-            <button type="button" onClick={()=>window.location.reload()} aria-label="Refresh Four Keeps" className="flex min-h-10 items-center justify-center gap-2 px-4 text-parchment/60"><RefreshCw size={15}/>Refresh</button>
+            <button type="button" onClick={refreshAppPreservingSaves} aria-label="Refresh Four Keeps" className="flex min-h-10 items-center justify-center gap-2 px-4 text-parchment/60"><RefreshCw size={15}/>Refresh</button>
           </nav>
         </div>
       </section>}
@@ -2536,7 +2537,7 @@ export function App() {
           }} aria-current={id!=='home'&&activeView===id?'page':undefined} className={`flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-sm ${id!=='home'&&activeView===id?'bg-gold/15 text-gold':'text-parchment hover:bg-white/10'}`}><Icon size={19}/>{label}</button>)}
           <div className="my-1 border-t border-white/15"/>
           <button type="button" onClick={()=>{setNavigationOpen(false);setHelpReturnToAdventure(true);setPortalScreen('help');}} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-parchment hover:bg-white/10"><CircleHelp size={19}/>Help</button>
-          <button type="button" onClick={()=>window.location.reload()} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-parchment hover:bg-white/10" aria-label="Refresh App"><RefreshCw size={19}/>Refresh</button>
+          <button type="button" onClick={refreshAppPreservingSaves} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-parchment hover:bg-white/10" aria-label="Refresh App"><RefreshCw size={19}/>Refresh</button>
           {campaign?.combatLab&&<><div className="my-1 border-t border-gold/30"/><button type="button" aria-label="Return to adventure" onClick={()=>{setNavigationOpen(false);returnFromCombatLab();}} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-gold hover:bg-white/10"><Compass size={19}/><span className="min-w-0"><span className="block font-semibold">Return to Adventure</span><span className="block truncate text-[10px] text-parchment/65">Leave TEST · {campaign.combatLab.seed}</span></span></button></>}
         </nav>}
         {sceneMode&&sceneCombat&&<div className="mt-1 flex items-center justify-between gap-2" aria-label="Compact initiative order">
@@ -3062,7 +3063,7 @@ export function App() {
             </form>}
           </div>
           <div className="mt-3 grid grid-cols-2 gap-2">
-            <button type="button" onClick={()=>window.location.reload()} aria-label="Refresh Four Keeps" className="flex items-center justify-center gap-2 rounded-lg border border-white/25 p-3 text-sm text-parchment/80"><RefreshCw size={16}/>Refresh</button>
+            <button type="button" onClick={refreshAppPreservingSaves} aria-label="Refresh Four Keeps" className="flex items-center justify-center gap-2 rounded-lg border border-white/25 p-3 text-sm text-parchment/80"><RefreshCw size={16}/>Refresh</button>
             {campaign.combat.enemyName==='Training Dummy'&&<button type="button" disabled={saving} className="rounded-lg border border-white/25 p-3 text-sm text-parchment/80" onClick={()=>setConfirmTrainingReset(true)}>Reset encounter</button>}
           </div>
           {campaign.combat.enemyName==='Training Dummy'&&confirmTrainingReset&&<div className="rounded-lg border border-gold/50 p-3 space-y-2"><p className="text-sm">End this encounter? Nighthawk will return to full HP, the dummy will reset, and the current combat will be discarded.</p><div className="grid grid-cols-2 gap-2"><button type="button" className="rounded-lg border border-white/40 p-2" onClick={()=>setConfirmTrainingReset(false)}>Keep fighting</button><button type="button" disabled={saving} className="rounded-lg bg-gold p-2 font-semibold text-ink" onClick={()=>void resetTrainingEncounter()}>Quit & reset</button></div></div>}
