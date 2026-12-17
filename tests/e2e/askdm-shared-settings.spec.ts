@@ -1,0 +1,30 @@
+import {test,expect} from '@playwright/test';
+
+test('character Ask DM uses the exact access code saved in Settings without a campaign',async({page})=>{
+ const draft={schemaVersion:1,id:'share-settings-test',status:'draft',rules:{edition:'2024',allowCompatibleLegacy:false},step:'abilities',identity:{name:'Rogue Test',pronouns:'',appearance:'',personality:'',backstory:'',portrait:null},selections:{classId:'rogue'},createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
+ await page.addInitScript(d=>localStorage.setItem('four-keeps-character-drafts-v1',JSON.stringify([d])),draft);
+ let usedCode='';
+ await page.route('**/api/dm',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ready:true})}));
+ await page.route('**/api/ask-dm',route=>{usedCode=route.request().headers()['x-four-keeps-access']||'';return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({answer:'A Rogue can choose a careful approach.'})});});
+ await page.goto('/four-keeps/');
+ await page.getByRole('button',{name:'Characters',exact:true}).click();
+ await page.getByRole('button',{name:/Rogue Test.*Resume draft/}).click();
+ const prompt='How does stealth work?';
+ await page.getByRole('textbox',{name:'Your question'}).fill(prompt);
+ await page.getByRole('button',{name:'Ask DM',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Open DM Settings'})).toBeVisible();
+ await page.getByRole('button',{name:'Open DM Settings'}).click();
+ await expect(page.getByRole('region',{name:'DM access settings'})).toBeVisible();
+ await page.getByRole('textbox',{name:'Game access code (remembered on this device)'}).fill('my-shared-test-code');
+ await page.getByRole('button',{name:'Check DM connection'}).click();
+ await expect(page.getByRole('status',{name:'DM connection status'})).toBeVisible();
+ expect(await page.evaluate(()=>localStorage.getItem('four-keeps-access-code'))).toBe('my-shared-test-code');
+ await page.getByRole('button',{name:'Open navigation menu'}).click();
+ await page.getByRole('button',{name:'Home',exact:true}).click();
+ await page.getByRole('button',{name:'Characters',exact:true}).click();
+ await page.getByRole('button',{name:/Rogue Test.*Resume draft/}).click();
+ await expect(page.getByRole('textbox',{name:'Your question'})).toHaveValue(prompt);
+ await page.getByRole('button',{name:'Ask DM',exact:true}).click();
+ await expect(page.getByText('A Rogue can choose a careful approach.')).toBeVisible();
+ expect(usedCode).toBe('my-shared-test-code');
+});
