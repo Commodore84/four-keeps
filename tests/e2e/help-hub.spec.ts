@@ -59,7 +59,7 @@ test('character builder routes to shared Help, context provided, and returns to 
  expect(captured.context.character.id).toBe('rogue-help-test');
  expect(captured.context.character.abilities).toBeTruthy();
  expect(captured.context.screen).toContain('abilities');
- await page.getByRole('button',{name:'Back',exact:true}).click();
+ await page.getByRole('banner',{name:'Four Keeps persistent header'}).getByRole('button',{name:'Back to previous screen'}).click();
  await expect(page.getByRole('dialog',{name:'Character Help'})).not.toBeVisible();
  await expect(page.getByRole('button',{name:'Continue To Origins'})).toBeVisible();
 });
