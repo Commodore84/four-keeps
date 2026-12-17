@@ -40,7 +40,7 @@ test('iPhone starting-equipment shop saves cart purchases into the character dra
  await page.getByRole('textbox',{name:'Search merchandise'}).fill('Dagger');
  await page.getByRole('button',{name:'Add Dagger',exact:true}).click();
  await page.getByRole('button',{name:'Add Dagger',exact:true}).click();
- await expect(page.getByRole('button',{name:'Purchase Starting Equipment'})).toBeEnabled();
+ await expect(page.getByRole('button',{name:/Review Cart/})).toBeEnabled();
  await page.getByRole('button',{name:/Review Cart/}).click();
  await expect(page.getByRole('region',{name:'Starting equipment checkout review'})).toBeVisible();
  await expect(page.getByRole('button',{name:/Confirm Purchase/})).toBeVisible();
@@ -73,4 +73,35 @@ test('iPhone starting-equipment shop saves cart purchases into the character dra
  await page.getByRole('button',{name:'Characters',exact:true}).click();
  await page.getByRole('button',{name:/Shop Hero/}).click();
  await expect(page.getByText('1 × Dagger',{exact:true})).toBeVisible();
+});
+
+test('Burglar’s Pack from Rogue class equipment is represented only by its individual components',async({page})=>{
+ const now=new Date().toISOString();
+ await page.goto('/four-keeps/');
+ await page.evaluate(created=>{
+  localStorage.setItem('four-keeps-character-drafts-v1',JSON.stringify([{
+   schemaVersion:1,id:'burglar-pack-ownership-test',status:'draft',
+   rules:{edition:'2024',allowCompatibleLegacy:false},step:'equipment',
+   identity:{name:'Pack Hero',pronouns:'',appearance:'',personality:'',backstory:'',portrait:null},
+   selections:{classId:'rogue',backgroundId:'criminal',
+    abilities:{method:'standard',base:{Str:8,Dex:15,Con:14,Int:13,Wis:12,Cha:10},bonusMode:'two-one',bonuses:{Dex:2,Int:1},rolls:[],rollDice:[]},
+    equipment:{classPackage:0,backgroundPackage:1,purchases:{},equipped:{weapons:[]}}},
+   createdAt:created,updatedAt:created
+  }]));
+ },now);
+ await page.reload();
+ await page.getByRole('button',{name:'Characters',exact:true}).click();
+ await page.getByRole('button',{name:/Pack Hero/}).click();
+ await expect(page.getByText('5 × Rations',{exact:true})).toBeVisible();
+ await expect(page.getByText('7 × Oil',{exact:true})).toBeVisible();
+ await expect(page.getByText('1 × Rope',{exact:true})).toBeVisible();
+ await expect(page.getByText('1 × Burglar’s Pack',{exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'Browse Shop'}).click();
+ await page.getByRole('textbox',{name:'Search merchandise'}).fill('Rations');
+ await expect(page.getByRole('region',{name:'Merchant inventory'})).toContainText('5 owned');
+ await page.getByRole('button',{name:'Back to Builder'}).click();
+ await page.reload();
+ await page.getByRole('button',{name:'Characters',exact:true}).click();
+ await page.getByRole('button',{name:/Pack Hero/}).click();
+ await expect(page.getByText('5 × Rations',{exact:true})).toBeVisible();
 });
