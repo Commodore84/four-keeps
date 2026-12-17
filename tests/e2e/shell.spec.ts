@@ -247,21 +247,23 @@ test('point buy begins at eight and blocks overspending',async ({page})=>{
  await expect(page.getByText(/Points remaining:/)).toContainText('2 / 27');
 });
 
-test('Ask DM sees current character selections and responds in creation flow',async ({page})=>{
+test('Help sees current character selections and persists advice in creation flow',async ({page})=>{
  const now='2026-11-10T00:00:00.000Z';
- const draft={schemaVersion:1,id:'ask-dm-test',status:'draft',rules:{edition:'2024',allowCompatibleLegacy:true},step:'identity',identity:{name:'Nighthawk',pronouns:'',appearance:'',personality:'',backstory:'',portrait:null},selections:{speciesId:'elf',lineageId:'wood-elf',classId:'rogue',backgroundId:'sage'},createdAt:now,updatedAt:now};
+ const draft={schemaVersion:1,id:'help-test',status:'draft',rules:{edition:'2024',allowCompatibleLegacy:true},step:'abilities',identity:{name:'Nighthawk',pronouns:'',appearance:'',personality:'',backstory:'',portrait:null},selections:{classId:'rogue'},createdAt:now,updatedAt:now};
  await page.addInitScript(value=>{if(!localStorage.getItem('four-keeps-character-drafts-v1'))localStorage.setItem('four-keeps-character-drafts-v1',JSON.stringify([value]));localStorage.setItem('four-keeps-access-code','test-access-code');},draft);
- let sent:unknown;
- await page.route('**/api/ask-dm',async route=>{sent=route.request().postDataJSON();await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({answer:'For your wood elf Rogue, Dexterity is central to attacks and stealth.'})});});
+ let sent:any;
+ await page.route('**/api/help',async route=>{sent=route.request().postDataJSON();await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({answer:'Dexterity is central to most Rogue builds.'})});});
  await page.goto('/four-keeps/');
  await page.getByRole('button',{name:'Characters',exact:true}).click();
  await page.getByRole('button',{name:/Nighthawk/}).click();
- await expect(page.getByLabel('Ask DM')).toBeVisible();
- await page.getByLabel('Your question').fill('Which ability matters most?');
- await page.getByRole('button',{name:'Ask DM',exact:true}).click();
+ await page.getByRole('button',{name:'Open Help for this Character'}).click();
+ await page.getByRole('textbox',{name:'Ask Help question'}).fill('Which ability matters most?');
+ await page.getByRole('button',{name:'Ask Help',exact:true}).click();
  await expect(page.getByText(/Dexterity is central/)).toBeVisible();
- expect((sent as {draft:{identity:{name:string};selections:{classId:string}}}).draft.identity.name).toBe('Nighthawk');
- expect((sent as {draft:{identity:{name:string};selections:{classId:string}}}).draft.selections.classId).toBe('rogue');
+ expect(sent.context.character.name).toBe('Nighthawk');
+ expect(sent.context.character.classId).toBe('rogue');
+ await page.getByRole('button',{name:'Back',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Open Help for this Character'})).toBeVisible();
 });
 
 test('spell choices show full inline descriptions without per-spell DM buttons',async ({page})=>{
@@ -274,7 +276,7 @@ test('spell choices show full inline descriptions without per-spell DM buttons',
  await expect(page.getByText('Hurl a bubble of acid at one creature you can see.',{exact:false}).first()).toBeVisible();
  await expect(page.getByText('Sorcerer, Wizard',{exact:false}).first()).toBeVisible();
  await expect(page.getByRole('button',{name:'Full spell rules with DM'})).toHaveCount(0);
- await expect(page.getByLabel('Ask DM')).toBeVisible();
+ await expect(page.getByRole('button',{name:'Open Help for this Character'})).toBeVisible();
 });
 
 test('character creator does not show redundant full rules with DM buttons',async({page})=>{

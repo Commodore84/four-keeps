@@ -9,7 +9,6 @@ import {subclassesForClass} from '../game/creationSubclasses';
 import {SPECIES_TRAITS,LINEAGE_DETAILS,ORIGIN_FEATS,CLASS_OVERVIEW,CLASS_FEATURE_DETAILS,SKILL_DETAILS,choiceExplanation} from '../game/creationRulesGuide';
 import {INVOCATION_DETAILS} from '../game/creationInvocationInfo';
 import {fullSpellInfo} from '../game/creationFullSpellInfo';
-import {AskDM} from './AskDM';
 import {CharacterStartingShop,startingEquipmentShopAvailable} from './CharacterStartingShop';
 import {spellInfo} from '../game/creationSpellInfo';
 import {reviewCharacter,reviewErrors} from '../game/creationReview';
@@ -87,7 +86,8 @@ export function readCharacterDrafts():CharacterDraft[] {
 export function saveCharacterDrafts(drafts:CharacterDraft[]):void {
   localStorage.setItem(KEY,JSON.stringify(drafts));
 }
-export function CharacterCreator({onBeginAdventure,initialCharacterId,initialStep,accessCode='',onAccessCodeChange,onOpenSettings}:{onBeginAdventure?:(draftId:string)=>void;initialCharacterId?:string|null;initialStep?:CreationStep;accessCode?:string;onAccessCodeChange?:(code:string)=>void;onOpenSettings?:()=>void}={}){
+export function CharacterCreator({onBeginAdventure,initialCharacterId,initialStep,accessCode='',onAccessCodeChange,onOpenSettings,onOpenHelp}:{onBeginAdventure?:(draftId:string)=>void;initialCharacterId?:string|null;initialStep?:CreationStep;accessCode?:string;onAccessCodeChange?:(code:string)=>void;onOpenSettings?:()=>void;onOpenHelp?:(draft:CharacterDraft)=>void}={}){
+  void accessCode; void onAccessCodeChange; void onOpenSettings;
   const [drafts,setDrafts]=useState<CharacterDraft[]>([]);
   const [selected,setSelected]=useState<string|null>(null);
   const [deleteDraftId,setDeleteDraftId]=useState<string|null>(null);
@@ -366,7 +366,11 @@ export function CharacterCreator({onBeginAdventure,initialCharacterId,initialSte
           <p className="text-xs text-parchment/60">Future choices are saved with the draft and never change your level-one character.</p>
         </div>})()}
       </div>}
-      <AskDM key={draft.id} draft={draft} accessCode={accessCode} onAccessCodeChange={onAccessCodeChange} onOpenSettings={onOpenSettings} initialQuestion=""/>
+      <section className="rounded-xl border border-gold/40 bg-panel p-4 space-y-2" aria-label="Character Help">
+        <h4 className="four-keeps-builder-section-title">Help &amp; Guidance</h4>
+        <p className="text-sm leading-relaxed text-parchment/75">Ask about your current character, D&amp;D rules, equipment, and leveling. Your conversation is saved in Help.</p>
+        <button type="button" onClick={()=>onOpenHelp?.(draft)} className="min-h-11 rounded-lg border border-gold/50 px-4 py-2 text-gold">Open Help for this Character</button>
+      </section>
       <p className="text-xs text-parchment/55">Draft only · not attached to a campaign · cannot enter play until all required choices are valid</p>
     </>}
   </section>;

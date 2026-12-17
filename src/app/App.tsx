@@ -83,6 +83,10 @@ import {CompanionEncounterPanel} from './CompanionEncounterPanel';
 import {AdventureSessionPanel} from './AdventureSessionPanel';
 import {AdventureEncounterSetupPanel} from './AdventureEncounterSetup';
 import {SubclassActorManager} from './SubclassActorManager';
+import {HelpHub} from './HelpHub';
+import {EXTRA_HELP_TOPICS} from './helpTopics';
+import {helpContextSnapshot} from './helpContext';
+import {loadHelpHistory,mergeHelpHistory,validateHelpArchive} from './helpStore';
 import { CharacterCreator,readCharacterDrafts,characterDraftDisplayLabel } from './CharacterCreator';
 import {campaignFromCharacterDraft,characterDraftImportOptions} from '../game/characterImport';
 import { cloneElement, useCallback, useEffect, useRef, useState } from 'react';
@@ -213,6 +217,7 @@ const tabs = [
 
 type FourKeepsHelpTopic={title:string;intro:string;steps:string[];note?:string};
 const FOUR_KEEPS_HELP_TOPICS:FourKeepsHelpTopic[]=[
+ ...EXTRA_HELP_TOPICS,
  {title:'Start a campaign',intro:'Create a complete level-one hero, then begin an independent adventure.',
   steps:['From Home, open Characters and select Create Character.','Complete every required builder step and resolve any Review warnings.','Return Home, open Campaigns, and choose New Adventure.','Select your completed hero and begin. Existing campaigns are not overwritten.'],
   note:'Each campaign remembers its own events; editing the original character draft does not rewrite an active adventure.'},
@@ -238,25 +243,7 @@ const FOUR_KEEPS_HELP_TOPICS:FourKeepsHelpTopic[]=[
   steps:['Refresh and reopen the existing campaign.','Verify that a purchase, quest change, or combat action actually appears in the appropriate screen.','If the DM loses a shop identity, check Journal People and Places for its recorded name.','If an issue persists, report the action, what happened, and what you expected; a screenshot helps.'],
   note:'Development tools and Combat Lab are for testing, not for normal campaign progress.'},
 ];
-function FourKeepsHelp(){
- const [search,setSearch]=useState('');
- const filtered=FOUR_KEEPS_HELP_TOPICS.filter(t=>(t.title+' '+t.intro+' '+t.steps.join(' ')+' '+(t.note??'')).toLowerCase().includes(search.trim().toLowerCase()));
- return <section aria-label="Four Keeps help center" className="space-y-4 pb-6">
-  <div className="space-y-1"><h2 className="font-serif text-2xl">Help &amp; Player Guide</h2><p className="text-sm text-parchment/70">Practical help for creating a hero, playing your adventure and keeping your campaign safe.</p></div>
-  <label className="block space-y-1"><span className="text-xs text-parchment/75">Find a topic</span><input type="search" aria-label="Search help topics" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search shops, journal, saving…" className="w-full rounded-lg border border-white/25 bg-panel px-3 py-3 text-base"/></label>
-  <div className="rounded-xl border border-gold/25 bg-panel p-3 text-sm"><strong className="text-gold">Quick start</strong><p className="mt-1 text-parchment/80">Characters → Create Character → Review → Campaigns → New Adventure → Adventure.</p></div>
-  <div className="space-y-2">
-   {filtered.length===0&&<p role="status" className="text-sm text-parchment/65">No topics match. Try “shop”, “map”, “journal”, or “save”.</p>}
-   {filtered.map((topic,i)=><details key={topic.title} open={search.trim().length>0?undefined:i===0} className="rounded-xl border border-white/20 bg-panel p-3">
-    <summary className="cursor-pointer py-1 font-semibold text-parchment">{topic.title}</summary>
-    <p className="mt-3 text-sm leading-6 text-parchment/80">{topic.intro}</p>
-    <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-6 text-parchment/85">{topic.steps.map((step,index)=><li key={index}>{step}</li>)}</ol>
-    {topic.note&&<p className="mt-3 border-t border-white/10 pt-3 text-xs leading-5 text-parchment/65">{topic.note}</p>}
-   </details>)}
-  </div>
-  <p className="text-xs leading-5 text-parchment/60">Four Keeps is an evolving solo D&amp;D playtest. The Help guide describes available workflows, not a guarantee that every 2024 rule has been implemented.</p>
- </section>;
-}
+
 
 function Adventure({ campaign, fullHistory, onToggleHistory, onAdventureChange, onTacticalDm, onInspectScene, onStartOpening, onRetryAction, onShopClose, onShopOpen, onShopPrepare, onShopRevise, onShopSettle, onShopDiscuss, saving, openingError, narrationSpeed, showDmRecommendations=true, development = false }: { campaign: Campaign | null; fullHistory: boolean; onToggleHistory: () => void; onAdventureChange:(next:Campaign,message:string)=>Promise<boolean>|boolean|void; onTacticalDm:(message?:string)=>Promise<void>; onInspectScene:(message:string)=>void; onStartOpening:()=>Promise<void>; onRetryAction:()=>Promise<void>; onShopClose:()=>Promise<void>; onShopOpen:()=>Promise<void>; onShopPrepare:(items:{itemId:string;quantity:number}[],merchant:import('../game/frontierShop').MerchantType)=>Promise<void>; onShopRevise:(items:{itemId:string;quantity:number}[])=>Promise<void>;onShopSettle:(confirmed:boolean)=>Promise<void>; onShopDiscuss:(items:{itemId:string;quantity:number}[],merchant:import('../game/frontierShop').MerchantType)=>Promise<void>; saving:boolean; openingError:string|null; narrationSpeed:NarrationSpeed;showDmRecommendations?:boolean; development?:boolean }) {
   const shopRef = useRef<HTMLDivElement>(null);
@@ -664,6 +651,8 @@ export function App() {
   const [portalScreen,setPortalScreen] = useState<'home'|'characters'|'campaigns'|'new'|'help'|'adventure'>('home');
   const [editCharacterTarget,setEditCharacterTarget]=useState<{id:string;step:'playstyle'|'review'|'forecast'|'equipment'|'spells'}|null>(null);
   const [helpReturnToAdventure,setHelpReturnToAdventure]=useState(false);
+  const [helpBuilderDraft,setHelpBuilderDraft]=useState<import('./CharacterCreator').CharacterDraft|null>(null);
+  const [helpOverlay,setHelpOverlay]=useState(false);
   const [dmEquipmentRecommendations,setDmEquipmentRecommendations]=useState(()=>localStorage.getItem('four-keeps-dm-equipment-recommendations')!=='off');
   const changeDmEquipmentRecommendations=(enabled:boolean)=>{setDmEquipmentRecommendations(enabled);localStorage.setItem('four-keeps-dm-equipment-recommendations',enabled?'on':'off');};
   const [narrationSpeed,setNarrationSpeed]=useState<NarrationSpeed>(()=>{const value=localStorage.getItem('four-keeps-narration-speed');return value==='slow'||value==='fast'||value==='instant'?value:'normal';});
@@ -2347,7 +2336,7 @@ export function App() {
   }
   function exportCampaign() {
     if (!campaign) return;
-    const blob = new Blob([JSON.stringify(createBackup(campaign), null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({...createBackup(campaign),helpArchive:loadHelpHistory()}, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
@@ -2363,10 +2352,14 @@ export function App() {
     setSaving(true);
     try {
       if (file.size > 5_000_000) throw new Error('Backup is too large.');
-      const restored = parseBackup(await file.text());
+      const importedText=await file.text();
+      const restored = parseBackup(importedText);
+      const importedExtra=JSON.parse(importedText) as {helpArchive?:unknown};
+      const verifiedHelp=importedExtra.helpArchive===undefined?null:validateHelpArchive(importedExtra.helpArchive);
       const existing = await localCampaignStorage.get(restored.id);
       if (existing && !window.confirm('This campaign already exists. Replace its local save with the backup?')) return;
       await localCampaignStorage.save(restored,{replaceExisting:true});
+      if(verifiedHelp)mergeHelpHistory(verifiedHelp);
       setCampaigns(await localCampaignStorage.list());
       setCampaign(restored);
       setNotice('Campaign restored from backup.');
@@ -2487,8 +2480,11 @@ export function App() {
           </nav>
         </div>
       </section>}
-      {portalScreen==='characters'&&<div className="space-y-4"><h2 className="four-keeps-interior-heading">My Characters</h2><CharacterCreator accessCode={accessCode} onOpenSettings={()=>{setActiveView('settings');setPortalScreen('adventure');}} onAccessCodeChange={setAccessCode} initialCharacterId={editCharacterTarget?.id} initialStep={editCharacterTarget?.step} onBeginAdventure={(draftId)=>{const selected=readCharacterDrafts().find(item=>item.id===draftId);if(!selected)return;setSelectedCharacterDraft(draftId);setNewTitle(`${selected.identity.name || "New Hero"}’s Adventure`);setPortalScreen('new');}}/></div>}
-      {portalScreen==='new'&&<section className="space-y-4 rounded-xl border border-white/20 bg-panel p-4">
+      {portalScreen==='characters'&&<div className="space-y-4"><h2 className="four-keeps-interior-heading">My Characters</h2><CharacterCreator onOpenHelp={d=>{setHelpBuilderDraft(d);setHelpOverlay(true);}} accessCode={accessCode} onOpenSettings={()=>{setActiveView('settings');setPortalScreen('adventure');}} onAccessCodeChange={setAccessCode} initialCharacterId={editCharacterTarget?.id} initialStep={editCharacterTarget?.step} onBeginAdventure={(draftId)=>{const selected=readCharacterDrafts().find(item=>item.id===draftId);if(!selected)return;setSelectedCharacterDraft(draftId);setNewTitle(`${selected.identity.name || "New Hero"}’s Adventure`);setPortalScreen('new');}}/></div>}
+      {portalScreen==='characters'&&helpOverlay&&<div className="fixed inset-0 z-[65] overflow-y-auto bg-ink px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(5rem,env(safe-area-inset-top))]" role="dialog" aria-modal="true" aria-label="Character Help">
+      <div className="mx-auto max-w-3xl"><HelpHub context={helpContextSnapshot({screen:'Character Builder: '+(helpBuilderDraft?.step||'unknown'),character:helpBuilderDraft,campaign:null,campaignCount:campaigns.length,draftCount:readCharacterDrafts().length,hasAccess:!!accessCode})} accessCode={accessCode} topics={FOUR_KEEPS_HELP_TOPICS} onClose={()=>setHelpOverlay(false)}/></div>
+    </div>}
+    {portalScreen==='new'&&<section className="space-y-4 rounded-xl border border-white/20 bg-panel p-4">
         <h2 className="font-serif text-2xl">New Adventure</h2>
         <p className="text-sm text-parchment/65">Select a fully validated level-one character to begin. Create and complete a character under My Characters first. Existing campaigns are never overwritten.</p>
         <label className="block space-y-2 text-sm">Starting character<select aria-label="Starting character" value={selectedCharacterDraft} onChange={e=>setSelectedCharacterDraft(e.target.value)} className="w-full rounded-lg border border-white/20 bg-ink p-3">
@@ -2514,7 +2510,7 @@ export function App() {
         </div>)}
         <button type="button" onClick={()=>setPortalScreen('new')} className="four-keeps-interior-panel four-keeps-new-adventure flex min-h-36 w-full flex-col items-center justify-center gap-2 rounded-xl p-5 text-center"><span className="text-2xl text-gold">+</span><span className="four-keeps-interior-subheading text-xl">New Adventure</span><span className="text-sm text-parchment/60">Choose a character to begin</span></button>
       </section>}
-      {portalScreen==='help'&&<FourKeepsHelp/>}
+      {portalScreen==='help'&&<HelpHub context={helpContextSnapshot({screen:activeView==='adventure'?'Help':activeView,character:campaign?.characterBuild||readCharacterDrafts().find(d=>d.id===selectedCharacterDraft)||null,campaign,campaignCount:campaigns.length,draftCount:readCharacterDrafts().length,hasAccess:!!accessCode})} accessCode={accessCode} topics={FOUR_KEEPS_HELP_TOPICS}/>}
       {notice&&<p role="status" className="text-sm text-gold">{notice}</p>}
       {saveStatus&&saveStatus.campaignId===campaign?.id&&<p aria-label="Campaign save status" className={saveStatus.state==='failed'?'text-sm text-red-300':'text-xs text-parchment/70'}>{saveStatus.state==='saving'?'Saving adventure…':saveStatus.state==='saved'?'Adventure saved on this device.':'Adventure save failed. Check the error message above. Do not close this tab until the issue is resolved.'}</p>}
     </div>
