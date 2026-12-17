@@ -41,6 +41,7 @@ test('iPhone starting-equipment shop saves cart purchases into the character dra
  });
  expect(geometry.top).toBeGreaterThanOrEqual(80);
  expect(geometry.bottom).toBeLessThanOrEqual(geometry.viewport);
+ expect(geometry.viewport-geometry.bottom).toBeLessThanOrEqual(2); // panel fills unused space; content remains inset above the home indicator
  expect(geometry.height).toBeGreaterThan(350);
  expect(geometry.inventoryTop).toBeGreaterThan(geometry.toolbarTop);
  expect(geometry.inventoryBottom).toBeLessThanOrEqual(geometry.cartBottom);
