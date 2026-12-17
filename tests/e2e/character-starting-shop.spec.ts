@@ -21,6 +21,15 @@ test('iPhone starting-equipment shop saves cart purchases into the character dra
  await expect(page.getByLabel('Starting equipment shop')).toContainText('150 GP');
  await page.getByRole('button',{name:'Browse Shop'}).click();
  await expect(page.getByRole('dialog',{name:'Starting equipment store'})).toBeVisible();
+ await expect(page.getByTestId('starting-shop-backdrop')).toBeVisible();
+ const backdrop=await page.getByTestId('starting-shop-backdrop').evaluate(el=>{
+  const bounds=el.getBoundingClientRect();
+  return {top:bounds.top,bottom:bounds.bottom,width:bounds.width,background:getComputedStyle(el).backgroundColor,viewport:innerHeight};
+ });
+ expect(backdrop.top).toBe(0);
+ expect(backdrop.bottom).toBe(backdrop.viewport);
+ expect(backdrop.width).toBeGreaterThanOrEqual(page.viewportSize()!.width);
+ expect(backdrop.background).not.toBe('rgba(0, 0, 0, 0)');
  const geometry=await page.getByRole('dialog',{name:'Starting equipment store'}).evaluate(el=>{
    const modal=el.getBoundingClientRect();
    const inventory=el.querySelector('[aria-label="Merchant inventory"]')?.getBoundingClientRect();
