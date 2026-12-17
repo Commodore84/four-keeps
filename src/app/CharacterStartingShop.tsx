@@ -55,7 +55,7 @@ export function CharacterStartingShop({draftId,equipment,classId,backgroundId,sc
    <div className="min-w-0"><h5 className="text-sm font-semibold text-gold">Starting Equipment Shop</h5><p className="text-xs text-parchment/70">Available: {Math.floor(funds/100)} GP · Full 2024 catalog</p></div>
    <button type="button" className="min-h-11 shrink-0 rounded-lg bg-gold px-3 py-2 text-sm font-semibold text-ink" onClick={()=>setOpen(true)}>Browse Shop</button>
   </div>
-  {open&&<div className="fixed inset-0 z-[100] flex flex-col bg-ink px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-[max(0.5rem,env(safe-area-inset-top))]" role="dialog" aria-modal="true" aria-label="Starting equipment store">
+  {open&&<div className="fixed inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] top-[calc(max(0.5rem,env(safe-area-inset-top))+2.5rem)] z-[100] flex min-h-0 flex-col overflow-hidden bg-ink px-2" role="dialog" aria-modal="true" aria-label="Starting equipment store">
    <MerchantShop campaign={campaign} saving={false} onClose={()=>setOpen(false)}
     onPrepare={async()=>{}} onRevise={async()=>{}} onSettle={async()=>{}} onDiscuss={async()=>{}} onSupplyChange={()=>{}}
     showDmRecommendations={true}
