@@ -2443,12 +2443,12 @@ export function App() {
   if(portalScreen!=='adventure')return <div ref={portalScrollRef} className="h-dvh overflow-y-auto overscroll-contain touch-pan-y bg-ink text-parchment" style={{WebkitOverflowScrolling:'touch'}} aria-label="Page content">
     {/* On iPhone this app scrolls in a nested panel, not the document; a native status-bar tap cannot scroll that panel. Offer an app-owned top-edge target without changing the visible navigation. */}
     {portalScreen!=='home'&&portalScreen!=='characters'&&<button type="button" aria-label="Scroll to top" title="Scroll to top" onClick={()=>portalScrollRef.current?.scrollTo({top:0,behavior:'smooth'})} className="fixed inset-x-0 top-0 z-[70] h-[max(24px,env(safe-area-inset-top))] cursor-pointer bg-transparent md:hidden" />}
-    {portalScreen!=='home'&&<header aria-label="Four Keeps persistent header" className="four-keeps-shared-header sticky top-0 z-[55] shrink-0 border-b border-gold/30 bg-ink/95 px-4 pb-2 backdrop-blur">
-      <div className="relative mx-auto flex min-h-12 max-w-3xl items-center justify-between gap-2">
+    {portalScreen!=='home'&&<header aria-label="Four Keeps persistent header" className="four-keeps-shared-header sticky top-0 z-[55] shrink-0 border-b border-gold/30 bg-ink/95 px-4 backdrop-blur">
+      <div className="four-keeps-header-row relative mx-auto flex max-w-3xl items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <button type="button" aria-label="Open navigation menu" aria-expanded={portalMenuOpen} aria-controls="four-keeps-portal-navigation" onClick={()=>setPortalMenuOpen(open=>!open)} className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg border border-gold/35 p-2 text-gold"><img src="/four-keeps-emblem.svg" alt="" aria-hidden="true" className="h-8 w-8 object-contain"/></button>
+          <button type="button" aria-label="Open navigation menu" aria-expanded={portalMenuOpen} aria-controls="four-keeps-portal-navigation" onClick={()=>setPortalMenuOpen(open=>!open)} className="four-keeps-header-logo flex shrink-0 items-center justify-center rounded-lg border border-gold/35 text-gold"><img src="/four-keeps-emblem.svg" alt="" aria-hidden="true" className="h-8 w-8 object-contain"/></button>
           <button type="button" aria-label="Scroll to top of page" onClick={()=>portalScrollRef.current?.scrollTo({top:0,behavior:'smooth'})} className="flex min-w-0 items-center gap-2 text-left">
-            <span className="four-keeps-title truncate text-xl text-parchment">Four Keeps</span>
+            <span className="four-keeps-title four-keeps-header-wordmark truncate text-parchment">Four Keeps</span>
           </button>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -2534,14 +2534,14 @@ export function App() {
   </div>;
   return <div className="h-dvh overflow-hidden bg-ink text-parchment">
     <div className="mx-auto flex h-full w-full max-w-3xl flex-col overflow-hidden">
-      <header className={sceneMode?'relative z-50 shrink-0 border-b border-white/10 bg-ink/95 px-3 pb-1.5 pt-[max(.45rem,env(safe-area-inset-top))] backdrop-blur':'relative z-50 shrink-0 border-b border-white/10 bg-ink/95 px-5 pb-[22px] pt-[max(1.2rem,env(safe-area-inset-top))] backdrop-blur'}>
+      <header aria-label="Four Keeps persistent header" className="four-keeps-shared-header relative z-50 shrink-0 border-b border-gold/30 bg-ink/95 px-4 backdrop-blur">
         {adventureIsScrollable&&<button type="button" aria-label="Scroll to top of conversation" onClick={()=>scrollAdventureTo('top')} className="absolute inset-x-0 top-0 z-10 h-5" title="Scroll to top"/>}
-        <div className={sceneMode?"relative top-[11px] flex min-h-[42px] items-center justify-between gap-2":"relative top-[17px] flex min-h-[42px] items-center justify-between gap-2"}>
-          <div className="flex min-w-0 items-center gap-2"><button type="button" aria-label="Open navigation menu" aria-expanded={navigationOpen} aria-controls="four-keeps-navigation" onClick={()=>setNavigationOpen(open=>!open)} className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg border border-white/20 p-2 text-gold" title="Navigate"><img src="/four-keeps-emblem.svg" alt="" aria-hidden="true" className="h-[27px] w-[27px] object-contain"/></button><h1 className={sceneMode?"truncate text-base font-semibold tracking-tight text-parchment":"truncate text-xl font-semibold tracking-tight text-parchment"}>Four Keeps</h1>{campaign?.combatLab&&!sceneMode&&<span aria-label="Combat Lab session" className="ml-1 shrink-0 rounded border border-gold/35 px-1.5 py-0.5 text-[10px] font-semibold text-gold" title={'Test encounter · '+campaign.combatLab.seed}>TEST<span className="sr-only"> · Seed: {campaign.combatLab.seed}</span></span>}</div>
+        <div className="four-keeps-header-row relative mx-auto flex max-w-3xl items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2"><button type="button" aria-label="Open navigation menu" aria-expanded={navigationOpen} aria-controls="four-keeps-navigation" onClick={()=>setNavigationOpen(open=>!open)} className="four-keeps-header-logo flex shrink-0 items-center justify-center rounded-lg border border-gold/35 text-gold" title="Navigate"><img src="/four-keeps-emblem.svg" alt="" aria-hidden="true" className="h-[27px] w-[27px] object-contain"/></button><h1 className="four-keeps-title four-keeps-header-wordmark truncate text-parchment">Four Keeps</h1>{campaign?.combatLab&&!sceneMode&&<span aria-label="Combat Lab session" className="ml-1 shrink-0 rounded border border-gold/35 px-1.5 py-0.5 text-[10px] font-semibold text-gold" title={'Test encounter · '+campaign.combatLab.seed}>TEST<span className="sr-only"> · Seed: {campaign.combatLab.seed}</span></span>}</div>
           {activeView==='adventure'&&campaign&&<AdventureCalendar elapsedMinutes={campaign.elapsedMinutes??0}/>}
         </div>
         {navigationOpen&&<button type="button" aria-label="Close navigation menu" onClick={()=>setNavigationOpen(false)} className="fixed inset-0 z-20 h-dvh w-screen cursor-default bg-transparent" />}
-        {navigationOpen&&<nav id="four-keeps-navigation" aria-label="Primary navigation" className="absolute left-4 z-30 mt-1 w-56 rounded-xl border border-gold/30 bg-panel p-2 shadow-2xl" style={{top:sceneMode?"calc(max(.45rem,env(safe-area-inset-top)) + 42px)":"calc(max(1.2rem,env(safe-area-inset-top)) + 48px)"}}>
+        {navigationOpen&&<nav id="four-keeps-navigation" aria-label="Primary navigation" className="absolute left-4 top-full z-30 mt-1 w-56 rounded-xl border border-gold/30 bg-panel p-2 shadow-2xl">
           {orderedTabs.map(({id,label,Icon})=><button key={id} type="button" onClick={()=>{
             if(id==='home'){void abandonUnsentMerchantCart();setNavigationOpen(false);setPortalScreen('home');setNotice('');return;}
             if(activeView==='adventure'&&id!=='adventure')adventureScrollPosition.current=mainScrollRef.current?.scrollTop??0;
