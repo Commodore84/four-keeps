@@ -91,7 +91,7 @@ import { CharacterCreator,readCharacterDrafts,characterDraftDisplayLabel } from 
 import {campaignFromCharacterDraft,characterDraftImportOptions} from '../game/characterImport';
 import { cloneElement, useCallback, useEffect, useRef, useState } from 'react';
 import { createBackup, parseBackup } from '../game/backup';
-import {CircleHelp,  BookOpen, Bird, Blocks, Castle, Compass, House, WandSparkles, Droplet, Map, RefreshCw, Send, Settings, Shield, Swords, UserRound, Users, Search, ChevronDown, MessageCircle, MapPin, GitBranch, Sparkles, MoreHorizontal, Footprints, EyeOff, SkipForward, CheckCircle2, Circle, ArrowUp, ArrowDown, X } from 'lucide-react';
+import {CircleHelp, Menu, BookOpen, Bird, Blocks, Castle, Compass, House, WandSparkles, Droplet, Map, RefreshCw, Send, Settings, Shield, Swords, UserRound, Users, Search, ChevronDown, MessageCircle, MapPin, GitBranch, Sparkles, MoreHorizontal, Footprints, EyeOff, SkipForward, CheckCircle2, Circle, ArrowUp, ArrowDown, X } from 'lucide-react';
 import { addExchange, addNote, addRoll, beginDuel, adjustEquipment, rollDuelInitiative, chooseDuelEntry,chooseDuelDeployment, takeDuelTurnAction, utilizeCombatItem, takeCombatSkillAction, readyCombatAction, readyCombatMindSliver, resolveReadiedSpellReaction, resolveReadiedCombatReaction, resolveReadiedWeaponAttack, moveDuelToken, interactDuelBattlefieldOpening, useDuelFixtureAction, type DuelFixtureAction, moveOwl, owlHelp, owlTurnAction, tacticalRoute, tacticalOpportunityEnemies, publicCombatText, resolveEnemyOpportunity, moveTrainingDummy, resolveTrainingReaction, rollTrainingReaction, advanceDuelTestEnemyTurn, resolveDuelEnemyTurn, beginEnemyShove, beginEnemyGrapple, rollPlayerGrappleSave, beginPlayerGrappleEscape, rollPlayerGrappleEscape, rollPlayerShoveSave, standNighthawk, rollDuelAttack, shoveTrainingEnemy, hideNighthawk, searchForNighthawk, trainingMapSize, isTrainingPillar, trainingTerrain, trainingRouteCost, trainingCoverBlocksSight, canNighthawkHide, addSecondTrainingEnemy, selectTrainingTarget, grappleTrainingEnemy, escapeTrainingGrapple, concludeDuel, quitTrainingEncounter, newCampaign, awardExperience, levelUpRogue, levelUpArcaneTrickster, tricksterCantrips, tricksterSpells, isRitualSpell, castNighthawkSpell, castCombatMagicAction, resolveCombatSpellSave, resolveLaughterRepeatSave, availableCombatSpells, takeNighthawkRest, applyNighthawkDamage, minutesUntilLongRestEligible, advanceToLongRestEligibility, endNighthawkConcentration, spellRequiresConcentration, reconcileNighthawkScores, undoNighthawkScoreReconciliation, xpThresholds, type Campaign } from '../game/campaign';
 import { localCampaignStorage as baseCampaignStorage,subscribeCampaignSaveStatus,type CampaignSaveStatus } from '../game/storage';
 import {createCombatLabSessionStorage} from '../game/combatLabStorage';
@@ -649,6 +649,7 @@ export function App() {
   const [labPartySize,setLabPartySize]=useState(1);
   const [partySetupProfiles,setPartySetupProfiles]=useState<PartySetupProfile[]>(()=>DEFAULT_PARTY_PROFILES.map(p=>({...p})));
   const [portalScreen,setPortalScreen] = useState<'home'|'characters'|'campaigns'|'new'|'help'|'adventure'>('home');
+  const [portalMenuOpen,setPortalMenuOpen]=useState(false);
   const [editCharacterTarget,setEditCharacterTarget]=useState<{id:string;step:'playstyle'|'review'|'forecast'|'equipment'|'spells'}|null>(null);
   const [helpReturnToAdventure,setHelpReturnToAdventure]=useState(false);
   const [helpBuilderDraft,setHelpBuilderDraft]=useState<import('./CharacterCreator').CharacterDraft|null>(null);
@@ -2442,18 +2443,36 @@ export function App() {
   if(portalScreen!=='adventure')return <div ref={portalScrollRef} className="h-dvh overflow-y-auto overscroll-contain touch-pan-y bg-ink text-parchment" style={{WebkitOverflowScrolling:'touch'}} aria-label="Page content">
     {/* On iPhone this app scrolls in a nested panel, not the document; a native status-bar tap cannot scroll that panel. Offer an app-owned top-edge target without changing the visible navigation. */}
     {portalScreen!=='home'&&portalScreen!=='characters'&&<button type="button" aria-label="Scroll to top" title="Scroll to top" onClick={()=>portalScrollRef.current?.scrollTo({top:0,behavior:'smooth'})} className="fixed inset-x-0 top-0 z-[70] h-[max(24px,env(safe-area-inset-top))] cursor-pointer bg-transparent md:hidden" />}
-    {portalScreen==='characters'&&<header aria-label="Character builder persistent header" className="four-keeps-character-safe-header sticky top-0 z-40 border-b border-gold/35 bg-ink px-5 pb-2">
-      <nav className="mx-auto flex max-w-3xl items-center justify-between gap-2" aria-label="Character builder quick navigation">
-        <button type="button" aria-label="Scroll to top" onClick={()=>portalScrollRef.current?.scrollTo({top:0,behavior:'smooth'})} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left text-parchment">
-          <img src="/four-keeps-emblem.svg" alt="" aria-hidden="true" className="h-8 w-8 shrink-0 object-contain"/>
-          <span className="four-keeps-title truncate text-xl">Four Keeps</span>
-        </button>
-        <button type="button" onClick={()=>{const steps=portalScrollRef.current?.querySelector('[aria-label="Character creation steps"]');if(steps)steps.scrollIntoView({block:'center',behavior:'smooth'});else portalScrollRef.current?.scrollTo({top:0,behavior:'smooth'});}} className="four-keeps-build-steps min-h-11 rounded-lg border border-gold/40 px-3 text-sm text-gold">Build Steps</button>
-        <button type="button" onClick={()=>setPortalScreen('home')} className="min-h-11 rounded-lg border border-white/25 px-3 text-sm">Home</button>
-      </nav>
+    {portalScreen!=='home'&&<header aria-label="Four Keeps persistent header" className="four-keeps-shared-header sticky top-0 z-[55] shrink-0 border-b border-gold/30 bg-ink/95 px-4 pb-2 backdrop-blur">
+      <div className="relative mx-auto flex min-h-12 max-w-3xl items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <button type="button" aria-label="Open navigation menu" aria-expanded={portalMenuOpen} aria-controls="four-keeps-portal-navigation" onClick={()=>setPortalMenuOpen(open=>!open)} className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg border border-gold/35 text-gold"><Menu size={22}/></button>
+          <button type="button" aria-label="Scroll to top of page" onClick={()=>portalScrollRef.current?.scrollTo({top:0,behavior:'smooth'})} className="flex min-w-0 items-center gap-2 text-left">
+            <img src="/four-keeps-emblem.svg" alt="" aria-hidden="true" className="h-8 w-8 shrink-0 object-contain"/>
+            <span className="four-keeps-title truncate text-xl text-parchment">Four Keeps</span>
+          </button>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {portalScreen==='characters'&&<button type="button" onClick={()=>{const steps=portalScrollRef.current?.querySelector('[aria-label="Character creation steps"]');if(steps)steps.scrollIntoView({block:'center',behavior:'smooth'});else portalScrollRef.current?.scrollTo({top:0,behavior:'smooth'});}} className="four-keeps-build-steps min-h-11 rounded-lg border border-gold/40 px-3 text-sm text-gold">Build Steps</button>}
+          {portalScreen==='new'&&<span className="text-xs text-gold">New Adventure</span>}
+          {portalScreen==='campaigns'&&<span className="text-xs text-gold">Campaigns</span>}
+          {portalScreen==='help'&&<span className="text-xs text-gold">Help</span>}
+        </div>
+      </div>
+      {portalMenuOpen&&<><button type="button" aria-label="Close navigation menu" onClick={()=>setPortalMenuOpen(false)} className="fixed inset-0 z-40 h-dvh w-screen bg-transparent"/>
+        <nav id="four-keeps-portal-navigation" aria-label="Primary navigation" className="absolute left-4 top-full z-[60] mt-1 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-gold/35 bg-panel p-2 shadow-2xl">
+          <button type="button" onClick={()=>{setPortalMenuOpen(false);setPortalScreen('home');}} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-parchment active:bg-white/10"><House size={19}/>Home</button>
+          <button type="button" onClick={()=>{setPortalMenuOpen(false);setPortalScreen('campaigns');}} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-parchment active:bg-white/10"><BookOpen size={19}/>Campaigns</button>
+          <button type="button" onClick={()=>{setPortalMenuOpen(false);setPortalScreen('characters');}} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-parchment active:bg-white/10"><UserRound size={19}/>Characters</button>
+          {campaign&&<button type="button" onClick={()=>{setPortalMenuOpen(false);setActiveView('adventure');setPortalScreen('adventure');}} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-parchment active:bg-white/10"><Compass size={19}/>Adventure</button>}
+          <div className="my-1 border-t border-white/15"/>
+          <button type="button" onClick={()=>{setPortalMenuOpen(false);setActiveView('settings');setPortalScreen('adventure');}} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-parchment active:bg-white/10"><Settings size={19}/>Settings</button>
+          <button type="button" onClick={()=>{setPortalMenuOpen(false);setHelpReturnToAdventure(false);setPortalScreen('help');}} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-parchment active:bg-white/10"><CircleHelp size={19}/>Help</button>
+          <button type="button" onClick={refreshAppPreservingSaves} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-parchment active:bg-white/10"><RefreshCw size={19}/>Refresh</button>
+        </nav></>}
     </header>}
-    <div className={`mx-auto min-h-dvh w-full max-w-3xl px-5 pb-[max(2rem,env(safe-area-inset-bottom))] ${portalScreen==='characters'?'pt-4':portalScreen==='campaigns'||portalScreen==='new'?'four-keeps-interior-safe-content':'pt-[max(2rem,env(safe-area-inset-top))]'} ${portalScreen==='home'?'flex flex-col gap-5':'space-y-5'}`}>
-      {portalScreen!=='characters'&&<header className={portalScreen==='home'?'flex flex-col items-center gap-2 border-b border-gold/20 pb-5 pt-3':portalScreen==='campaigns'||portalScreen==='new'?'four-keeps-interior-brand flex flex-col items-center justify-center gap-1 border-b border-gold/20 pb-3':'flex flex-col items-center gap-2 border-b border-gold/20 pb-5'}>
+    <div className={`mx-auto min-h-dvh w-full max-w-3xl px-5 pb-[max(2rem,env(safe-area-inset-bottom))] ${portalScreen==='home'?'four-keeps-home-safe-content':'pt-4'} ${portalScreen==='home'?'flex flex-col gap-5':'space-y-5'}`}>
+      {portalScreen==='home'&&<header className={'flex flex-col items-center gap-2 border-b border-gold/20 pb-4 pt-2'}>
         <h1 className={portalScreen==='home'?'flex flex-col items-center gap-2 text-center text-3xl font-semibold text-white':portalScreen==='campaigns'||portalScreen==='new'?'flex items-center justify-center gap-2 text-center text-xl font-semibold text-white':'flex items-center justify-center gap-3 text-center text-2xl font-semibold text-white'}>
           <img src="/four-keeps-emblem.svg" alt="" aria-hidden="true" className={portalScreen==='home'?'h-20 w-20 object-contain':portalScreen==='campaigns'||portalScreen==='new'?'h-9 w-9 object-contain':'h-12 w-12 object-contain'}/>
           <span className={portalScreen==='home'?'four-keeps-title text-[clamp(3rem,12vw,4rem)] leading-[1.1]':'four-keeps-title'}>Four Keeps</span>
@@ -2463,16 +2482,16 @@ export function App() {
       {portalScreen!=='home'&&portalScreen!=='characters'&&<button type="button" className="four-keeps-back-link min-h-11 rounded-lg border border-gold/35 px-3 py-2 text-sm" onClick={()=>{if(portalScreen==='help'&&helpReturnToAdventure){setPortalScreen('adventure');setHelpReturnToAdventure(false);}else setPortalScreen('home');}}>{portalScreen==='help'&&helpReturnToAdventure?'← Back to Game':'← Home'}</button>}
       {portalScreen==='home'&&<section className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-4" aria-label="Four Keeps landing page">
         <div className="grid gap-4" aria-label="Main navigation">
-          <button type="button" aria-label="Campaigns" onClick={()=>setPortalScreen('campaigns')} className="four-keeps-home-card flex min-h-32 w-full items-center gap-6 rounded-2xl px-5 py-6 text-left">
+          <button type="button" aria-label="Campaigns" onClick={()=>setPortalScreen('campaigns')} className="four-keeps-home-card flex min-h-28 w-full items-center gap-6 rounded-2xl px-5 py-5 text-left">
             <span className="four-keeps-home-card-emblem"><img src="/four-keeps-campaigns.svg" alt="" aria-hidden="true" className="h-full w-full object-contain"/></span>
             <span className="four-keeps-home-card-title ml-1 min-w-0 flex-1">Campaigns</span>
           </button>
-          <button type="button" aria-label="Characters" onClick={()=>setPortalScreen('characters')} className="four-keeps-home-card flex min-h-32 w-full items-center gap-6 rounded-2xl px-5 py-6 text-left">
+          <button type="button" aria-label="Characters" onClick={()=>setPortalScreen('characters')} className="four-keeps-home-card flex min-h-28 w-full items-center gap-6 rounded-2xl px-5 py-5 text-left">
             <span className="four-keeps-home-card-emblem"><img src="/four-keeps-characters.svg" alt="" aria-hidden="true" className="h-full w-full object-contain"/></span>
             <span className="four-keeps-home-card-title ml-1 min-w-0 flex-1">Characters</span>
           </button>
         </div>
-        <div className="mt-auto space-y-2 pt-8">
+        <div className="mt-auto space-y-1 pt-5">
           <nav aria-label="Home utilities" className="flex w-full flex-col items-center gap-1 text-base text-parchment/75">
             <button type="button" onClick={()=>{setActiveView('settings');setPortalScreen('adventure');}} className="flex min-h-14 w-full max-w-56 touch-manipulation items-center justify-center gap-3 rounded-xl px-5 transition-colors active:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold"><Settings size={20}/>Settings</button>
             <button type="button" onClick={()=>{setHelpReturnToAdventure(false);setPortalScreen('help');}} className="flex min-h-14 w-full max-w-56 touch-manipulation items-center justify-center gap-3 rounded-xl px-5 transition-colors active:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold"><CircleHelp size={20}/>Help</button>
@@ -2520,7 +2539,7 @@ export function App() {
       <header className={sceneMode?'relative z-50 shrink-0 border-b border-white/10 bg-ink/95 px-3 pb-1.5 pt-[max(.45rem,env(safe-area-inset-top))] backdrop-blur':'relative z-50 shrink-0 border-b border-white/10 bg-ink/95 px-5 pb-[22px] pt-[max(1.2rem,env(safe-area-inset-top))] backdrop-blur'}>
         {adventureIsScrollable&&<button type="button" aria-label="Scroll to top of conversation" onClick={()=>scrollAdventureTo('top')} className="absolute inset-x-0 top-0 z-10 h-5" title="Scroll to top"/>}
         <div className={sceneMode?"relative top-[11px] flex min-h-[42px] items-center justify-between gap-2":"relative top-[17px] flex min-h-[42px] items-center justify-between gap-2"}>
-          <div className="flex min-w-0 items-center gap-2"><button type="button" aria-label="Open navigation menu" aria-expanded={navigationOpen} aria-controls="four-keeps-navigation" onClick={()=>setNavigationOpen(open=>!open)} className="shrink-0 rounded-lg border border-white/20 p-2 text-gold" title="Navigate"><img src="/four-keeps-emblem.svg" alt="" aria-hidden="true" className="h-[26px] w-[26px] object-contain" /></button><h1 className={sceneMode?"truncate text-base font-semibold tracking-tight text-parchment":"truncate text-xl font-semibold tracking-tight text-parchment"}>Four Keeps</h1>{campaign?.combatLab&&!sceneMode&&<span aria-label="Combat Lab session" className="ml-1 shrink-0 rounded border border-gold/35 px-1.5 py-0.5 text-[10px] font-semibold text-gold" title={'Test encounter · '+campaign.combatLab.seed}>TEST<span className="sr-only"> · Seed: {campaign.combatLab.seed}</span></span>}</div>
+          <div className="flex min-w-0 items-center gap-2"><button type="button" aria-label="Open navigation menu" aria-expanded={navigationOpen} aria-controls="four-keeps-navigation" onClick={()=>setNavigationOpen(open=>!open)} className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg border border-white/20 p-2 text-gold" title="Navigate"><Menu size={22}/></button><img src="/four-keeps-emblem.svg" alt="" aria-hidden="true" className="h-[27px] w-[27px] shrink-0 object-contain"/><h1 className={sceneMode?"truncate text-base font-semibold tracking-tight text-parchment":"truncate text-xl font-semibold tracking-tight text-parchment"}>Four Keeps</h1>{campaign?.combatLab&&!sceneMode&&<span aria-label="Combat Lab session" className="ml-1 shrink-0 rounded border border-gold/35 px-1.5 py-0.5 text-[10px] font-semibold text-gold" title={'Test encounter · '+campaign.combatLab.seed}>TEST<span className="sr-only"> · Seed: {campaign.combatLab.seed}</span></span>}</div>
           {activeView==='adventure'&&campaign&&<AdventureCalendar elapsedMinutes={campaign.elapsedMinutes??0}/>}
         </div>
         {navigationOpen&&<button type="button" aria-label="Close navigation menu" onClick={()=>setNavigationOpen(false)} className="fixed inset-0 z-20 h-dvh w-screen cursor-default bg-transparent" />}
