@@ -220,3 +220,5 @@ four-keeps-home-card-chevron {
   .four-keeps-home-safe-content { padding-top: calc(max(2rem, env(safe-area-inset-top)) + 2rem); }
   .four-keeps-home-safe-content .four-keeps-home-card { min-height: 6rem; }
 }
+
+/* Shared-header mobile QA release marker; no visual changes. */
