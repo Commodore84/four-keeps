@@ -552,7 +552,7 @@ export function merchantResaleOffer(campaign:Campaign,itemName:string,quantity:n
  const owned=campaign.inventoryLedger?.gear.find(i=>i.name.toLowerCase()===item.name.toLowerCase());
  if(!owned||owned.quantity<quantity)throw Error('Not enough items in inventory to sell.');
  const equipped=Object.values(campaign.encounterLoadout??{}).includes(item.id);
- const proceedsCp=Math.floor(item.costCp*quantity/2);
+ const proceedsCp=Math.floor(item.costCp/2)*quantity;
  if(!Number.isSafeInteger(proceedsCp)||proceedsCp<0)throw Error('Invalid resale value.');
  return {itemId:item.id,quantity,proceedsCp,equipped};
 }
