@@ -262,7 +262,7 @@ test('Help sees current character selections and persists advice in creation flo
  await expect(page.getByText(/Dexterity is central/)).toBeVisible();
  expect(sent.context.character.name).toBe('Nighthawk');
  expect(sent.context.character.classId).toBe('rogue');
- await page.getByRole('button',{name:'Back',exact:true}).click();
+ await page.getByRole('banner',{name:'Four Keeps persistent header'}).getByRole('button',{name:'Back to previous screen'}).click();
  await expect(page.getByRole('button',{name:'Open Help for this Character'})).toBeVisible();
 });
 
