@@ -74,7 +74,7 @@ test('iPhone starting-equipment shop saves cart purchases into the character dra
  await page.getByRole('button',{name:'Sell · 1 GP'}).click();
  await expect(page.getByRole('alertdialog',{name:'Confirm equipment sale'})).toContainText('1 GP');
  await page.getByRole('button',{name:'Confirm sale'}).click();
- await expect(page.getByText('Available: 147 GP')).toBeVisible();
+ await expect(page.getByText('Available: 147 GP',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Back to Builder'}).click();
  const traded=await page.evaluate(()=>JSON.parse(localStorage.getItem('four-keeps-character-drafts-v1')||'[]')[0].selections.equipment);
  expect(traded.purchases.dagger).toBe(2);
