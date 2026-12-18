@@ -257,3 +257,15 @@ four-keeps-home-card-chevron {
 /* Shared Help header return release marker; no layout changes. */
 
 /* iPhone character safe-area release marker: no style changes. */
+
+/* Character creator bottom safe area
+   Keep the full step grid (including Future Levels / Playstyle) and draft
+   content clear of the iPhone home indicator. The app shell scrolls only
+   inside the bounded page-content panel, so bottom padding must live on
+   the creator and its parent scroller. */
+[aria-label="Character creator"] {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 2.75rem);
+}
+[aria-label="Page content"] {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 1.75rem);
+}
