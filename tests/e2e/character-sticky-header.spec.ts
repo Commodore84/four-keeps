@@ -6,7 +6,7 @@ test('character builder shared header stays accessible while scrolling and jumps
  await page.getByRole('button',{name:'Characters',exact:true}).click();
  await page.getByRole('button',{name:'Create character'}).click();
  const header=page.getByRole('banner',{name:'Four Keeps persistent header'});
- const scroller=page.getByLabel('Page content',{exact:true});
+ const scroller=page.locator('[data-creator-scroll]');
  await expect(header).toBeVisible();
  await scroller.evaluate(el=>el.scrollTo({top:el.scrollHeight,behavior:'instant'}));
  await expect.poll(()=>scroller.evaluate(el=>el.scrollTop)).toBeGreaterThan(500);
@@ -29,20 +29,24 @@ for(const width of [320,390,402])test('iPhone character builder bottom clearance
  await page.goto('/four-keeps/');
  await page.getByRole('button',{name:'Characters',exact:true}).click();
  await page.getByRole('button',{name:'Create character'}).click();
- const scroller=page.getByLabel('Page content',{exact:true});
+ const scroller=page.locator('[data-creator-scroll]');
  const header=page.getByRole('banner',{name:'Four Keeps persistent header'});
  await expect(header).toBeVisible();
  await scroller.evaluate(el=>el.scrollTo({top:el.scrollHeight,behavior:'instant'}));
- const geometry=await scroller.evaluate(el=>{
-  const content=el.querySelector(':scope > div:last-child')!;
-  return {padding:parseFloat(getComputedStyle(content).paddingBottom),
-   bottom:el.scrollHeight-el.clientHeight-el.scrollTop,
-   screenBottom:el.getBoundingClientRect().bottom,
-   contentBottom:content.getBoundingClientRect().bottom};
+ const geometry=await page.evaluate(()=>{
+  const screen=document.querySelector('.four-keeps-screen');
+  const card=document.querySelector('[aria-label="Character creator"]');
+  const inner=document.querySelector('[data-creator-scroll]');
+  if(!(screen instanceof HTMLElement)||!(card instanceof HTMLElement)||!(inner instanceof HTMLElement))throw new Error('screen shell missing');
+  return {screenBottom:screen.getBoundingClientRect().bottom,
+   viewport:window.innerHeight,
+   cardGap:window.innerHeight-card.getBoundingClientRect().bottom,
+   bottom:inner.scrollHeight-inner.clientHeight-inner.scrollTop};
  });
- expect(geometry.padding).toBeGreaterThanOrEqual(100);
+ expect(Math.abs(geometry.screenBottom-geometry.viewport)).toBeLessThanOrEqual(1);
+ expect(geometry.cardGap).toBeGreaterThanOrEqual(0);
+ expect(geometry.cardGap).toBeLessThanOrEqual(40);
  expect(geometry.bottom).toBeLessThan(2);
- expect(geometry.contentBottom).toBeLessThanOrEqual(geometry.screenBottom+2);
  await expect(header).toBeInViewport();
  const summary=page.getByLabel('Live character summary');
  await expect(summary).toBeInViewport();

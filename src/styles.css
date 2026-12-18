@@ -4,17 +4,26 @@
 @tailwind utilities;
 
 :root { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color-scheme: dark; background-color: #191b20; }
-/* Match the app, installed PWA splash, Safari chrome and safe-area backdrop to
-   the same #191b20 ink color. iOS may still draw its own status-bar overlay. */
-/* Four Keeps owns the viewport: do not let iOS Safari rubber-band the whole
-   document and expose empty space behind the app. Long content scrolls only
-   inside the existing bounded main panel. */
+/* The app owns the whole physical screen, including the iPhone home-indicator
+   band. Percentage and dvh heights disagree on iOS and were clipping the
+   bottom of every page. A fixed shell is exactly the visual viewport. */
 html, body, #root {
   background-color: #191b20;
+  margin: 0;
   width: 100%;
   height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
+}
+#root { position: fixed; inset: 0; }
+.four-keeps-screen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background-color: #191b20;
 }
 /* No pull-to-refresh style bounce anywhere in the PWA. Every independent
    scroll container (tabs, dialogs, menus and map panels) stops overscroll at
@@ -291,15 +300,14 @@ html::before {
   box-shadow: 0 8px 24px rgba(0,0,0,.45), 0 0 0 1px rgba(196,166,108,.35);
 }
 
-/* Character creator and page scroller: clear the home indicator fully. */
-[aria-label="Character creator"] {
-  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 10rem);
+/* Page shells fill the screen. Scroll inside the page, not by clipping it.
+   Only the home-indicator inset is reserved — no extra dead zone. */
+[aria-label="Character creator"] [data-creator-scroll] {
+  padding-bottom: max(1.25rem, env(safe-area-inset-bottom, 0px));
 }
 
 [aria-label="Page content"] {
-  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 9rem);
   overflow-x: hidden;
-  /* Ensure the scroller paints under the status band with solid ink only */
   background-color: #191b20;
 }
 
