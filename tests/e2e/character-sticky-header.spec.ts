@@ -24,3 +24,21 @@ test('character builder shared header stays accessible while scrolling and jumps
  await page.getByRole('navigation',{name:'Primary navigation'}).getByRole('button',{name:'Home'}).click();
  await expect(page.getByLabel('Four Keeps landing page')).toBeVisible();
 });
+test('iPhone character builder has scrollable bottom clearance above home indicator',async({page})=>{
+ await page.setViewportSize({width:402,height:812});
+ await page.goto('/four-keeps/');
+ await page.getByRole('button',{name:'Characters',exact:true}).click();
+ await page.getByRole('button',{name:'Create character'}).click();
+ const scroller=page.getByLabel('Page content',{exact:true});
+ await scroller.evaluate(el=>el.scrollTo({top:el.scrollHeight,behavior:'instant'}));
+ const geometry=await scroller.evaluate(el=>{
+  const content=el.querySelector(':scope > div:last-child')!;
+  const padding=parseFloat(getComputedStyle(content).paddingBottom);
+  const bottom=el.scrollHeight-el.clientHeight-el.scrollTop;
+  return {padding,bottom,screenBottom:el.getBoundingClientRect().bottom,contentBottom:content.getBoundingClientRect().bottom};
+ });
+ expect(geometry.padding).toBeGreaterThanOrEqual(100);
+ expect(geometry.bottom).toBeLessThan(2);
+ expect(geometry.contentBottom).toBeLessThanOrEqual(geometry.screenBottom+2);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(402);
+});
