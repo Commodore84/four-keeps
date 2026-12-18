@@ -227,9 +227,9 @@ four-keeps-home-card-chevron {
 .four-keeps-shared-header {
   /* Solid band under the clock. A hair below the safe area so the wordmark
      is not in the status-bar blur, without the old extra toolbar gap. */
-  padding-top: calc(env(safe-area-inset-top, 0px) + 1rem);
+  padding-top: calc(env(safe-area-inset-top, 0px) + 1.75rem);
   padding-bottom: .5rem;
-  min-height: calc(env(safe-area-inset-top, 0px) + 1rem + 3rem + .5rem + 1px);
+  min-height: calc(env(safe-area-inset-top, 0px) + 1.75rem + 3rem + .5rem + 1px);
 }
 .four-keeps-header-row { height: 3rem; min-height: 3rem; }
 .four-keeps-header-logo {
@@ -269,7 +269,7 @@ four-keeps-home-card-chevron {
 /* Contextual Help keeps the Character Builder mounted underneath while
    reserving the exact same shared header and iPhone status-bar clearance. */
 .four-keeps-character-help-layer {
-  top: calc(env(safe-area-inset-top, 0px) + 1rem + 3rem + .5rem + 1px);
+  top: calc(env(safe-area-inset-top, 0px) + 1.75rem + 3rem + .5rem + 1px);
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
 }
@@ -317,7 +317,12 @@ html::before {
   flex: 1 1 auto;
 }
 [aria-label="Character creator"] {
+  flex: 1 1 auto;
+  align-self: stretch;
   min-height: 0;
+  margin-bottom: 0;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
 }
 [data-creator-scroll] {
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));

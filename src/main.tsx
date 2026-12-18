@@ -6,11 +6,20 @@ import { startReleaseWatch } from './app/update';
 startReleaseWatch();
 
 function syncAppHeight(){
-  // Match the glass the user can actually see. screen.height is taller than
-  // the installed webview and made the page run past the bottom.
-  const vv=window.visualViewport;
-  const visible=Math.round(vv?.height??window.innerHeight);
-  document.documentElement.style.setProperty('--app-h',`${visible}px`);
+  const nav=navigator as Navigator&{standalone?:boolean};
+  const standalone=window.matchMedia('(display-mode: standalone)').matches
+    ||window.matchMedia('(display-mode: fullscreen)').matches
+    ||nav.standalone===true;
+  const visible=Math.round(window.visualViewport?.height??window.innerHeight);
+  let height=visible;
+  if(standalone){
+    const screenH=Math.round(window.screen.height);
+    const gap=screenH-visible;
+    // The layout viewport stops short of the phone's curved bottom. Use that
+    // sliver so the card reaches the glass, but not a keyboard-sized gap.
+    if(gap>0&&gap<140)height=screenH;
+  }
+  document.documentElement.style.setProperty('--app-h',`${height}px`);
 }
 syncAppHeight();
 requestAnimationFrame(syncAppHeight);
