@@ -39,9 +39,35 @@ jobs:
       - name: Production build and TypeScript
         run: npm run build
 
+  focused-character:
+    name: Focused iPhone character builder and starting shop
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Install Chromium
+        run: npx playwright install chromium
+      - name: Validate builder safe area and starting shop
+        run: npx playwright test tests/e2e/character-sticky-header.spec.ts tests/e2e/character-starting-shop.spec.ts --browser=chromium --workers=1 --reporter=line --global-timeout=480000
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-character-focused-evidence
+          path: |
+            test-results/
+            playwright-report/
+          if-no-files-found: ignore
+
   iphone:
     name: iPhone Chromium Playwright (shard ${{ matrix.shard }}/8)
-    needs: check
+    needs: [check, focused-character]
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     strategy:
@@ -85,7 +111,7 @@ jobs:
 
   webkit-header:
     name: WebKit iPhone shared-header QA
-    needs: check
+    needs: [check, focused-character]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
