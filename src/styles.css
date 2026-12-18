@@ -258,25 +258,52 @@ four-keeps-home-card-chevron {
 
 /* iPhone character safe-area release marker: no style changes. */
 
-/* Character creator iPhone layout: opaque chrome + full-height safe areas.
-   Installed PWAs show content scrolling under a translucent sticky header as
-   blur/smear. Keep the shared header and sticky summary fully opaque so the
-   builder never bleeds through. Bottom padding clears the home indicator. */
+/* iPhone PWA layout: solid status-bar band, opaque header, full bottom reach.
+   The system status area is permanently reserved. Nothing may scroll or blur
+   under it. The sticky app header stays solid. Page content gets enough bottom
+   padding that the last class cards and step buttons clear the home indicator. */
+
+/* Solid mask over the iOS status-bar region (notch / Dynamic Island band). */
+html::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: env(safe-area-inset-top, 0px);
+  background-color: #191b20;
+  z-index: 10000;
+  pointer-events: none;
+}
+
 .four-keeps-shared-header {
   background-color: #191b20 !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+  /* Keep sticky header fully opaque while scrolling */
+  box-shadow: 0 1px 0 rgba(196,166,108,.3);
 }
+
 [aria-label="Character creator"] aside[aria-label="Live character summary"] {
   background-color: #272a2e !important;
   isolation: isolate;
   box-shadow: 0 8px 24px rgba(0,0,0,.45), 0 0 0 1px rgba(196,166,108,.35);
 }
+
+/* Character creator and page scroller: clear the home indicator fully. */
 [aria-label="Character creator"] {
-  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 4rem);
-  min-height: 0;
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 6rem);
 }
+
 [aria-label="Page content"] {
-  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 2.5rem);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 5rem);
   overflow-x: hidden;
+  /* Ensure the scroller paints under the status band with solid ink only */
+  background-color: #191b20;
+}
+
+/* Interior character pages: keep the first content row below the sticky header. */
+[aria-label="Page content"] > .space-y-4 {
+  padding-left: max(0px, env(safe-area-inset-left, 0px));
+  padding-right: max(0px, env(safe-area-inset-right, 0px));
 }
