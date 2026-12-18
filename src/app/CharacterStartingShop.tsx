@@ -81,7 +81,7 @@ export function CharacterStartingShop({draftId,equipment,classId,backgroundId,sc
   </div>
   {open&&createPortal(<>
    <div aria-hidden="true" data-testid="starting-shop-backdrop" className="fixed inset-0 z-[99] bg-ink"/>
-   <div className="fixed inset-x-0 bottom-0 top-[calc(max(0.5rem,env(safe-area-inset-top))+2.5rem)] z-[100] flex min-h-0 flex-col overflow-hidden bg-ink px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]" role="dialog" aria-modal="true" aria-label="Starting equipment store">
+   <div className="fixed inset-x-0 bottom-0 z-[100] flex min-h-0 flex-col overflow-hidden bg-ink px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]" style={{top:'max(80px, calc(env(safe-area-inset-top) + 40px))'}} role="dialog" aria-modal="true" aria-label="Starting equipment store">
    <MerchantShop campaign={campaign} saving={false} onClose={()=>setOpen(false)}
     onPrepare={async()=>{}} onRevise={async()=>{}} onSettle={async()=>{}} onDiscuss={async()=>{}} onSupplyChange={()=>{}}
     showDmRecommendations={true}
