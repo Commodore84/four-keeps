@@ -94,16 +94,20 @@ export function CharacterCreator({onBeginAdventure,initialCharacterId,initialSte
   const [error,setError]=useState('');
   const [summaryExpanded,setSummaryExpanded]=useState(true);
   const creatorTopRef=useRef<HTMLElement|null>(null);
-  const creatorScrollRef=useRef<HTMLDivElement|null>(null);
+  const lastScrolledStep=useRef<string|null>(null);
   useEffect(()=>{setDrafts(readCharacterDrafts());},[]);
   useEffect(()=>{if(initialCharacterId){setSelected(initialCharacterId);if(initialStep)setDrafts(previous=>previous.map(d=>d.id===initialCharacterId?{...d,step:initialStep}:d));}},[initialCharacterId,initialStep]);
   const draft=drafts.find(item=>item.id===selected);
   useLayoutEffect(()=>{
     if(!draft?.step)return;
+    const key=draft.id+':'+draft.step;
+    const previous=lastScrolledStep.current;
+    lastScrolledStep.current=key;
+    // Opening a character should show My Characters, then the creator.
+    // Only a later step change jumps the creator title up under the app header.
+    if(!previous?.startsWith(draft.id+':')||previous===key)return;
     const frame=requestAnimationFrame(()=>{
-      const scroller=creatorScrollRef.current;
-      if(scroller)scroller.scrollTo({top:0,behavior:'instant'});
-      else creatorTopRef.current?.scrollIntoView({block:'start',behavior:'instant'});
+      creatorTopRef.current?.scrollIntoView({block:'start',behavior:'instant'});
     });
     return ()=>cancelAnimationFrame(frame);
   },[draft?.id,draft?.step]);
@@ -149,9 +153,8 @@ export function CharacterCreator({onBeginAdventure,initialCharacterId,initialSte
     if(!draft)return;
     update({identity:{...draft.identity,[field]:value}});
   }
-  return <section ref={creatorTopRef} aria-label="Character creator" className="four-keeps-interior-panel flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl">
-    <div className="shrink-0 px-4 pb-3 pt-4"><h3 className="four-keeps-interior-subheading text-2xl">Character Creator</h3><p className="text-sm text-parchment/65">Create characters independently of campaigns. Drafts are saved on this device.</p></div>
-    <div ref={creatorScrollRef} data-creator-scroll className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 pt-3 touch-pan-y">
+  return <section ref={creatorTopRef} aria-label="Character creator" className="four-keeps-interior-panel flex flex-[1_0_auto] flex-col space-y-4 rounded-t-2xl rounded-b-none px-4 pt-4">
+    <div><h3 className="four-keeps-interior-subheading text-2xl">Character Creator</h3><p className="text-sm text-parchment/65">Create characters independently of campaigns. Drafts are saved on this device.</p></div>
     {error&&<p role="alert" className="text-amber-200">{error}</p>}
     {!draft?<><button type="button" className="four-keeps-primary-action min-h-11 rounded-lg bg-gold px-4 py-2 font-semibold text-ink" onClick={()=>{const next=createCharacterDraft();persist([next,...drafts]);setSelected(next.id);}}>Create character</button>
       {drafts.length>0&&<div className="space-y-2"><h4 className="four-keeps-interior-subheading border-b border-gold/25 pb-2 text-lg">Saved characters</h4>{drafts.map(item=><div key={item.id} className="four-keeps-character-entry space-y-3 rounded-lg p-3"><div className="flex items-center justify-between gap-2"><button type="button" onClick={()=>{setSelected(item.id);setDeleteDraftId(null)}} className="min-h-11 min-w-0 flex-1 text-left" aria-label={characterDraftDisplayLabel(item)+(reviewErrors(item).length>0?' Resume draft':' Open character')}>
@@ -375,6 +378,5 @@ export function CharacterCreator({onBeginAdventure,initialCharacterId,initialSte
       </section>
       <p className="text-xs text-parchment/55">Draft only · not attached to a campaign · cannot enter play until all required choices are valid</p>
     </>}
-    </div>
   </section>;
 }

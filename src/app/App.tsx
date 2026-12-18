@@ -2498,8 +2498,8 @@ export function App() {
           <button type="button" onClick={refreshAppPreservingSaves} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-parchment active:bg-white/10"><RefreshCw size={19}/>Refresh</button>
         </nav></>}
     </header>}
-    <div ref={portalScrollRef} className={`min-h-0 flex-1 overscroll-contain bg-ink touch-pan-y ${portalScreen==='characters'?'overflow-hidden':'overflow-y-auto'}`} style={{WebkitOverflowScrolling:'touch'}} aria-label="Page content">
-    <div className={`mx-auto flex w-full max-w-3xl flex-col px-5 ${portalScreen==='characters'?'h-full min-h-0 pb-[max(.75rem,env(safe-area-inset-bottom))] pt-4':`min-h-full pb-[max(1rem,env(safe-area-inset-bottom))] ${portalScreen==='home'?'four-keeps-home-safe-content gap-5':'space-y-5 pt-4'}`}`}>
+    <div ref={portalScrollRef} data-creator-scroll={portalScreen==='characters'?true:undefined} className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-ink touch-pan-y" style={{WebkitOverflowScrolling:'touch'}} aria-label="Page content">
+    <div className={`mx-auto flex w-full max-w-3xl flex-col px-5 ${portalScreen==='characters'?'four-keeps-characters-page pt-3':`min-h-full pb-[max(1rem,env(safe-area-inset-bottom))] ${portalScreen==='home'?'four-keeps-home-safe-content gap-5':'space-y-5 pt-4'}`}`}>
       {portalScreen==='home'&&<header className="flex flex-col items-center gap-2 border-b border-gold/20 pb-4 pt-2">
         <h1 className="flex flex-col items-center gap-2 text-center text-3xl font-semibold text-white">
           <img src="/four-keeps-emblem.svg" alt="" aria-hidden="true" className="h-20 w-20 object-contain"/>
@@ -2526,7 +2526,7 @@ export function App() {
           </nav>
         </div>
       </section>}
-      {portalScreen==='characters'&&<div className="flex min-h-0 flex-1 flex-col gap-4"><h2 className="four-keeps-interior-heading shrink-0">My Characters</h2><CharacterCreator onOpenHelp={d=>{setHelpBuilderDraft(d);setHelpOverlay(true);}} accessCode={accessCode} onOpenSettings={()=>{setActiveView('settings');setPortalScreen('adventure');}} onAccessCodeChange={setAccessCode} initialCharacterId={editCharacterTarget?.id} initialStep={editCharacterTarget?.step} onBeginAdventure={(draftId)=>{const selected=readCharacterDrafts().find(item=>item.id===draftId);if(!selected)return;setSelectedCharacterDraft(draftId);setNewTitle(`${selected.identity.name || "New Hero"}’s Adventure`);setPortalScreen('new');}}/></div>}
+      {portalScreen==='characters'&&<div className="flex min-h-full flex-[1_0_auto] flex-col gap-3"><h2 className="four-keeps-interior-heading shrink-0">My Characters</h2><CharacterCreator onOpenHelp={d=>{setHelpBuilderDraft(d);setHelpOverlay(true);}} accessCode={accessCode} onOpenSettings={()=>{setActiveView('settings');setPortalScreen('adventure');}} onAccessCodeChange={setAccessCode} initialCharacterId={editCharacterTarget?.id} initialStep={editCharacterTarget?.step} onBeginAdventure={(draftId)=>{const selected=readCharacterDrafts().find(item=>item.id===draftId);if(!selected)return;setSelectedCharacterDraft(draftId);setNewTitle(`${selected.identity.name || "New Hero"}’s Adventure`);setPortalScreen('new');}}/></div>}
       {portalScreen==='characters'&&helpOverlay&&<div className="four-keeps-character-help-layer fixed inset-x-0 bottom-0 z-[45] overflow-y-auto bg-ink px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-4" role="dialog" aria-modal="false" aria-label="Character Help">
       <div className="mx-auto max-w-3xl"><HelpHub context={helpContextSnapshot({screen:helpBuilderDraft?'Character Builder: '+helpBuilderDraft.step:'Characters',character:helpBuilderDraft,campaign:null,campaignCount:campaigns.length,draftCount:readCharacterDrafts().length,hasAccess:!!accessCode})} accessCode={accessCode} topics={FOUR_KEEPS_HELP_TOPICS}/></div>
     </div>}
