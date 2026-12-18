@@ -231,14 +231,15 @@ four-keeps-home-card-chevron {
   .four-keeps-header-wordmark { font-size: 1.3rem; }
 }
 .four-keeps-home-safe-content {
-  padding-top: calc(max(2rem, env(safe-area-inset-top)) + 3rem);
+  /* Extra clearance under the permanent iPhone status-bar band. */
+  padding-top: calc(max(2.75rem, env(safe-area-inset-top)) + 3.75rem);
 }
 .four-keeps-shared-header button:focus-visible {
   outline: 2px solid #e3c28a;
   outline-offset: 2px;
 }
 @media (max-height: 750px) {
-  .four-keeps-home-safe-content { padding-top: calc(max(2rem, env(safe-area-inset-top)) + 2rem); }
+  .four-keeps-home-safe-content { padding-top: calc(max(2.5rem, env(safe-area-inset-top)) + 3rem); }
   .four-keeps-home-safe-content .four-keeps-home-card { min-height: 6rem; }
 }
 
