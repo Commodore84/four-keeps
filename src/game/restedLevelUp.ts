@@ -1,6 +1,7 @@
 import type {Campaign} from './campaign';
 import {importedLevelUpIssues,applyImportedLevelUp,type ImportedLevelChoice} from './importedLevelUp';
 import {advancementStatus} from './advancementEligibility';
+import {syncPermanentParty} from './partyAllies';
 /** Apply one next level only after verified XP and the recorded safe long rest. */
 export function restedLevelUpIssues(c:Campaign,choice:ImportedLevelChoice):string[]{
  const target=(c.character?.level??1)+1, status=advancementStatus(c);
@@ -17,7 +18,7 @@ export function restedLevelUpIssues(c:Campaign,choice:ImportedLevelChoice):strin
 export function applyRestedLevelUp(c:Campaign,choice:ImportedLevelChoice,now=new Date().toISOString()):Campaign{
  const errors=restedLevelUpIssues(c,choice);if(errors.length)throw Error(errors.join(' '));
  const level=(c.character?.level??1)+1;
- const next=applyImportedLevelUp(c,choice);
+ const next=syncPermanentParty(applyImportedLevelUp(c,choice),level);
  return {...next,journal:[...next.journal,{id:crypto.randomUUID(),kind:'dm' as const,createdAt:now,
   text:(c.characterIdentity?.name??'Adventurer')+', your training and preparation are complete. You have advanced to level '+level+'. Your verified choices are saved.'}]};
 }

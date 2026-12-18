@@ -751,7 +751,9 @@ export function App() {
   };
   const toggleAdventureHistory=()=>{
     const el=mainScrollRef.current;
-    historyScrollPending.current=!!el&&el.scrollHeight-el.clientHeight-el.scrollTop<=72;
+    const atBottom=!!el&&el.scrollHeight-el.clientHeight-el.scrollTop<=72;
+    historyScrollPending.current=atBottom;
+    if(atBottom)adventureShouldStick.current=true;
     setFullHistory(value=>!value);
   };
   useEffect(()=>{
@@ -768,12 +770,18 @@ export function App() {
   },[portalScreen,activeView,campaign?.id,adventureLastTurn,adventureIsScrollable]);
   useEffect(()=>{
     if(!adventureIsScrollable)return;
+    // WebKit may settle the expanded history height after its first animation frame.
+    // Preserve the already-at-bottom intent through layout before recalculating it.
+    const wasAtBottom=historyScrollPending.current===true||adventureShouldStick.current;
+    let settle:number|undefined;
     const frame=requestAnimationFrame(()=>{
-      if(historyScrollPending.current===true||adventureShouldStick.current)scrollAdventureTo('bottom','instant');
-      historyScrollPending.current=null;
-      onAdventureScroll();
+      settle=requestAnimationFrame(()=>{
+        if(wasAtBottom)scrollAdventureTo('bottom','instant');
+        historyScrollPending.current=null;
+        onAdventureScroll();
+      });
     });
-    return ()=>cancelAnimationFrame(frame);
+    return ()=>{cancelAnimationFrame(frame);if(settle!==undefined)cancelAnimationFrame(settle);};
   },[fullHistory]);
   // The DM may progressively reveal text after the first render. Keep the
   // current view pinned only while the player is already reading the bottom.

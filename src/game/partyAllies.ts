@@ -29,7 +29,10 @@ export function setPartyAllyTemperament(campaign:Campaign,id:string,mode:PartyTe
 }
 export interface PartyAlly{
  id:string;name:string;profile:PartyAllyProfile;classId?:NpcClassId;level?:number;subclassId?:NpcSubclassId;resourceUsed?:Partial<Record<NpcClassResource,number>>;preferredRole?:PartyRole;temperamentMode?:PartyTemperamentMode;temperament?:PartyTemperament;active:boolean;
- /** XP earned while actively adventuring with the party. */ xp?:number;
+ /** Legacy independent XP retained for old saves; permanent members mirror player XP. */ xp?:number;
+ membership?:'permanent'|'temporary'|'escort'|'hireling'|'summon';
+ /** Narrative party level; verified NPC combat mechanics may lag above supported levels. */ partyLevel?:number;
+ mechanicsPending?:boolean;
  currentHp:number;maxHp:number;joinedAt:string;
 }
 const profiles=['guard','scout','bandit'];
@@ -46,6 +49,9 @@ const valid=(a:unknown):a is PartyAlly=>{
   (v.temperament===undefined||validPartyTemperament(v.temperament))&&
   (v.temperamentMode!=='custom'||validPartyTemperament(v.temperament))&&
   (v.xp===undefined||(Number.isSafeInteger(v.xp)&&v.xp>=0))&&
+  (v.membership===undefined||['permanent','temporary','escort','hireling','summon'].includes(v.membership))&&
+  (v.partyLevel===undefined||(Number.isInteger(v.partyLevel)&&v.partyLevel>=1&&v.partyLevel<=20))&&
+  (v.mechanicsPending===undefined||typeof v.mechanicsPending==='boolean')&&
   typeof v.active==='boolean'&&
   Number.isInteger(v.maxHp)&&v.maxHp===(v.classId?npcLevelHp(v.classId,v.level!)+(v.subclassId==='draconic'?3:0):(TACTICAL_PROFILES as Record<string,{hp:number}>)[v.profile]?.hp)&&
   Number.isInteger(v.currentHp)&&v.currentHp>=0&&v.currentHp<=v.maxHp&&
@@ -56,8 +62,30 @@ export function validPartyAllies(value:unknown):value is PartyAlly[]{
   new Set(value.map(v=>v.id)).size===value.length&&
   new Set(value.map(v=>v.name.toLowerCase())).size===value.length;
 }
+/** Former companions are archival records, not current combat party slots. */
+export function validDepartedPartyAllies(value:unknown):value is PartyAlly[]{
+ return Array.isArray(value)&&value.length<=100&&value.every(a=>valid(a)&&!a.active)&&
+  new Set(value.map(a=>a.id)).size===value.length;
+}
+/** Legacy classed allies were party companions; ordinary guards/NPCs remain temporary.
+ * Mechanical NPC support is only levels 1–3. Never synthesize higher-level features.
+ */
+export const isPermanentCompanion=(a:PartyAlly)=>a.membership==='permanent'||(a.membership===undefined&&!!a.classId);
+export function syncPermanentParty(campaign:Campaign,playerLevel=campaign.character?.level??1):Campaign{
+ if(!campaign.partyAllies?.length)return campaign;
+ const xp=campaign.xp??0;
+ return {...campaign,partyAllies:campaign.partyAllies.map(a=>{
+  if(!isPermanentCompanion(a))return a;
+  const canAdvance=!!a.classId&&playerLevel<=3&&(playerLevel<3||!!a.subclassId);
+  const maxHp=canAdvance?npcLevelHp(a.classId!,playerLevel)+(a.subclassId==='draconic'?3:0):a.maxHp;
+  return {...a,membership:'permanent' as const,xp,partyLevel:playerLevel,
+   level:canAdvance?playerLevel:a.level,maxHp,
+   currentHp:Math.min(maxHp,a.currentHp+Math.max(0,maxHp-a.maxHp)),
+   mechanicsPending:!!a.classId&&(!canAdvance||playerLevel>3)};
+ })};
+}
 export function recruitPartyAlly(campaign:Campaign,ally:{
- id:string;name:string;profile?:PartyAllyProfile;classId?:NpcClassId
+ id:string;name:string;profile?:PartyAllyProfile;classId?:NpcClassId;membership?:PartyAlly['membership']
 },confirmed:boolean,now=new Date().toISOString()):Campaign{
  const party=campaign.partyAllies??[];
  if(!confirmed)throw Error('A named, DM-confirmed NPC must agree to join the party.');
@@ -66,12 +94,20 @@ export function recruitPartyAlly(campaign:Campaign,ally:{
  if(ally.classId!==undefined&&!NPC_CLASS_IDS.includes(ally.classId))throw Error('Unknown 2024 NPC class.');
  if(ally.classId&&ally.profile!==undefined&&ally.profile!==npcCombatProfile(ally.classId))
   throw Error('NPC class combat kit must match the chosen class.');
+ const membership=ally.membership??(ally.classId?'permanent':'temporary');
+ if(membership==='permanent'&&!ally.classId)throw Error('Permanent companions require a supported class.');
+ const returning=campaign.departedPartyAllies?.find(a=>a.id===ally.id);
+ if(returning){
+  if(returning.name!==ally.name.trim()||returning.profile!==(ally.classId?npcCombatProfile(ally.classId):ally.profile)||party.some(a=>a.id===ally.id))throw Error('Returning companion identity mismatch.');
+  const rejoined={...returning,active:true};
+  return syncPermanentParty({...campaign,partyAllies:[...party,rejoined],departedPartyAllies:campaign.departedPartyAllies!.filter(a=>a.id!==ally.id),updatedAt:now});
+ }
  const profile=ally.classId?npcCombatProfile(ally.classId) as PartyAllyProfile:ally.profile;
  if(!profile||!Object.hasOwn(TACTICAL_PROFILES,profile))throw Error('Unknown NPC combat profile.');
  const maxHp=(TACTICAL_PROFILES as Record<string,{hp:number}>)[profile].hp;
- const candidate={id:ally.id,name:ally.name.trim(),profile,
+ const candidate={id:ally.id,name:ally.name.trim(),profile,membership,
   ...(ally.classId?{classId:ally.classId,level:1,resourceUsed:{}}:{}),
-  xp:0,active:true,currentHp:maxHp,maxHp,joinedAt:now};
+  xp:membership==='permanent'?(campaign.xp??0):0,active:true,currentHp:maxHp,maxHp,joinedAt:now};
  if(!valid(candidate)||!validPartyAllies([...party,candidate]))throw Error('Recruitment requires a unique name, verified NPC profile and an open party slot.');
  // A consented companion is a real, stable world NPC. Preserve an existing
  // character record (including history and relationships); create only if absent.
@@ -80,7 +116,7 @@ export function recruitPartyAlly(campaign:Campaign,ally:{
   name:candidate.name,role:'Party companion',location:campaign.location,
   relationship:'Agreed to travel with the player',notes:[]
  }]});
- return {...campaign,world,partyAllies:[...party,candidate],updatedAt:now};
+ return syncPermanentParty({...campaign,world,partyAllies:[...party,candidate],updatedAt:now});
 }
 export function setPartyAllyActive(campaign:Campaign,id:string,active:boolean):Campaign{
  if(campaign.companionEncounter?.status==='active'||campaign.adventureSession?.status==='encounter')
@@ -88,14 +124,15 @@ export function setPartyAllyActive(campaign:Campaign,id:string,active:boolean):C
  if(!campaign.partyAllies?.some(a=>a.id===id))throw Error('Unknown party member.');
  if(active&&campaign.partyAllies.find(a=>a.id===id)!.currentHp===0)
   throw Error('A defeated ally needs recovery before returning to combat.');
- return {...campaign,partyAllies:campaign.partyAllies.map(a=>a.id===id?{...a,active}:a)};
+ return syncPermanentParty({...campaign,partyAllies:campaign.partyAllies.map(a=>a.id===id?{...a,active}:a)});
 }
 export function dismissPartyAlly(campaign:Campaign,id:string,confirmed:boolean):Campaign{
  if(!confirmed)throw Error('Confirm dismissal.');
  if(campaign.companionEncounter?.status==='active'||campaign.adventureSession?.status==='encounter')
   throw Error('Cannot dismiss allies in combat.');
  if(!campaign.partyAllies?.some(a=>a.id===id))throw Error('Unknown party member.');
- return {...campaign,partyAllies:campaign.partyAllies.filter(a=>a.id!==id)};
+ const departing=campaign.partyAllies.find(a=>a.id===id)!;
+ return {...campaign,partyAllies:campaign.partyAllies.filter(a=>a.id!==id),departedPartyAllies:[...(campaign.departedPartyAllies??[]),{...departing,active:false}]};
 }
 export function updatePartyAllyHp(campaign:Campaign,id:string,hp:number,dmConfirmed:boolean):Campaign{
  if(!dmConfirmed)throw Error('DM confirmation is required for NPC healing or injury.');
@@ -150,6 +187,7 @@ export function advancePartyAlly(campaign:Campaign,id:string,confirmed:boolean,s
  if(campaign.companionEncounter?.status==='active'||campaign.adventureSession?.status==='encounter')
   throw Error('Advance companions outside combat.');
  const ally=campaign.partyAllies?.find(a=>a.id===id);
+ if(ally&&isPermanentCompanion(ally))throw Error('Permanent companion levels follow the player approved level-up.');
  if(!ally?.classId||!ally.level||ally.level>=3)throw Error('NPC class level 1–3 advancement only.');
  if(ally.level===2&&!validNpcSubclass(ally.classId,3,subclassId))throw Error('Choose a level-three subclass matching the NPC class.');
  if(ally.level===1&&subclassId!==undefined)throw Error('Subclasses begin at level three.');
