@@ -40,14 +40,17 @@ jobs:
         run: npm run build
 
   iphone:
-    name: iPhone Chromium Playwright (shard ${{ matrix.shard }}/4)
+    name: iPhone Chromium Playwright (shard ${{ matrix.shard }}/8)
     needs: check
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     strategy:
       fail-fast: false
+      # A few large character playtests can dominate one of four shards.
+      # Use smaller shards while keeping runner concurrency bounded.
+      max-parallel: 4
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -65,10 +68,10 @@ jobs:
         # Hosted Ubuntu image includes Chromium runtime dependencies. Avoid unrelated
         # apt repositories (notably packages.microsoft.com) that can return 403.
         run: npx playwright install chromium
-      # Fully parallel is required: large spec files must distribute by test,
-      # not concentrate 85 class tests in one worker.
+      # Fully parallel distributes tests rather than entire large spec files;
+      # global timeout provides a definite exit instead of unbounded CI runtime.
       - name: Full iPhone-emulated Playwright suite shard
-        run: npm run test:e2e -- --fully-parallel --workers=1 --shard=${{ matrix.shard }}/4
+        run: npm run test:e2e -- --fully-parallel --workers=1 --shard=${{ matrix.shard }}/8 --reporter=line --global-timeout=1800000
       - name: Upload browser evidence
         uses: actions/upload-artifact@v4
         if: always()
