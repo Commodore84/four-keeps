@@ -1961,11 +1961,13 @@ test('Anchamida calendar follows the adventure and opens seasonal holidays witho
   const header=el.closest('header')!;
   const css=getComputedStyle(header);
   const headerRow=header.querySelector(':scope > div')!;
-  return {backdrop:css.backdropFilter,background:css.backgroundImage,
+  return {backdrop:css.backdropFilter,background:css.backgroundImage,backgroundColor:css.backgroundColor,
     fontSize:getComputedStyle(el.querySelector('button')!).fontSize,
     headerRowTop:getComputedStyle(headerRow).top};
  });
- expect(headerStyle.backdrop).toContain('blur(');
+ // The released iPhone shell intentionally uses an opaque ink header.
+ expect(headerStyle.backdrop).toBe('none');
+ expect(headerStyle.backgroundColor).toBe('rgb(25, 27, 32)');
  expect(headerStyle.background).toBe('none');
  expect(headerStyle.fontSize).toBe('11px');
  expect(headerStyle.headerRowTop).toBe('0px');
