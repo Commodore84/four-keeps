@@ -4,17 +4,26 @@
 @tailwind utilities;
 
 :root { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color-scheme: dark; background-color: #191b20; }
-/* Match the app, installed PWA splash, Safari chrome and safe-area backdrop to
-   the same #191b20 ink color. iOS may still draw its own status-bar overlay. */
-/* Four Keeps owns the viewport: do not let iOS Safari rubber-band the whole
-   document and expose empty space behind the app. Long content scrolls only
-   inside the existing bounded main panel. */
+/* The app owns the whole physical screen, including the iPhone home-indicator
+   band. Percentage and dvh heights disagree on iOS and were clipping the
+   bottom of every page. A fixed shell is exactly the visual viewport. */
 html, body, #root {
   background-color: #191b20;
+  margin: 0;
   width: 100%;
   height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
+}
+#root { position: fixed; inset: 0; }
+.four-keeps-screen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background-color: #191b20;
 }
 /* No pull-to-refresh style bounce anywhere in the PWA. Every independent
    scroll container (tabs, dialogs, menus and map panels) stops overscroll at
@@ -231,14 +240,15 @@ four-keeps-home-card-chevron {
   .four-keeps-header-wordmark { font-size: 1.3rem; }
 }
 .four-keeps-home-safe-content {
-  padding-top: calc(max(2rem, env(safe-area-inset-top)) + 3rem);
+  /* Extra clearance under the permanent iPhone status-bar band. */
+  padding-top: calc(max(2.75rem, env(safe-area-inset-top)) + 4.25rem);
 }
 .four-keeps-shared-header button:focus-visible {
   outline: 2px solid #e3c28a;
   outline-offset: 2px;
 }
 @media (max-height: 750px) {
-  .four-keeps-home-safe-content { padding-top: calc(max(2rem, env(safe-area-inset-top)) + 2rem); }
+  .four-keeps-home-safe-content { padding-top: calc(max(2.5rem, env(safe-area-inset-top)) + 3.5rem); }
   .four-keeps-home-safe-content .four-keeps-home-card { min-height: 6rem; }
 }
 
@@ -257,3 +267,52 @@ four-keeps-home-card-chevron {
 /* Shared Help header return release marker; no layout changes. */
 
 /* iPhone character safe-area release marker: no style changes. */
+
+/* iPhone PWA layout: solid status-bar band, opaque header, full bottom reach.
+   The system status area is permanently reserved. Nothing may scroll or blur
+   under it. The sticky app header stays solid. Page content gets enough bottom
+   padding that the last class cards and step buttons clear the home indicator. */
+
+/* Solid mask over the iOS status-bar region (notch / Dynamic Island band). */
+html::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: env(safe-area-inset-top, 0px);
+  background-color: #191b20;
+  z-index: 10000;
+  pointer-events: none;
+}
+
+.four-keeps-shared-header {
+  background-color: #191b20 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  /* Keep sticky header fully opaque while scrolling */
+  box-shadow: 0 1px 0 rgba(196,166,108,.3);
+}
+
+[aria-label="Character creator"] aside[aria-label="Live character summary"] {
+  background-color: #272a2e !important;
+  isolation: isolate;
+  box-shadow: 0 8px 24px rgba(0,0,0,.45), 0 0 0 1px rgba(196,166,108,.35);
+}
+
+/* Page shells fill the screen. Scroll inside the page, not by clipping it.
+   Only the home-indicator inset is reserved — no extra dead zone. */
+[aria-label="Character creator"] [data-creator-scroll] {
+  padding-bottom: max(1.25rem, env(safe-area-inset-bottom, 0px));
+}
+
+[aria-label="Page content"] {
+  overflow-x: hidden;
+  background-color: #191b20;
+}
+
+/* Interior character pages: keep the first content row below the sticky header. */
+[aria-label="Page content"] > .space-y-4 {
+  padding-left: max(0px, env(safe-area-inset-left, 0px));
+  padding-right: max(0px, env(safe-area-inset-right, 0px));
+}

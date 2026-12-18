@@ -94,15 +94,16 @@ export function CharacterCreator({onBeginAdventure,initialCharacterId,initialSte
   const [error,setError]=useState('');
   const [summaryExpanded,setSummaryExpanded]=useState(true);
   const creatorTopRef=useRef<HTMLElement|null>(null);
+  const creatorScrollRef=useRef<HTMLDivElement|null>(null);
   useEffect(()=>{setDrafts(readCharacterDrafts());},[]);
   useEffect(()=>{if(initialCharacterId){setSelected(initialCharacterId);if(initialStep)setDrafts(previous=>previous.map(d=>d.id===initialCharacterId?{...d,step:initialStep}:d));}},[initialCharacterId,initialStep]);
   const draft=drafts.find(item=>item.id===selected);
   useLayoutEffect(()=>{
     if(!draft?.step)return;
-    // Wait for the new builder step to render, then scroll the actual creator into view.
-    // scrollIntoView handles iOS layouts with an independently scrolling app shell.
     const frame=requestAnimationFrame(()=>{
-      creatorTopRef.current?.scrollIntoView({block:'start',behavior:'instant'});
+      const scroller=creatorScrollRef.current;
+      if(scroller)scroller.scrollTo({top:0,behavior:'instant'});
+      else creatorTopRef.current?.scrollIntoView({block:'start',behavior:'instant'});
     });
     return ()=>cancelAnimationFrame(frame);
   },[draft?.id,draft?.step]);
@@ -148,8 +149,9 @@ export function CharacterCreator({onBeginAdventure,initialCharacterId,initialSte
     if(!draft)return;
     update({identity:{...draft.identity,[field]:value}});
   }
-  return <section ref={creatorTopRef} aria-label="Character creator" className="four-keeps-interior-panel space-y-4 rounded-2xl p-4">
-    <div><h3 className="four-keeps-interior-subheading text-2xl">Character Creator</h3><p className="text-sm text-parchment/65">Create characters independently of campaigns. Drafts are saved on this device.</p></div>
+  return <section ref={creatorTopRef} aria-label="Character creator" className="four-keeps-interior-panel flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl">
+    <div className="shrink-0 px-4 pb-3 pt-4"><h3 className="four-keeps-interior-subheading text-2xl">Character Creator</h3><p className="text-sm text-parchment/65">Create characters independently of campaigns. Drafts are saved on this device.</p></div>
+    <div ref={creatorScrollRef} data-creator-scroll className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 pt-3 touch-pan-y">
     {error&&<p role="alert" className="text-amber-200">{error}</p>}
     {!draft?<><button type="button" className="four-keeps-primary-action min-h-11 rounded-lg bg-gold px-4 py-2 font-semibold text-ink" onClick={()=>{const next=createCharacterDraft();persist([next,...drafts]);setSelected(next.id);}}>Create character</button>
       {drafts.length>0&&<div className="space-y-2"><h4 className="four-keeps-interior-subheading border-b border-gold/25 pb-2 text-lg">Saved characters</h4>{drafts.map(item=><div key={item.id} className="four-keeps-character-entry space-y-3 rounded-lg p-3"><div className="flex items-center justify-between gap-2"><button type="button" onClick={()=>{setSelected(item.id);setDeleteDraftId(null)}} className="min-h-11 min-w-0 flex-1 text-left" aria-label={characterDraftDisplayLabel(item)+(reviewErrors(item).length>0?' Resume draft':' Open character')}>
@@ -158,7 +160,7 @@ export function CharacterCreator({onBeginAdventure,initialCharacterId,initialSte
   <span className="mt-1 block text-xs text-gold/90">{reviewErrors(item).length>0?'Resume draft':'Open character'} →</span>
 </button><button type="button" aria-label="Delete character" onClick={()=>setDeleteDraftId(item.id)} className="min-h-11 shrink-0 rounded-lg border border-red-400/50 px-3 py-2 text-sm text-red-200">Delete</button></div>{deleteDraftId===item.id&&<div role="group" aria-label="Confirm character deletion" className="space-y-2 rounded border border-red-400/50 p-3"><p className="text-sm">Permanently delete {item.identity.name||'this character'} from this device? Existing adventures will not be deleted. This cannot be undone.</p><div className="flex gap-2"><button type="button" onClick={()=>deleteDraft(item.id)} className="rounded bg-red-700 px-3 py-2 text-sm text-white">Confirm delete character</button><button type="button" onClick={()=>setDeleteDraftId(null)} className="rounded border border-white/30 px-3 py-2 text-sm">Cancel</button></div></div>}</div>)}</div>}</>:
     <><div className="flex items-center justify-between gap-2"><strong>{draft.identity.name||'Unnamed character'}</strong><button type="button" onClick={()=>setSelected(null)} className="rounded-lg border border-white/25 px-3 py-2 text-sm">All characters</button></div>
-      <aside aria-label="Live character summary" className="sticky top-[calc(max(.5rem,env(safe-area-inset-top))+6rem)] z-20 scroll-mt-[calc(max(.5rem,env(safe-area-inset-top))+6.25rem)] rounded-xl border border-gold/50 bg-panel p-2 shadow-lg">
+      <aside aria-label="Live character summary" className="sticky top-0 z-20 rounded-xl border border-gold/50 bg-panel p-2 shadow-lg">
         {(()=>{const ability=draft.selections.abilities??emptyAbilityDraft();const scores=totalScores(ability);const cls=classSummary(draft.selections.classId??'');const background=resolveBackground(draft.selections,draft.rules.allowCompatibleLegacy);const species=availableSpecies(draft.rules.allowCompatibleLegacy).find(item=>item.id===draft.selections.speciesId);const skills=[...new Set([...(draft.selections.classChoices?.['class-skills']??[]),...(draft.selections.speciesSkill?[draft.selections.speciesSkill]:[]),...(background?.skills??[]).map(skill=>(draft.selections.classChoices?.['class-skills']??[]).includes(skill)||draft.selections.speciesSkill===skill?draft.selections.skillReplacements?.[skill]??skill:skill)])];return <div className="space-y-2">
           <button type="button" aria-expanded={summaryExpanded} onClick={()=>setSummaryExpanded(v=>!v)} className="flex w-full items-center justify-between gap-2 text-left"><strong className="text-sm">{draft.identity.name||'Unnamed character'} · {cls?.name??'Choose class'} 1</strong><span className="text-xs text-gold">{summaryExpanded?'Collapse ▲':'Expand ▼'}</span></button>
           {summaryExpanded&&<><div className="grid grid-cols-6 gap-1">{ABILITIES.map(key=><div key={key} className="min-w-0 rounded border border-white/20 px-0.5 py-1 text-center"><div className="text-[10px] text-parchment/70">{key.toUpperCase()}</div><strong className="block text-sm">{ability.base[key]===undefined?'—':scores[key]}</strong><div className="text-[10px]">{ability.base[key]===undefined?'—':(modifier(scores[key])>=0?'+':'')+modifier(scores[key])}</div></div>)}</div><div className="flex flex-wrap gap-x-3 gap-y-1 text-xs"><span>Proficiency +2</span><span>HP {ability.base.Con===undefined?'—':(cls?.hitDie??8)+modifier(scores.Con)}</span><span>AC {ability.base.Dex===undefined?'—':armorClass(draft.selections.equipment??emptyEquipment(),draft.selections.classId??'',draft.selections.backgroundId??'',scores)}</span><span>Speed {species?species.speed+' ft':'—'}</span></div><p className="text-xs text-parchment/75">Skills: {skills.length?skills.join(', '):'Not selected yet'}</p></>}
@@ -373,5 +375,6 @@ export function CharacterCreator({onBeginAdventure,initialCharacterId,initialSte
       </section>
       <p className="text-xs text-parchment/55">Draft only · not attached to a campaign · cannot enter play until all required choices are valid</p>
     </>}
+    </div>
   </section>;
 }

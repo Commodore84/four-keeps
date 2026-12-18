@@ -8,11 +8,21 @@ let lastCheck = 0;
 let versionNoticeShown = false;
 
 export function refreshAppPreservingSaves(): void {
-  // A new URL ensures iOS web clips request the current HTML rather than
-  // simply redisplaying a suspended document or a stale navigation response.
+  // Force the installed iOS web clip to request a fresh document and assets
+  // instead of redisplaying a suspended page. Preserve local saves: only the
+  // document is replaced; IndexedDB and localStorage are not cleared.
   const url = new URL(window.location.href);
   url.searchParams.set('fk-refresh', String(Date.now()));
-  window.location.replace(url.toString());
+  // Drop any Cache Storage entries for this origin so a prior build cannot win.
+  const navigate = () => { window.location.replace(url.toString()); };
+  if (typeof caches !== 'undefined' && caches.keys) {
+    caches.keys()
+      .then((keys) => Promise.all(keys.map((key) => caches.delete(key))))
+      .catch(() => undefined)
+      .finally(navigate);
+    return;
+  }
+  navigate();
 }
 
 export function startReleaseWatch(): () => void {
