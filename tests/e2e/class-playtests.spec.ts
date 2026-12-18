@@ -1724,13 +1724,17 @@ test('iPhone shop sells ordinary gear with confirmation and persists gold and we
  await shop.getByRole('tab',{name:'Sell'}).click();
  expect(await shop.getByRole('tabpanel',{name:'Sell equipment'}).evaluate(el=>getComputedStyle(el).overflowY)).toBe('auto');
  await expect(page.getByLabel('Message the Dungeon Master')).toHaveCount(0);
- await expect(shop.getByRole('tabpanel',{name:'Sell equipment'}).getByText(/Dagger · Owned 2/)).toBeVisible();
- await shop.getByRole('button',{name:'Sell · 1 GP'}).first().click();
+ const sellPanel=shop.getByRole('tabpanel',{name:'Sell equipment'});
+ // General supplies buy back rope, not weapons: daggers belong at a weaponsmith.
+ await expect(sellPanel.getByText(/Dagger · Owned 2/)).toHaveCount(0);
+ await expect(sellPanel.getByText(/Rope · Owned 1/)).toBeVisible();
+ await shop.getByRole('button',{name:'Sell · 5 SP'}).first().click();
  await expect(shop.getByRole('alertdialog',{name:'Confirm equipment sale'})).toBeVisible();
  await shop.getByRole('button',{name:'Confirm sale'}).click();
- await expect.poll(async()=> (await saved(page)).inventoryLedger.gear.find((x:any)=>x.name==='Dagger')?.quantity).toBe(1);
+ await expect.poll(async()=> (await saved(page)).inventoryLedger.gear.some((x:any)=>x.name==='Rope')).toBe(false);
  await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();
- expect((await saved(page)).inventoryLedger.gear.find((x:any)=>x.name==='Dagger')?.quantity).toBe(1);
+ expect((await saved(page)).inventoryLedger.gear.some((x:any)=>x.name==='Rope')).toBe(false);
+ expect((await saved(page)).inventoryLedger.gear.find((x:any)=>x.name==='Dagger')?.quantity).toBe(2);
 });
 
 test('iPhone equipment changes survive a campaign reload',async({page},testInfo)=>{
