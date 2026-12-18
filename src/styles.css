@@ -232,14 +232,14 @@ four-keeps-home-card-chevron {
 }
 .four-keeps-home-safe-content {
   /* Extra clearance under the permanent iPhone status-bar band. */
-  padding-top: calc(max(2.75rem, env(safe-area-inset-top)) + 3.75rem);
+  padding-top: calc(max(2.75rem, env(safe-area-inset-top)) + 4.25rem);
 }
 .four-keeps-shared-header button:focus-visible {
   outline: 2px solid #e3c28a;
   outline-offset: 2px;
 }
 @media (max-height: 750px) {
-  .four-keeps-home-safe-content { padding-top: calc(max(2.5rem, env(safe-area-inset-top)) + 3rem); }
+  .four-keeps-home-safe-content { padding-top: calc(max(2.5rem, env(safe-area-inset-top)) + 3.5rem); }
   .four-keeps-home-safe-content .four-keeps-home-card { min-height: 6rem; }
 }
 
@@ -293,11 +293,11 @@ html::before {
 
 /* Character creator and page scroller: clear the home indicator fully. */
 [aria-label="Character creator"] {
-  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 8rem);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 10rem);
 }
 
 [aria-label="Page content"] {
-  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 7rem);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 9rem);
   overflow-x: hidden;
   /* Ensure the scroller paints under the status band with solid ink only */
   background-color: #191b20;
@@ -311,16 +311,18 @@ html::before {
 
 /* Temporary visible build stamp so we can confirm the live PWA loaded this version. */
 body::after {
-  content: "v54-bottom-safe";
+  content: "v55-SAFE";
   position: fixed;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 4px);
-  right: 8px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+  left: 50%;
+  transform: translateX(-50%);
   z-index: 99999;
-  font: 600 10px/1 system-ui, sans-serif;
-  color: #c9aa75;
-  background: rgba(25, 27, 32, 0.85);
-  padding: 2px 6px;
-  border-radius: 4px;
+  font: 700 14px/1 system-ui, sans-serif;
+  color: #191b20;
+  background: #c9aa75;
+  padding: 6px 12px;
+  border-radius: 6px;
   pointer-events: none;
-  letter-spacing: .02em;
+  letter-spacing: .05em;
+  box-shadow: 0 2px 8px rgba(0,0,0,.4);
 }
