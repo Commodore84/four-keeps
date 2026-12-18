@@ -258,14 +258,25 @@ four-keeps-home-card-chevron {
 
 /* iPhone character safe-area release marker: no style changes. */
 
-/* Character creator bottom safe area
-   Keep the full step grid (including Future Levels / Playstyle) and draft
-   content clear of the iPhone home indicator. The app shell scrolls only
-   inside the bounded page-content panel, so bottom padding must live on
-   the creator and its parent scroller. */
+/* Character creator iPhone layout: opaque chrome + full-height safe areas.
+   Installed PWAs show content scrolling under a translucent sticky header as
+   blur/smear. Keep the shared header and sticky summary fully opaque so the
+   builder never bleeds through. Bottom padding clears the home indicator. */
+.four-keeps-shared-header {
+  background-color: #191b20 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+[aria-label="Character creator"] aside[aria-label="Live character summary"] {
+  background-color: #272a2e !important;
+  isolation: isolate;
+  box-shadow: 0 8px 24px rgba(0,0,0,.45), 0 0 0 1px rgba(196,166,108,.35);
+}
 [aria-label="Character creator"] {
-  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 2.75rem);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 4rem);
+  min-height: 0;
 }
 [aria-label="Page content"] {
-  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 1.75rem);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 2.5rem);
+  overflow-x: hidden;
 }
