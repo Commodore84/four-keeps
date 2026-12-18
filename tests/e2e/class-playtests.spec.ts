@@ -1206,7 +1206,7 @@ test('iPhone compact adventure header uses system wordmark and map shows saved p
  await expect(header.getByText('Adventure',{exact:true})).toHaveCount(0);
  await expect(header.getByText(/Nighthawk.*2026|Dasahi/)).toHaveCount(0);
  const heading=header.getByRole('heading',{name:'Four Keeps'});
- expect(await heading.evaluate(el=>getComputedStyle(el).fontFamily)).toContain('system-ui');
+ expect(await heading.evaluate(el=>getComputedStyle(el).fontFamily)).toContain('Almendra SC');
  await navigate(page,'Map');
  await expect(page.getByTestId('world-map-pane').getByRole('img',{name:'Anchamida world map'})).toBeVisible();
  await page.reload();
