@@ -308,21 +308,3 @@ html::before {
   padding-left: max(0px, env(safe-area-inset-left, 0px));
   padding-right: max(0px, env(safe-area-inset-right, 0px));
 }
-
-/* Temporary visible build stamp so we can confirm the live PWA loaded this version. */
-body::after {
-  content: "v55-SAFE";
-  position: fixed;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 99999;
-  font: 700 14px/1 system-ui, sans-serif;
-  color: #191b20;
-  background: #c9aa75;
-  padding: 6px 12px;
-  border-radius: 6px;
-  pointer-events: none;
-  letter-spacing: .05em;
-  box-shadow: 0 2px 8px rgba(0,0,0,.4);
-}
