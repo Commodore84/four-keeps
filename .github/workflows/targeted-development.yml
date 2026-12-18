@@ -1,0 +1,31 @@
+name: Targeted development QA
+on:
+  workflow_dispatch:
+    inputs:
+      test_file:
+        description: 'One existing Vitest test file path'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: targeted-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  targeted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Run selected test
+        env:
+          TEST_FILE: ${{ inputs.test_file }}
+        run: |
+          [[ "$TEST_FILE" =~ ^[a-zA-Z0-9_./-]+\.(test|spec)\.[cm]?[jt]sx?$ ]] && [[ "$TEST_FILE" != -* && "$TEST_FILE" != *..* && -f "$TEST_FILE" ]] || { echo "Select an existing test file"; exit 1; }
+          npm test -- "$TEST_FILE"
+      - run: npm run build
+
