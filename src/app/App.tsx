@@ -2494,7 +2494,7 @@ export function App() {
           <button type="button" onClick={refreshAppPreservingSaves} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-parchment active:bg-white/10"><RefreshCw size={19}/>Refresh</button>
         </nav></>}
     </header>}
-    <div className={`mx-auto min-h-dvh w-full max-w-3xl px-5 pb-[max(2rem,env(safe-area-inset-bottom))] ${portalScreen==='home'?'four-keeps-home-safe-content':'pt-4'} ${portalScreen==='home'?'flex flex-col gap-5':'space-y-5'}`}>
+    <div className={`mx-auto min-h-dvh w-full max-w-3xl px-5 ${portalScreen==='characters'?'pb-[calc(max(2rem,env(safe-area-inset-bottom))+5rem)]':'pb-[max(2rem,env(safe-area-inset-bottom))]'} ${portalScreen==='home'?'four-keeps-home-safe-content':'pt-4'} ${portalScreen==='home'?'flex flex-col gap-5':'space-y-5'}`}>
       {portalScreen==='home'&&<header className="flex flex-col items-center gap-2 border-b border-gold/20 pb-4 pt-2">
         <h1 className="flex flex-col items-center gap-2 text-center text-3xl font-semibold text-white">
           <img src="/four-keeps-emblem.svg" alt="" aria-hidden="true" className="h-20 w-20 object-contain"/>
