@@ -224,7 +224,7 @@ export function awardExperience(campaign:Campaign,amount:number,reason:string,aw
  const xp=(campaign.xp??0)+amount;
  if(!Number.isSafeInteger(xp))throw Error('XP exceeds safe range');
  const inferred=(id:string)=>id.startsWith('quest-xp-')?'quest':id.startsWith('classic-encounter-')||id.includes('encounter')?'combat':'legacy';
- const awards=[...(campaign.xpAwards??[]).map(a=>({...a,source:a.source??inferred(a.id),eventId:a.eventId??a.id,timestamp:a.timestamp??campaign.createdAt})),
+ const awards=[...(campaign.xpAwards??[]).map(a=>({...a,source:a.source??inferred(a.id),eventId:a.eventId??a.id})),
   {id:awardId,eventId:awardId,amount,reason:reason.trim().slice(0,180),source:source??inferred(awardId),timestamp:now}];
  const party=syncPermanentParty({...campaign,xp,partyAllies:campaign.partyAllies},campaign.character?.level??1).partyAllies;
  const oldEligible=eligibleLevel(campaign.xp??0),nextEligible=eligibleLevel(xp);

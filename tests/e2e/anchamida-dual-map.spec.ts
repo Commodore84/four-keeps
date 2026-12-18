@@ -67,11 +67,13 @@ test('portrait iPhone displays two 4:3 map panes with region tap-through',async(
  await scrollHost.evaluate(el=>el.scrollTop=el.scrollHeight);
  const bottom=await scrollHost.evaluate(el=>el.scrollTop);
  await page.mouse.move(170,430);
- await page.mouse.wheel(0,1800);
+ if(page.context().browser()?.browserType().name()==='chromium')await page.mouse.wheel(0,1800);
+ else {await scrollHost.evaluate(el=>{(el as HTMLElement).tabIndex=-1;(el as HTMLElement).focus({preventScroll:true})});await page.keyboard.press('PageDown');}
  await expect.poll(()=>scrollHost.evaluate(el=>el.scrollTop)).toBe(bottom);
  expect(await page.evaluate(()=>window.scrollY)).toBe(0);
  await scrollHost.evaluate(el=>el.scrollTop=0);
- await page.mouse.wheel(0,-1800);
+ if(page.context().browser()?.browserType().name()==='chromium')await page.mouse.wheel(0,-1800);
+ else await page.keyboard.press('PageUp');
  expect(await page.evaluate(()=>window.scrollY)).toBe(0);
  // The same bound applies to Adventure, Player, Journal and Settings, not
  // merely to the Map tab. Pages must remain scrollable inside main-content.

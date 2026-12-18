@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {touchInput,mapWheel} from './touchInput';
 
 test.use({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
 
@@ -25,13 +26,13 @@ test('iPhone single-finger drag pans the zoomed map without activating regional 
  await world.scrollIntoViewIfNeeded();
  await world.hover();
  await page.keyboard.down('Control');
- for(let i=0;i<6;i++)await page.mouse.wheel(0,-100);
+ for(let i=0;i<6;i++)await mapWheel(page,world,-100,true);
  await page.keyboard.up('Control');
  await expect.poll(()=>world.locator('.region-discovery-name').count()).toBe(12);
  const before=await page.getByTestId('world-map-camera').getAttribute('style');
  const rect=await world.boundingBox();expect(rect).toBeTruthy();
  const x=rect!.x+rect!.width*.45,y=rect!.y+rect!.height*.56;
- const client=await page.context().newCDPSession(page);
+ const client=await touchInput(page,world);
  await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:1}]});
  for(let i=1;i<=8;i++)await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+i*8,y:y+i*3,id:1}]});
  await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});

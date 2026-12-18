@@ -1,6 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {newCampaign,awardExperience,isCampaign} from './campaign';
-import {recruitPartyAlly,dismissPartyAlly,setPartyAllyActive,syncPermanentParty} from './partyAllies';
+import {recruitPartyAlly,dismissPartyAlly,setPartyAllyActive,syncPermanentParty,advancePartyAlly,updatePartyAllyHp} from './partyAllies';
+import {createBackup,parseBackup} from './backup';
 import {recordAdvancementRest,advancementStatus} from './advancementEligibility';
 
 const base=()=>newCampaign('Unified XP','unified-xp','2026-12-17T00:00:00.000Z');
@@ -69,5 +70,35 @@ describe('V52 unified player-led XP and membership',()=>{
   expect(synced.partyAllies?.[0]).toMatchObject({level:2,partyLevel:2});
   const unsupported=syncPermanentParty({...synced,character:{...synced.character!,level:4}},4);
   expect(unsupported.partyAllies?.[0]).toMatchObject({partyLevel:4,level:2,mechanicsPending:true});
+ });
+ it('retains previously earned class mechanics, resources and injuries through legacy backup hydration',()=>{
+  let c=recruitPartyAlly(base(),{id:'ally-abcde',name:'Tess',classId:'fighter',membership:'temporary'},true);
+  c=advancePartyAlly(c,'ally-abcde',true);
+  c=advancePartyAlly(c,'ally-abcde',true,'champion');
+  c={...c,partyAllies:c.partyAllies!.map(a=>({...a,membership:undefined,resourceUsed:{'Action Surge':1},currentHp:0}))};
+  const restored=parseBackup(JSON.stringify(createBackup(c)));
+  expect(restored.partyAllies![0]).toMatchObject({level:3,partyLevel:1,subclassId:'champion',resourceUsed:{'Action Surge':1},currentHp:0});
+  expect(isCampaign(restored)).toBe(true);
+ });
+ it('rejoins by established identity even if an invitation supplies a fresh ID, preserving defeat and rejecting full parties',()=>{
+  let c=recruitPartyAlly(base(),{id:'ally-abcde',name:'Tess',classId:'fighter'},true);
+  c=updatePartyAllyHp(c,'ally-abcde',0,true);
+  c=dismissPartyAlly(c,'ally-abcde',true);
+  const archived=c;
+  for(let i=0;i<3;i++)c=recruitPartyAlly(c,{id:'ally-'+String(10000+i),name:'Guard '+i,profile:'guard'},true);
+  expect(()=>recruitPartyAlly(c,{id:'ally-fresh',name:'Tess',classId:'fighter'},true)).toThrow('party slot');
+  c=recruitPartyAlly(archived,{id:'ally-fresh',name:'tess',classId:'fighter'},true);
+  expect(c.partyAllies![0]).toMatchObject({id:'ally-abcde',active:false,currentHp:0});
+  expect(c.departedPartyAllies).toEqual([]);
+  expect(isCampaign(c)).toBe(true);
+ });
+ it('catches up supported levels and permits subclass choices only after the player has advanced',()=>{
+  let c=recruitPartyAlly(base(),{id:'ally-abcde',name:'Tess',classId:'fighter'},true);
+  expect(()=>advancePartyAlly(c,'ally-abcde',true)).toThrow('follow the player');
+  c=syncPermanentParty({...c,character:{...c.character!,level:3}});
+  expect(c.partyAllies![0]).toMatchObject({level:2,partyLevel:3,mechanicsPending:true});
+  c=advancePartyAlly(c,'ally-abcde',true,'champion');
+  expect(c.partyAllies![0]).toMatchObject({level:3,partyLevel:3,mechanicsPending:false,subclassId:'champion'});
+  expect(isCampaign(c)).toBe(true);
  });
 });

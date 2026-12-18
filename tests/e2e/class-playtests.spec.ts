@@ -1,4 +1,5 @@
 import {test,expect,type Page} from '@playwright/test';
+import {touchInput} from './touchInput';
 async function navigate(page:Page,tab:'Adventure'|'Player'|'Journal'|'Map'|'Keep'|'Settings'|'Developer'|'Table'){
  const menu=page.getByRole('button',{name:'Open navigation menu'});
  await menu.waitFor({state:'visible',timeout:2500}).catch(()=>{});
@@ -1888,7 +1889,7 @@ async function pinchCombatMap(page:Page,mode:'in'|'out'){
  const x=rect.x+rect.width/2,y=rect.y+rect.height/2;
  const start=mode==='out'?Math.min(110,rect.width/3):34;
  const end=mode==='out'?5:76;
- const client=await page.context().newCDPSession(page);
+ const client=await touchInput(page,camera);
  await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x-start,y},{x:x+start,y}]});
  await page.waitForTimeout(65);
  await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x-end,y},{x:x+end,y}]});
@@ -1949,7 +1950,7 @@ test('iPhone DM warehouse template restores exact original practice combat contr
  await camera.scrollIntoViewIfNeeded();
  const rect=await camera.boundingBox();
  if(!rect)throw Error('Missing map frame');
- const client=await page.context().newCDPSession(page);
+ const client=await touchInput(page,camera);
  const x=rect.x+rect.width/2,y=rect.y+rect.height/2;
  const sizeBeforeDouble=await board.getByRole('gridcell').first().evaluate(el=>el.getBoundingClientRect().width);
  await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
@@ -4825,6 +4826,8 @@ test('iPhone player approves NPC level 2 and 3 and confirms resource recovery',a
  await party.locator('summary').first().click();
  await party.getByLabel('Companion name').fill('Kell');
  await party.getByLabel('Companion class').selectOption('fighter');
+ // Independent advancement is explicitly for temporary companions now.
+ await party.getByLabel('Party membership').selectOption('temporary');
  await party.getByRole('checkbox',{name:/NPC has agreed to join/}).check();
  await party.getByRole('button',{name:'Invite selected character'}).click();
  await expect.poll(async()=> (await saved(page))?.partyAllies?.length).toBe(1);
@@ -4847,6 +4850,15 @@ test('iPhone player approves NPC level 2 and 3 and confirms resource recovery',a
  await ally.getByRole('button',{name:'Confirm rest'}).click();
  await expect.poll(async()=> (await saved(page))?.partyAllies?.[0]?.resourceUsed).toEqual({});
  await page.screenshot({path:'test-results/iphone-npc-level3-resources.png',fullPage:false});
+ await party.getByLabel('Companion name').fill('Mara');
+ await party.getByLabel('Party membership').selectOption('permanent');
+ await party.getByRole('checkbox',{name:/NPC has agreed to join/}).check();
+ await party.getByRole('button',{name:'Invite selected character'}).click();
+ const permanent=party.getByLabel('Companion Mara');
+ await expect(permanent).toContainText('Permanent · Party level 1');
+ await expect(permanent.getByRole('button',{name:'Advance to level 2'})).toHaveCount(0);
+ const snapshot=await saved(page);
+ expect(snapshot.partyAllies[1]).toMatchObject({membership:'permanent',level:1,partyLevel:1,xp:snapshot.xp??0});
 });
 
 

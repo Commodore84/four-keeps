@@ -68,7 +68,11 @@ test('iPhone Adventure separates narration and speech with only player-known NPC
  await page.getByRole('button',{name:'Scroll to top of conversation'}).click();
  await expect.poll(async()=> (await position()).top).toBeLessThan(8);
  await scroll.evaluate(el=>el.scrollTo({top:el.scrollHeight,behavior:'instant'}));
- await page.getByRole('button',{name:/View full conversation history/}).click();
+ await expect.poll(async()=> (await position()).bottom).toBeLessThan(8);
+ // The history control is above the messages. Playwright click scrolls it into
+ // view, destroying the bottom-position precondition on WebKit. Dispatch the
+ // activation without that helper scroll to exercise the existing intent.
+ await page.getByRole('button',{name:/View full conversation history/}).dispatchEvent('click');
  await expect.poll(async()=> (await position()).bottom).toBeLessThan(8);
  await page.screenshot({path:'test-results/iphone-adventure-jump-to-latest.png',fullPage:false});
  // Regression: the model may provide narration-only segments even while a

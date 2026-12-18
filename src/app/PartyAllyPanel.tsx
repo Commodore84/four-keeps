@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import type {Campaign} from '../game/campaign';
-import {recruitPartyAlly,setPartyAllyActive,dismissPartyAlly,updatePartyAllyHp,advancePartyAlly,restorePartyAllyResources,restorePartyAllyShortRest,restoreTravelingCompanions} from '../game/partyAllies';
+import {isPermanentCompanion,recruitPartyAlly,setPartyAllyActive,dismissPartyAlly,updatePartyAllyHp,advancePartyAlly,restorePartyAllyResources,restorePartyAllyShortRest,restoreTravelingCompanions} from '../game/partyAllies';
 import {npcClassResourceCaps} from '../game/npcClassResources';
 import {npcSubclassForClass,type NpcSubclassId} from '../game/npcSubclasses';
 import {proposePartyPractice} from '../game/partyPracticeEncounter';
@@ -16,6 +16,7 @@ export function PartyAllyPanel({campaign,saving,onChange}:{
  const [name,setName]=useState('');
  const [npcClass,setNpcClass]=useState<NpcClassId>('fighter');
  const [confirmed,setConfirmed]=useState(false);
+ const [membership,setMembership]=useState<'permanent'|'temporary'|'escort'|'hireling'|'summon'>('permanent');
  const [feedback,setFeedback]=useState('');
  const [working,setWorking]=useState(false);
  const [healConfirm,setHealConfirm]=useState('');
@@ -61,6 +62,7 @@ export function PartyAllyPanel({campaign,saving,onChange}:{
    <p className="text-xs text-parchment/70">You choose which individual characters to invite. The DM establishes whether they are willing; nobody joins automatically. All twelve 2024 classes have level 1–3 NPC progression with selected class abilities, resources and spell actions. Full spell lists and subclasses are still incomplete.</p>
    {party.map(ally=><div key={ally.id} className="rounded-lg border border-white/15 p-2 space-y-2" aria-label={'Companion '+ally.name}>
     <div className="flex justify-between gap-2"><strong>{ally.name}</strong><span>{ally.classId?NPC_CLASS_KITS[ally.classId].label+' · Lv '+(ally.level??1):ally.profile} · HP {ally.currentHp}/{ally.maxHp}</span></div>
+    <p className="text-xs text-parchment/70">{isPermanentCompanion(ally)?`Permanent · Party level ${ally.partyLevel??campaign.character?.level??1} · ${ally.xp??campaign.xp??0} XP`:`${ally.membership??'temporary'} · Independent advancement`}{ally.mechanicsPending?' · Combat kit limited to verified mechanics':''}</p>
     {ally.classId&&ally.level&&<p className="text-xs text-parchment/70">
      Resources used: {Object.entries(npcClassResourceCaps(ally.classId,ally.level)).map(([key,maximum])=>
       key+' '+(ally.resourceUsed?.[key as keyof typeof ally.resourceUsed]??0)+'/'+maximum).join(' · ')||'None'}
@@ -71,8 +73,8 @@ export function PartyAllyPanel({campaign,saving,onChange}:{
      <button type="button" className="text-xs text-gold underline" disabled={saving||working||unavailable}
       onClick={()=>void apply(()=>dismissPartyAlly(campaign,ally.id,true),'Dismissed '+ally.name)}>Dismiss</button>
      {ally.subclassId&&<span className="text-xs">Subclass: {npcSubclassForClass(ally.classId!)[0]?.label} — {npcSubclassForClass(ally.classId!)[0]?.automated.length??0} verified feature(s); remaining effects require DM adjudication</span>}
-     {ally.classId&&ally.level&&ally.level<3&&<button type="button" className="text-xs text-gold underline"
-      disabled={saving||working||unavailable} onClick={()=>{setSubclassChoice('');setAdvanceConfirm(ally.id)}}>Advance to level {ally.level+1}</button>}
+     {ally.classId&&ally.level&&ally.level<3&&(!isPermanentCompanion(ally)||(ally.level===2&&(campaign.character?.level??1)>=3))&&<button type="button" className="text-xs text-gold underline"
+      disabled={saving||working||unavailable} onClick={()=>{setSubclassChoice('');setAdvanceConfirm(ally.id)}}>{isPermanentCompanion(ally)?'Choose level 3 subclass':'Advance to level '+(ally.level+1)}</button>}
      {ally.classId&&<button type="button" className="text-xs text-gold underline"
       disabled={saving||working||unavailable} onClick={()=>setRestConfirm(ally.id)}>Restore class resources after long rest</button>}
      {ally.classId&&<button type="button" className="text-xs text-gold underline"
@@ -81,7 +83,7 @@ export function PartyAllyPanel({campaign,saving,onChange}:{
       onClick={()=>setHealConfirm(ally.id)}>DM-confirmed HP recovery</button>
     </div>
     {advanceConfirm===ally.id&&<div className="flex items-center gap-2 text-xs">
-     <span>DM confirms {ally.name} earned level {(ally.level??1)+1}? Class advancement remains partially implemented.</span>
+     <span>{isPermanentCompanion(ally)?`Choose ${ally.name}'s subclass for their earned party level.`:`DM confirms ${ally.name} earned level ${(ally.level??1)+1}?`} Class advancement remains partially implemented.</span>
      {ally.level===2&&ally.classId&&<label>Subclass <select aria-label="Companion subclass" value={subclassChoice} onChange={e=>setSubclassChoice(e.target.value as NpcSubclassId)}><option value="">Choose subclass</option>{npcSubclassForClass(ally.classId).map(s=><option key={s.id} value={s.id}>{s.label}</option>)}</select></label>}
      <button type="button" disabled={saving||working||(ally.level===2&&!subclassChoice)} onClick={()=>{setAdvanceConfirm('');void apply(()=>advancePartyAlly(campaign,ally.id,true,subclassChoice||undefined),'Advanced NPC companion')}}>Confirm level</button>
      <button type="button" onClick={()=>setAdvanceConfirm('')}>Cancel</button>
@@ -135,13 +137,18 @@ export function PartyAllyPanel({campaign,saving,onChange}:{
       {NPC_CLASS_IDS.map(id=><option key={id} value={id}>{NPC_CLASS_KITS[id].label} · {NPC_CLASS_KITS[id].role}</option>)}
      </select>
     </label>
+    <label className="block">Party membership
+     <select aria-label="Party membership" className="mt-1 w-full rounded border border-white/20 bg-ink p-2 text-base" value={membership} onChange={e=>{setMembership(e.target.value as typeof membership);setConfirmed(false)}}>
+      <option value="permanent">Permanent — shares player XP and level</option><option value="temporary">Temporary — independent</option><option value="escort">Escort</option><option value="hireling">Hireling</option><option value="summon">Summon</option>
+     </select>
+    </label>
     <p className="text-xs text-parchment/65">Level 1 combat kit: AC {NPC_CLASS_KITS[npcClass].ac}, HP {NPC_CLASS_KITS[npcClass].hp},
      {' '+NPC_CLASS_KITS[npcClass].weapons.map(w=>w.name).join(' / ')}.
      Not yet automated: {NPC_CLASS_KITS[npcClass].unimplemented.join(', ')}.</p>
     <label className="flex items-center gap-2"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>The NPC has agreed to join, as confirmed by the DM</label>
     <button type="button" className="rounded-lg border border-gold/50 px-3 py-2 text-gold disabled:opacity-40"
      disabled={saving||working||unavailable||!confirmed||name.trim().length<2}
-     onClick={()=>void apply(()=>recruitPartyAlly(campaign,{id:'ally-'+crypto.randomUUID().replaceAll('-','').slice(0,10),name,classId:npcClass},confirmed),
+     onClick={()=>void apply(()=>recruitPartyAlly(campaign,{id:'ally-'+crypto.randomUUID().replaceAll('-','').slice(0,10),name,classId:npcClass,membership},confirmed),
       'Recruited '+name).then(ok=>{if(ok){setName('');setConfirmed(false)}})}>Invite selected character</button>
    </div>}
    {unavailable&&<p className="text-xs text-amber-200">Party composition is locked during an encounter.</p>}

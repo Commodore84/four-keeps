@@ -2,6 +2,7 @@ import {describe,it,expect} from 'vitest';
 import {newCampaign,awardExperience,isCampaign} from './campaign';
 import {recordAdvancementRest,advancementStatus} from './advancementEligibility';
 import {restedLevelUpIssues,applyRestedLevelUp} from './restedLevelUp';
+import {recruitPartyAlly} from './partyAllies';
 import {createBackup,parseBackup} from './backup';
 import type {Campaign} from './campaign';
 function imported(level=1,xp=300):Campaign{
@@ -14,13 +15,14 @@ const choice={hpGain:5,confirm:true};
 function rested(c:Campaign,minute=480){return recordAdvancementRest({...c,elapsedMinutes:minute,lastLongRestCompletedAt:minute},minute);}
 describe('V47 Run 3 safe long rest advancement',()=>{
  it('cannot advance before safe rest, then applies only one earned level and round trips a backup',()=>{
-  const c=imported(1,900);
+  const c=recruitPartyAlly(imported(1,900),{id:'ally-abcde',name:'Tess',classId:'fighter'},true);
   expect(restedLevelUpIssues(c,choice).join(' ')).toContain('safe Long Rest');
   expect(()=>applyRestedLevelUp(c,choice)).toThrow();
   const ready=rested(c);
   expect(advancementStatus(ready).rested).toBe(true);
   const next=applyRestedLevelUp(ready,choice);
   expect(next.character!.level).toBe(2);
+  expect(next.partyAllies![0]).toMatchObject({level:2,partyLevel:2,xp:900});
   expect(next.xp).toBe(900);
   expect(c.character!.level).toBe(1);
   expect(JSON.parse(JSON.stringify(next)).character.level).toBe(2);

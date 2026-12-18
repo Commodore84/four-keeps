@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {mapWheel} from './touchInput';
 
 test.use({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
 
@@ -34,10 +35,10 @@ test('region markers toggle and zoom labels without changing region hit areas',a
  await toggle.click();
  await world.scrollIntoViewIfNeeded();
  await world.hover();
- for(let i=0;i<5;i++)await page.mouse.wheel(0,-80);
+ for(let i=0;i<5;i++)await mapWheel(page,world,-80);
  // Ctrl+wheel is the existing desktop/trackpad camera control.
  await page.keyboard.down('Control');
- for(let i=0;i<5;i++)await page.mouse.wheel(0,-90);
+ for(let i=0;i<5;i++)await mapWheel(page,world,-90,true);
  await page.keyboard.up('Control');
  await expect(world.locator('.region-discovery-name')).toHaveCount(12);
  await expect(world.locator('.region-discovery-name').first()).toContainText('Frostmere Highlands');
