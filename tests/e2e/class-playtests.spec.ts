@@ -25,7 +25,7 @@ test('iPhone personal ambitions refine existing magic picks and provide a revers
  await expect(creator.getByLabel('Starting equipment')).toBeVisible();
  await creator.getByRole('button',{name:/9\. Review/}).click();
  await expect(preview).toBeVisible();
- await page.getByRole('button',{name:/Home/}).click();
+ await returnToHome(page);
  await page.getByRole('button',{name:'Campaigns',exact:true}).click();
  await page.getByRole('button',{name:'Continue Adventure'}).click();
  const after=await saved(page);
@@ -42,6 +42,13 @@ test('iPhone personal ambitions refine existing magic picks and provide a revers
  expect((await saved(page)).inventoryLedger).toEqual(original.inventoryLedger);
 });
 
+async function returnToHome(page:Page){
+ const menu=page.getByRole('button',{name:'Open navigation menu'});
+ await expect(menu).toBeVisible();
+ if(await menu.getAttribute('aria-expanded')!=='true')await menu.click();
+ await page.getByRole('navigation',{name:'Primary navigation'}).getByRole('button',{name:'Home',exact:true}).click();
+ await expect(page.getByLabel('Four Keeps landing page')).toBeVisible();
+}
 async function openDevelopment(page:Page){
  await navigate(page,'Settings');
  await navigate(page,'Developer');
@@ -113,7 +120,7 @@ async function createAndImport(page:Page,id:ClassId,withLucky=false,withSkilled=
   for(const name of ['Alarm','Burning Hands','Charm Person','Magic Missile'])await creator.getByRole('checkbox',{name:word(name)}).last().check();
  }
  await creator.getByRole('button',{name:'Continue to identity'}).click();await creator.getByLabel('name *',{exact:true}).fill(id+' Hero');await creator.getByRole('button',{name:'Continue to future levels'}).click();await creator.getByRole('button',{name:'Continue to playstyle & ambitions'}).click();await creator.getByRole('button',{name:'Continue to review'}).click();await expect(creator.getByLabel('Character review')).toBeVisible();
- await page.getByRole('button',{name:/Home/}).click();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'New Adventure'}).click();const value=await page.getByLabel('Starting character').getByRole('option',{name:new RegExp(id+' Hero')}).getAttribute('value');await page.getByLabel('Starting character').selectOption(value!);await page.getByRole('button',{name:'Begin Adventure',exact:true}).click();
+ await returnToHome(page);await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'New Adventure'}).click();const value=await page.getByLabel('Starting character').getByRole('option',{name:new RegExp(id+' Hero')}).getAttribute('value');await page.getByLabel('Starting character').selectOption(value!);await page.getByRole('button',{name:'Begin Adventure',exact:true}).click();
  await expect.poll(async()=> (await saved(page))?.characterIdentity?.classId).toBe(id);
 }
 async function saved(page:Page){return page.evaluate(async()=>{const db=await new Promise<IDBDatabase>((resolve,reject)=>{const r=indexedDB.open('four-keeps-local',1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});return new Promise<any>(resolve=>{const r=db.transaction('campaigns','readonly').objectStore('campaigns').getAll();r.onsuccess=()=>{db.close();resolve(r.result[0]);};});});}
