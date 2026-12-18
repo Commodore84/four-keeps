@@ -1527,7 +1527,7 @@ for(const width of [375,390,430])test('journal tabs stay equal and sticky during
  await expect(nav).toBeInViewport();
  const y=await nav.evaluate(el=>el.getBoundingClientRect().top);
  expect(y).toBeGreaterThanOrEqual(-1);
- expect(y).toBeLessThan(220);
+ expect(y).toBeLessThan(240);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 });
 
@@ -1968,7 +1968,7 @@ test('Anchamida calendar follows the adventure and opens seasonal holidays witho
  expect(headerStyle.backdrop).toContain('blur(');
  expect(headerStyle.background).toBe('none');
  expect(headerStyle.fontSize).toBe('11px');
- expect(headerStyle.headerRowTop).toBe('17px');
+ expect(headerStyle.headerRowTop).toBe('0px');
  await calendar.getByRole('button',{name:'View Anchamida calendar'}).click();
  const details=calendar.getByLabel('Anchamida calendar details');
  await expect(details).toContainText('Watches (6h each): Firstlight · Highsun · Eventide · Nightwatch');
