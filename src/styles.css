@@ -293,11 +293,11 @@ html::before {
 
 /* Character creator and page scroller: clear the home indicator fully. */
 [aria-label="Character creator"] {
-  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 6rem);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 8rem);
 }
 
 [aria-label="Page content"] {
-  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 5rem);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 7rem);
   overflow-x: hidden;
   /* Ensure the scroller paints under the status band with solid ink only */
   background-color: #191b20;
@@ -307,4 +307,20 @@ html::before {
 [aria-label="Page content"] > .space-y-4 {
   padding-left: max(0px, env(safe-area-inset-left, 0px));
   padding-right: max(0px, env(safe-area-inset-right, 0px));
+}
+
+/* Temporary visible build stamp so we can confirm the live PWA loaded this version. */
+body::after {
+  content: "v54-bottom-safe";
+  position: fixed;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 4px);
+  right: 8px;
+  z-index: 99999;
+  font: 600 10px/1 system-ui, sans-serif;
+  color: #c9aa75;
+  background: rgba(25, 27, 32, 0.85);
+  padding: 2px 6px;
+  border-radius: 4px;
+  pointer-events: none;
+  letter-spacing: .02em;
 }
