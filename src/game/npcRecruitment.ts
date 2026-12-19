@@ -28,7 +28,7 @@ export function acceptNpcInvitation(campaign:Campaign,offerId:string,confirmed:b
  const offer=campaign.pendingNpcInvitation;
  if(!confirmed||!offer||offer.offerId!==offerId||!validNpcInvitation(offer))
   throw Error('The player must explicitly invite the DM-confirmed character.');
- const id='ally-'+crypto.randomUUID().replaceAll('-','').slice(0,10);
+ const id=campaign.departedPartyAllies?.find(a=>a.name.toLowerCase()===offer.name.toLowerCase())?.id??'ally-'+crypto.randomUUID().replaceAll('-','').slice(0,10);
  const joined=recruitPartyAlly(campaign,{id,name:offer.name,classId:offer.classId},true,now);
  return {...joined,pendingNpcInvitation:undefined,journal:[...joined.journal,{
   id:'npc-join-'+id,kind:'dm',createdAt:now,text:offer.name+' agrees to travel with you and joins your party.'+(offer.reason?' '+offer.reason:'')

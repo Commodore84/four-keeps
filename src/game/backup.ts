@@ -1,5 +1,6 @@
 import {hydratePlayerState} from './playerState';
 import { isCampaign, type Campaign } from './campaign';
+import {syncPermanentParty} from './partyAllies';
 
 export interface CampaignBackup {
   format: 'four-keeps-campaign';
@@ -20,5 +21,5 @@ export function parseBackup(text: string): Campaign {
     throw new Error('Unsupported or invalid Four Keeps backup.');
   }
   if (text.length > 5_000_000) throw new Error('Backup is too large.');
-  return hydratePlayerState(backup.campaign);
+  return syncPermanentParty(hydratePlayerState(backup.campaign));
 }

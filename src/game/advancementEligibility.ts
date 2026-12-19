@@ -1,5 +1,6 @@
 import type {Campaign} from './campaign';
 import {xpThresholds} from './campaign';
+import {isPermanentCompanion} from './partyAllies';
 /** Earned levels never mutate mechanics or apply advancement. */
 export function eligibleLevel(xp:number):number{
  if(!Number.isSafeInteger(xp)||xp<0)return 1;
@@ -10,15 +11,15 @@ export function advancementStatus(c:Campaign){
  const level=c.character?.level??1, target=eligibleLevel(c.xp??0);
  return {level,target,eligible:target>level,rested:target>level&&(c.advancementRest?.playerLevel??0)>level,
   allies:(c.partyAllies??[]).filter(a=>a.classId).map(a=>({
-   id:a.id,name:a.name,level:a.level??1,target:eligibleLevel(a.xp??0),
-   rested:eligibleLevel(a.xp??0)>(a.level??1)&&!!c.advancementRest?.allyIds.includes(a.id)
+   id:a.id,name:a.name,level:isPermanentCompanion(a)?(a.partyLevel??c.character?.level??1):(a.level??1),target:isPermanentCompanion(a)?target:eligibleLevel(a.xp??0),
+   rested:isPermanentCompanion(a)?!!c.advancementRest?.playerLevel&&c.advancementRest.playerLevel>level:!!c.advancementRest?.allyIds.includes(a.id)
   }))};
 }
 export function recordAdvancementRest(c:Campaign,minutes:number):Campaign{
  if(!Number.isSafeInteger(minutes)||minutes<0)throw Error('Invalid rest clock');
  const level=c.character?.level??1,target=eligibleLevel(c.xp??0);
  const next={...c,advancementRest:{completedAt:minutes,playerLevel:target,
-  allyIds:(c.partyAllies??[]).filter(a=>a.active&&a.classId&&eligibleLevel(a.xp??0)>(a.level??1)).map(a=>a.id)}};
+  allyIds:(c.partyAllies??[]).filter(a=>a.active&&a.classId&&isPermanentCompanion(a)&&target>level).map(a=>a.id)}};
  if(target<=level||c.advancementRest?.playerLevel===target)return next;
  return {...next,journal:[...next.journal,{id:crypto.randomUUID(),kind:'dm' as const,createdAt:new Date().toISOString(),
   text:'Your safe long rest is complete. You are now eligible to review level '+(level+1)+' advancement. Your abilities will change only after confirmation.'}]};

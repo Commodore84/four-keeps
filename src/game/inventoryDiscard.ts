@@ -2,7 +2,7 @@ import type {Campaign} from './campaign';
 import {ITEM_BY_ID} from './creationEquipment';
 import {forgetSoldMagicEquipment} from './magicEquipment';
 
-export function discardInventoryItem(campaign:Campaign,name:string,quantity:number,expectedQuantity:number):Campaign {
+export function discardInventoryItem(campaign:Campaign,name:string,quantity:number,expectedQuantity:number,reason?:string):Campaign {
  if(!campaign.characterIdentity||campaign.companionEncounter?.status==='active'||campaign.combat&&campaign.combat.status!=='completed')
   throw Error('Discard equipment outside combat.');
  const ledger=campaign.inventoryLedger;
@@ -22,5 +22,5 @@ export function discardInventoryItem(campaign:Campaign,name:string,quantity:numb
  const equipment=campaign.equipment&&supply?{...campaign.equipment,[supply]:remaining}:campaign.equipment;
  const magicEquipment=forgetSoldMagicEquipment(campaign,name,remaining);
  const now=new Date().toISOString();
- return {...campaign,inventoryLedger:{...ledger,gear},encounterLoadout,equipment,magicEquipment,updatedAt:now,journal:[...campaign.journal,{id:crypto.randomUUID(),kind:'system',createdAt:now,text:'Discarded '+quantity+' × '+name+'.'}]};
+ return {...campaign,inventoryLedger:{...ledger,gear},encounterLoadout,equipment,magicEquipment,updatedAt:now,journal:[...campaign.journal,{id:crypto.randomUUID(),kind:'system',createdAt:now,text:reason?reason+': '+quantity+' × '+name+'.':'Discarded '+quantity+' × '+name+'.'}]};
 }

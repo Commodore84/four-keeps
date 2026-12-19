@@ -1,6 +1,7 @@
 import type {Campaign} from './campaign';
 import {TACTICAL_PROFILES,distanceFeet} from './combatScenario';
-import {npcClassResourceCaps} from './npcClassResources';
+import {companionWeapons} from './companionInventory';
+import {npcClassResourceCaps,npcAttackCount} from './npcClassResources';
 import {combatReadyCompanions,travelingCompanions} from './partyAdventure';
 
 /** Read-only facts that help the DM choose independently, not preset player orders.
@@ -19,7 +20,7 @@ export function npcDecisionBrief(campaign:Campaign){
  const sameSide=sides.filter(([otherId,other])=>
   otherId!==id&&other.hp>0&&other.faction===actor.faction);
  const threats=sides.filter(([,other])=>other.hp>0&&other.faction!==actor.faction);
- const usable=source.profile in TACTICAL_PROFILES?TACTICAL_PROFILES[source.profile].weapons:[];
+ const usable=source.profile in TACTICAL_PROFILES?companionWeapons(companion,TACTICAL_PROFILES[source.profile].weapons):[];
  const resource=phase.actors[id];
  const movementLeft=Math.max(0,actor.speedFeet+actor.dashFeet-actor.movementSpentFeet);
  const spells=resource?.spellUses?Object.fromEntries(Object.entries(resource.spellUses)
@@ -28,6 +29,8 @@ export function npcDecisionBrief(campaign:Campaign){
   npcClassResourceCaps(companion.classId,companion.level):undefined;
  const classResources=caps?Object.fromEntries(Object.entries(caps).map(([name,maximum])=>
   [name,{remaining:Math.max(0,maximum-Number(resource?.classUsed?.[name]??0)),maximum}])):undefined;
+ const attackLimit=source.profile==='scout'||source.profile==='brown-bear'?2:npcAttackCount(companion?.classId,companion?.level??1);
+ const attackRemaining=actor.actionUsed&&!resource?.npcExtraAttackAvailable?0:Math.max(0,attackLimit-(resource?.attacksThisTurn??0));
  const coverPosition=(other:typeof actor)=>({x:other.x,y:other.y});
  return {
   actorId:id,actorName:companion?.name??source.label,side:actor.faction??source.side,
@@ -40,7 +43,7 @@ export function npcDecisionBrief(campaign:Campaign){
   }}:{}),
   currentHp:actor.hp,maxHp:actor.maxHp,
   conditions:actor.conditions,
-  actionAvailable:!actor.actionUsed,bonusActionAvailable:!actor.bonusActionUsed,
+  actionAvailable:!actor.actionUsed,attacksRemaining:attackRemaining,bonusActionAvailable:!actor.bonusActionUsed,
   reactionAvailable:!actor.reactionUsed,movementLeftFeet:movementLeft,
   ammunitionRemaining:resource?.ammunition??null,
   ...(spells?{spellUses:spells}:{}),

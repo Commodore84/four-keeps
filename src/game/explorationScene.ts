@@ -754,13 +754,27 @@ export function applyDmSceneAction(campaign:Campaign,action:unknown,now=new Date
   throw Error('Invalid DM scene declaration.');
  if(a.templateId!==undefined&&a.battlefield!==undefined)throw Error('Choose one authoritative map source.');
  if(a.templateId!==undefined&&(!isTemplate(compact(a.templateId))))throw Error('Unknown scene template.');
- const matching=before?.id===a.id&&before.location===campaign.location?before:undefined;
+ const archive=campaign.explorationSceneArchive??[];
+ const currentMatches=before?.id===a.id&&before.location===campaign.location;
+ const matching=currentMatches?before:archive.find(scene=>scene.id===a.id&&scene.location===campaign.location);
+ const switching=!currentMatches;
+ if(switching&&(campaign.pendingCheck||campaign.pendingSceneCheck||campaign.pendingTrapSave))throw Error('Resolve the pending check or trap before changing scenes.');
+ const updatedArchive=switching?
+  [...archive.filter(scene=>scene!==matching),...(before?[{...before,visible:false}]:[])]:archive;
+ if(updatedArchive.length>500)throw Error('Saved scene limit reached. No previous scene was removed.');
+ const archiveState=updatedArchive.length||campaign.explorationSceneArchive?{explorationSceneArchive:updatedArchive}:{};
+
  if(matching){
   if(a.templateId!==undefined&&matching.templateId!==a.templateId)throw Error('Cannot replace a saved scene template.');
   if(a.battlefield!==undefined)throw Error('Cannot silently replace existing scene geometry.');
   if(a.features!==undefined)throw Error('Cannot rewrite discovered features on a saved scene.');
   if(a.npcs!==undefined)throw Error('Cannot reset NPC placements on a saved scene.');
-  return {...campaign,explorationScene:{...matching,title:a.title.trim(),visible:true,updatedAt:now}};
+  // Restore saved features and geometry. Traveling allies are placed from the
+  // current party, not a stale scene snapshot; fixed NPC helpers remain local.
+  const partyNames=new Set([...(campaign.partyAllies??[]),...(campaign.departedPartyAllies??[])].map(ally=>ally.name.toLowerCase()));
+  const localNpcs=(matching.npcs??[]).filter(n=>!partyNames.has(npcKnown(campaign,n.npcId)?.name.toLowerCase()??'')||matching.features?.some(f=>f.helperNpcId===n.npcId)).map(n=>({...n}));
+  const npcs=switching?sceneTravelingCompanions(campaign,matching.battlefield,matching.playerPosition,localNpcs,matching.features):matching.npcs;
+  return {...campaign,...archiveState,explorationScene:{...matching,title:a.title.trim(),visible:true,updatedAt:now,...(npcs?.length?{npcs}:{npcs:undefined})}};
  }
  let battlefield:Battlefield,playerPosition:BattlefieldPoint,seed:string|undefined;
  if(typeof a.templateId==='string'){
@@ -790,7 +804,7 @@ export function applyDmSceneAction(campaign:Campaign,action:unknown,now=new Date
  }
  for(const feature of features??[])if(feature.helperNpcId&&!npcs?.some(n=>n.npcId===feature.helperNpcId))
   throw Error('A dynamic helper must reference an established mapped NPC.');
- return {...campaign,explorationScene:{id:a.id,title:a.title.trim(),location:campaign.location,
+ return {...campaign,...archiveState,explorationScene:{id:a.id,title:a.title.trim(),location:campaign.location,
   visible:true,battlefield,playerPosition,updatedAt:now,
   ...(features?{features}:{}),...(travelingNpcs.length?{npcs:travelingNpcs}:{}),...(typeof a.templateId==='string'?{templateId:a.templateId as SoloEncounterId,seed}:{})}};
 }

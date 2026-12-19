@@ -20,6 +20,35 @@ function setup(output:any){
   output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({...output,narrationSegments:output.narrationSegments??[{kind:'narration',text:output.narration}]})}]}]})}));
  vi.stubGlobal('fetch',fetch);return fetch;
 }
+it('forwards an intentional narrative nomination only with an established open thread and matching resolution evidence',async()=>{
+ const thread={id:'missing-ledger',title:'Missing ledger',summary:'Recover the evidence',status:'open'};
+ const narrativeXp={category:'discovery',threadId:thread.id,consequenceId:'ledger-found'};
+ const threadActions=[{type:'consequence',id:'ledger-found',threadId:thread.id,subjectKind:'place',subjectId:'harbor',detail:'Ledger recovered'},
+  {type:'resolve',id:thread.id}];
+ const state={...gameState,campaignThreads:{threads:[thread],consequences:[]}};
+ setup({narration:'The ledger is recovered.',narrativeXp,threadActions});
+ const direct=response();await handler(req('I recover the hidden ledger.',state),direct);
+ expect(direct.body.narrativeXp).toEqual(narrativeXp);
+ const missing=response();await handler(req('I recover it.',gameState),missing);
+ expect(missing.body.narrativeXp).toBeNull();
+ setup({narration:'You look around.',narrativeXp,threadActions:[]});
+ const routine=response();await handler(req('I look around.',state),routine);
+ expect(routine.body.narrativeXp).toBeNull();
+ setup({narration:'The ledger is recovered.',narrativeXp:{...narrativeXp,amount:900},threadActions});
+ const arbitrary=response();await handler(req('I recover it.',state),arbitrary);
+ expect(arbitrary.body.narrativeXp).toBeNull();
+ setup({narration:'Search carefully.',checkRequest:{skill:'Investigation',difficulty:'moderate',mode:'normal',reason:'Find evidence'}});
+ const issued=response();await handler(req('I search for evidence.',state),issued);
+ expect(issued.body.checkRequest.token).toBeTruthy();
+ setup({narration:'The investigation is resolved.',narrativeXp,threadActions});
+ const resolved=async(dice:number[])=>{
+  const r=response();const request=req('',state);
+  await handler({...request,body:{...request.body,checkToken:issued.body.checkRequest.token,dice}},r);
+  expect(r.code).toBe(200);return r.body;
+ };
+ expect((await resolved([20])).narrativeXp).toEqual(narrativeXp);
+ expect((await resolved([1])).narrativeXp).toBeNull();
+});
 it('sends the saved scene to the DM and allows an explicit move only with player movement intent',async()=>{
  const fetch=setup({narration:'The shelves come into view.',sceneAction:{type:'move',id:'hidden-cellar',x:2,y:2}});
  const r=response();
@@ -40,6 +69,30 @@ it('returns scene feature discovery attached to the existing sealed skill check 
  expect(result.body.checkRequest.skill).toBe('Investigation');
  expect(result.body.checkRequest.sceneCheck).toEqual({sceneId:'hidden-cellar',featureId:'ledger',goal:'discover'});
  expect(result.body.checkRequest.token).toMatch(/.+/);
+});
+it('seals a meaningful scene XP nomination and returns it only on verified success',async()=>{
+ const checkRequest={skill:'Investigation',difficulty:'moderate',mode:'normal',meaningfulSceneXp:true,
+  reason:'Find evidence',sceneCheck:{sceneId:'hidden-cellar',featureId:'ledger',goal:'discover'}};
+ setup({narration:'Look carefully.',checkRequest});
+ const issued=response();
+ await handler(req('I search the desk for evidence.'),issued);
+ expect(issued.body.checkRequest.token).toBeTruthy();
+ setup({narration:'The evidence is resolved.'});
+ const resolved=async(dice:number[])=>{
+  const r=response();const request=req('');
+  await handler({...request,body:{...request.body,checkToken:issued.body.checkRequest.token,dice}},r);
+  expect(r.code).toBe(200);return r.body.checkResult;
+ };
+ expect(await resolved([20])).toMatchObject({success:true,sceneXp:checkRequest.sceneCheck});
+ expect(await resolved([1])).toMatchObject({success:false});
+ expect((await resolved([1])).sceneXp).toBeUndefined();
+ setup({narration:'Look around.',checkRequest:{...checkRequest,sceneCheck:undefined}});
+ const ordinary=response();
+ await handler(req('I look around.'),ordinary);
+ setup({narration:'You look around.'});
+ const r=response();const request=req('');
+ await handler({...request,body:{...request.body,checkToken:ordinary.body.checkRequest.token,dice:[20]}},r);
+ expect(r.body.checkResult.sceneXp).toBeUndefined();
 });
 it('rejects a mismatched scene DC and forged feature binding without offering a roll',async()=>{
  setup({narration:'The clue might be here.',checkRequest:{skill:'Investigation',difficulty:'easy',mode:'normal',
@@ -304,4 +357,26 @@ it('accepts a concrete rat attack and the physical scene in the same DM turn',as
  expect(result.code).toBe(200);
  expect(result.body.combatStart).toMatchObject({enemyName:'Giant rat',templateId:'warehouse-vermin'});
  expect(result.body.sceneAction).toMatchObject({type:'show',id:'harl-warehouse',templateId:'warehouse-vermin'});
+});
+
+it('forwards bounded loot nominations, never arbitrary quantities or unknown items',async()=>{
+ const lootReward={source:'thread',sourceId:'missing-ledger',itemName:'Rations'};
+ setup({narration:'The recovered cache contains supplies.',lootReward});
+ const valid=response();await handler(req('I recover the cache.'),valid);
+ expect(valid.body.lootReward).toEqual(lootReward);
+ setup({narration:'The cache contains supplies.',lootReward:{...lootReward,quantity:100}});
+ const arbitrary=response();await handler(req('I recover the cache.'),arbitrary);
+ expect(arbitrary.body.lootReward).toBeNull();
+ setup({narration:'A legendary blade.',lootReward:{...lootReward,itemName:'Vorpal Sword'}});
+ const unsupported=response();await handler(req('I recover the cache.'),unsupported);
+ expect(unsupported.body.lootReward).toBeNull();
+});
+
+it('reopens a known saved scene without asking the DM to recreate its geometry',async()=>{
+ const saved={id:'dock-room',title:'Dock office'},state={...gameState,savedScenes:[saved]};
+ setup({narration:'You return to the dock office.',sceneAction:{type:'show',...saved}});
+ const reopened=response();await handler(req('I return to the dock office.',state),reopened);
+ expect(reopened.body.sceneAction).toEqual({type:'show',...saved});
+ const unknown=response();await handler(req('I return to the dock office.',gameState),unknown);
+ expect(unknown.body.sceneAction).toBeNull();
 });

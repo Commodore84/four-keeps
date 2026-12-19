@@ -6,15 +6,14 @@ import {ClassicCombatMapFrame} from './ClassicCombatMapFrame';
 import {ClassicCombatGrid,ClassicCombatResources,ClassicInitiativeList,classicCombatCellBase} from './ClassicCombatPresentation';
 import {UserRound,Swords} from 'lucide-react';
 import {distanceFeet,squareKey,type Square} from '../game/combatScenario';
-import {improvisedAttackChoices,pickUpImprovisedSceneObject,recoverImprovisedThrownAtLocation,nighthawkEquippedAttack,unifiedCarriedWeaponChoices,unifiedLightExtraChoices,unifiedHeldWeapons,stowUnifiedHeldWeapon,quickDrawUnifiedWeapons,resolveWeaponPush,pendingWebSave,previewCompanionMovement,primaryAttackLimit,resolveWebTurnSave,setPlayerLoadout,standCompanionFromProne} from '../game/companionEncounter';
+import {improvisedAttackChoices,pickUpImprovisedSceneObject,recoverImprovisedThrownAtLocation,nighthawkEquippedAttack,unifiedCarriedWeaponChoices,unifiedLightExtraChoices,unifiedHeldWeapons,stowUnifiedHeldWeapon,quickDrawUnifiedWeapons,resolveWeaponPush,pendingWebSave,previewCompanionMovement,primaryAttackLimit,setPlayerLoadout,standCompanionFromProne} from '../game/companionEncounter';
 import {ITEM_BY_ID} from '../game/creationEquipment';
 import {weaponAttackProfile} from '../game/weaponAttackProfile';
 import {hasOrdinaryQuickDraw,ownedOrdinaryWeapons} from '../game/ordinaryWeaponCombat';
 import {
  escapeTacticalGrapple,finishTacticalEncounter,resolveTacticalConcentration,resumeTacticalMovement,resolveTacticalReaction,rollDie,startTacticalEncounter,tacticalAction,tacticalDeathSave,tacticalEndTurn,tacticalMove,
- tacticalImprovisedAttack,tacticalPlayerAttack,tacticalTavernBrawlerStrike,tacticalPlayerSpell,setLuckyDefense,tacticalReactionWeaponChoices,tacticalMasteryTopple,tacticalMasteryCleave,type TacticalAction,
+ tacticalImprovisedAttack,tacticalPlayerAttack,tacticalWebSave,tacticalTavernBrawlerStrike,tacticalPlayerSpell,setLuckyDefense,tacticalReactionWeaponChoices,tacticalMasteryTopple,tacticalMasteryCleave,type TacticalAction,
 } from '../game/tacticalCombat';
-import {abilityModifier} from '../game/checks';
 import {luckPoints} from '../game/rogueFeats';
 
 const actionNames:TacticalAction[]=['Dash','Disengage','Dodge','Hide','Search','Study','Help','Grapple','Shove','Ready','Utilize'];
@@ -498,7 +497,7 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
    {awaitingDm&&!(pending?.destination&&!pending.attackerIds.length)&&<button className={button} disabled={saving} onClick={()=>void onDm()}>Continue DM turn</button>}
    {isPlayer&&!awaitingPlayer&&!pending?.destination&&<div ref={actionPanel} className="scroll-mt-24 space-y-2 rounded-xl border border-gold/25 bg-[#22272b] p-3" aria-label="Your combat actions">
     <p className="text-xs font-semibold uppercase tracking-[0.15em] text-gold">Your combat actions</p>
-    {webSave?<button className={button} disabled={saving} onClick={()=>void apply(()=>resolveWebTurnSave(campaign,rollDie(20)+abilityModifier(campaign.character?.scores.dex??10)),'Web save resolved.')}>Roll Web Dexterity save</button>:player?.hp===0?
+    {webSave?<button className={button} disabled={saving} onClick={()=>void apply(()=>tacticalWebSave(campaign),'Web save resolved.')}>Roll Web Dexterity save</button>:player?.hp===0?
      <button className={button} disabled={saving||player.deathSaves?.stable||player.deathSaves?.dead} onClick={()=>void apply(()=>tacticalDeathSave(campaign),'Death save resolved.')}>Death save</button>:
      <>
       {current&&<p aria-label="Selected target" className="text-xs">{label(target)} · {targetDistance} ft{range!==undefined&&targetDistance!>range?' · Out of weapon range':''}{current.conditions.length?' · '+current.conditions.join(', '):''}</p>}
@@ -508,10 +507,11 @@ export function TacticalBattlefield({campaign,saving,onChange,onDm}:Props){
         <option value="weapon">Weapon</option>{equipment?.properties?.some(value=>value.startsWith('Thrown '))&&<option value="thrown">Throw weapon</option>}
         {!campaign.characterIdentity&&campaign.encounterLoadout?.offhandWeaponId&&<option value="offhand">Offhand</option>}
         {rogue&&<option value="sneak">Sneak Attack</option>}
-        {rogue&&level>=5&&<><option value="trip">Cunning Strike · Trip</option><option value="poison">Cunning Strike · Poison</option></>}
+        {rogue&&level>=5&&<><option value="trip">Cunning Strike · Trip</option><option value="poison">Cunning Strike · Poison</option><option value="withdraw">Cunning Strike · Withdraw</option>{level>=11&&<><option value="trip-poison">Cunning Strike · Trip + Poison</option><option value="trip-withdraw">Cunning Strike · Trip + Withdraw</option><option value="poison-withdraw">Cunning Strike · Poison + Withdraw</option></>}</>}
        </select>
-       <button className={button} disabled={saving||!current||!equipment||(!!campaign.characterIdentity&&!chosenAttack?.handPlan.eligible&&mode!=='offhand')||!!player?.actionUsed&&mode!=='offhand'&&((player.primaryAttacks??0)===0||(player.primaryAttacks??0)>=primaryAttackLimit(campaign))}
-        onClick={()=>{const lucky=luckyAttack,savageAttacker=savageAttack;setLuckyAttack(false);setSavageAttack(false);void apply(()=>tacticalPlayerAttack(campaign,target,{offhand:mode==='offhand',lucky,savageAttacker,thrown:mode==='thrown'||chosenAttack?.mode==='thrown',weaponId:chosenAttack?.itemId,attackMode:mode==='thrown'?'thrown':chosenAttack?.mode,sneak:['sneak','trip','poison'].includes(mode),cunning:mode==='trip'?'Trip':mode==='poison'?'Poison':undefined}),'Attack resolved.')}}>Attack</button>
+       <button className={button} disabled={saving||!current||!equipment||(!!campaign.characterIdentity&&!chosenAttack?.handPlan.eligible&&mode!=='offhand')||mode.includes('withdraw')&&!destination||!!player?.actionUsed&&mode!=='offhand'&&((player.primaryAttacks??0)===0||(player.primaryAttacks??0)>=primaryAttackLimit(campaign))}
+        onClick={()=>{const lucky=luckyAttack,savageAttacker=savageAttack;setLuckyAttack(false);setSavageAttack(false);void apply(()=>tacticalPlayerAttack(campaign,target,{offhand:mode==='offhand',lucky,savageAttacker,thrown:mode==='thrown'||chosenAttack?.mode==='thrown',weaponId:chosenAttack?.itemId,attackMode:mode==='thrown'?'thrown':chosenAttack?.mode,sneak:mode==='sneak'||/trip|poison|withdraw/.test(mode),cunning:mode==='trip'?'Trip':mode==='poison'?'Poison':mode==='withdraw'?'Withdraw':mode==='trip-poison'?['Trip','Poison']:mode==='trip-withdraw'?['Trip','Withdraw']:mode==='poison-withdraw'?['Poison','Withdraw']:undefined,withdrawTo:destination}),'Attack resolved.')}}>Attack</button>
+       {mode.includes('withdraw')&&<p className="text-xs text-parchment/70">Select an empty map square within half your Speed for Withdraw.</p>}
        {hasEarnedFeat(campaign,'tavern-brawler')&&target&&targetDistance!==undefined&&targetDistance<=5&&
          <div className="space-y-1 rounded border border-gold/30 p-2">
           <label className="flex items-center gap-2 text-xs">

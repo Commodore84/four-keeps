@@ -1,3 +1,5 @@
+import {companionProtectionBonus} from './companionInventory';
+import {npcAbilityIncrease} from './npcClassResources';
 import type {Campaign} from './campaign';
 import {healCompanion,damageCompanion,attackCompanion,companionAttackRollMode} from './companionEncounter';
 import {distanceFeet} from './combatScenario';
@@ -93,7 +95,7 @@ export function performNpcClassAction(campaign:Campaign,id:string,name:string,ta
   const foe=phase.scenario.actors.find(a=>a.id===targetId);
   const con=foe?Math.floor(((getMonster(foe.profile)?.abilities.con??10)-10)/2):0;
   const necrotic=roll(random,6)+roll(random,6);
-  const saved=roll(random,20)+con>=13;
+  const saved=roll(random,20)+con+companionProtectionBonus(campaign.partyAllies?.find(a=>a.id===targetId))>=13;
   next=damageCompanion(next,targetId!,saved?Math.floor(necrotic/2):necrotic,'Necrotic');
   const candidates=Object.entries(battle.participants).filter(([,member])=>
    member.faction===actor.faction&&member.hp>0&&member.hp<member.maxHp&&distanceFeet(member,target!)<=10);
@@ -107,7 +109,7 @@ export function performNpcClassAction(campaign:Campaign,id:string,name:string,ta
   else{
    const foe=phase.scenario.actors.find(a=>a.id===targetId);
    const modifier=foe?Math.floor(((getMonster(foe.profile)?.abilities.con??10)-10)/2):0;
-   if(roll(random,20)+modifier<13)next=damageCompanion(next,targetId!,amount,'Radiant');
+   if(roll(random,20)+modifier+companionProtectionBonus(campaign.partyAllies?.find(a=>a.id===targetId))<13)next=damageCompanion(next,targetId!,amount,'Radiant');
    else next=damageCompanion(next,targetId!,Math.floor(amount/2),'Radiant');
   }
  }
@@ -140,7 +142,7 @@ export function performNpcClassAction(campaign:Campaign,id:string,name:string,ta
       !next.companionEncounter!.participants[targetId!].conditions.includes('Prone')){
     const dex=phase.scenario.actors.find(a=>a.id===targetId);
     const modifier=dex?Math.floor(((getMonster(dex.profile)?.abilities.dex??10)-10)/2):0;
-    if(roll(random,20)+modifier<13){
+    if(roll(random,20)+modifier+companionProtectionBonus(campaign.partyAllies?.find(a=>a.id===targetId))<13){
      const battle2=next.companionEncounter!,victim=battle2.participants[targetId!];
      next={...next,companionEncounter:{...battle2,participants:{...battle2.participants,
       [targetId!]:{...victim,conditions:[...victim.conditions,'Prone']}}}};
@@ -186,7 +188,8 @@ export function performNpcClassAction(campaign:Campaign,id:string,name:string,ta
   if(name==='Sacred Flame'||name==='Vicious Mockery'){
    const targetProfile=phase.scenario.actors.find(a=>a.id===targetId);
    const scores=targetProfile?(npcAbilityForSave(targetProfile.profile)):{dex:0,wis:0};
-   const save=roll(random,20)+(name==='Sacred Flame'?scores.dex:scores.wis);
+   const npc=campaign.partyAllies?.find(a=>a.id===targetId);
+   const save=roll(random,20)+(name==='Sacred Flame'?scores.dex+(npc?.classId?npcAbilityIncrease(npc.classId,npc.level??1,'dex'):0):scores.wis)+companionProtectionBonus(npc);
    if(save<13){
     next=damageCompanion(next,targetId!,roll(random,name==='Sacred Flame'?8:6),
      name==='Sacred Flame'?'Radiant':'Psychic');

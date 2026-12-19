@@ -14,7 +14,7 @@ type SpellClass='cleric'|'wizard'|'sorcerer'|'warlock'|'bard'|'druid'|'monk'|'fi
 function setup(cls:SpellClass,level=3){
  const base=newCampaign('Spell trial','spell-trial',time);
  const imported={...base,characterIdentity:{name:'Nighthawk',classId:'rogue',speciesId:'elf',backgroundId:'wayfarer',draftId:'new',pronouns:'',appearance:'',personality:'',backstory:''}};
- let party=recruitPartyAlly(imported,{id:'ally-12345',name:'Mara',classId:cls},true,time);
+ let party=recruitPartyAlly(imported,{id:'ally-12345',name:'Mara',classId:cls,membership:'temporary'},true,time);
  for(let i=1;i<level;i++)party=advancePartyAlly(party,'ally-12345',true,i===2?npcSubclassForClass(cls)[0].id:undefined);
  const scene={size:8,objective:'Spell trial',starts:[{x:1,y:1}],obstacles:[],difficult:[],cover:[],exits:[{x:0,y:1}],
   actors:[{id:'rat',label:'Giant rat',profile:'giant-rat' as const,side:'enemies' as const,square:{x:5,y:1}}]};

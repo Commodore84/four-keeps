@@ -96,3 +96,19 @@ describe('2024 wilderness pace and terrain rules',()=>{
   expect(()=>resolveWildernessLeg(c,stage({navigation:{d20:15,secondD20:15}}))).toThrow('only required');
  });
 });
+
+it('applies Rogue Reliable Talent and exhaustion to Survival and blocks unresolved actions',()=>{
+ const base=make(),c={...base,character:{...base.character!,classId:'rogue',level:11,proficiencyBonus:4,proficientSkills:['Survival' as const],expertiseSkills:['Survival' as const],exhaustionLevel:2}};
+ const next=resolveWildernessLeg(c,stage({offRoad:true,navigation:{d20:1,secondD20:2}}));
+ expect(next.wilderness?.legs.at(-1)?.navigation).toMatchObject({total:15,success:true});
+ for(const blocked of [{...c,pendingTrapSave:{} as never},{...c,adventureSession:{...c.adventureSession!,pendingEncounter:{enemyName:'Bandits',actionId:'pending'}}},{...c,character:{...c.character,currentHitPoints:0}}]){
+  expect(()=>resolveWildernessLeg(blocked,stage())).toThrow();
+ }
+});
+it('leaving the shop closes transient commerce without losing owned inventory or stock',()=>{
+ const c={...make(),merchantShopOpen:true,merchantBrowseOffer:true,merchantShopType:'general' as const,merchantStockRemaining:{rations:2},inventoryLedger:{currency:{CP:3,SP:0,EP:0,GP:5,PP:0},gear:[{name:'Rations',quantity:2}]}};
+ const next=travelAdventure(c,'crossroads');
+ expect(next.merchantShopOpen).toBe(false);expect(next.merchantBrowseOffer).toBe(false);
+ expect(next.inventoryLedger).toEqual(c.inventoryLedger);expect(next.merchantStockRemaining).toEqual(c.merchantStockRemaining);
+ expect(travelAdventure(next,'frontier').merchantShopOpen).toBe(false);
+});

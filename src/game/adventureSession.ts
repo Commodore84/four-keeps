@@ -54,7 +54,7 @@ export function beginTravelingMerchantRoute(campaign:Campaign,routeId:string,sto
 }
 export function travelAdventure(campaign:Campaign,destination:AdventureSite,now=new Date().toISOString(),alreadyResolved=false):Campaign{
  const session=campaign.adventureSession;
- if(!session||session.status!=='exploring')throw Error('Adventure exploration is not active');
+ if(!session||session.status!=='exploring'||session.pendingEncounter||campaign.pendingCheck||campaign.pendingSceneCheck||campaign.pendingTrapSave||campaign.pendingAdventureAction||campaign.pendingClarification||campaign.postCombatFollowUp||campaign.pendingMerchantPurchase||campaign.companionEncounter?.status==='active'||campaign.combat&&campaign.combat.status!=='completed')throw Error('Finish the pending action before traveling.');
  if(!ADVENTURE_SITES[session.site].neighbors.includes(destination))throw Error('Destination is not adjacent');
  const route=campaign.merchantTraderRoute;
  if(route&&route.nextStopIndex<route.stops.length&&(settlementTier(campaign)!=='traveling'||route.stops[route.nextStopIndex]!==destination||route.stops[route.nextStopIndex-1]!==session.site))throw Error('Travel must follow the verified merchant route.');
@@ -70,7 +70,7 @@ export function travelAdventure(campaign:Campaign,destination:AdventureSite,now=
    throw Error('Only a verified completed travel stage can advance the location.');
  }
  const scene=source.explorationScene;
- const traveled={...source,...(scene?{explorationScene:{...scene,visible:false}}:{}),adventureSession:{...session,site:destination,visited:session.visited.includes(destination)?session.visited:[...session.visited,destination]},location:adventureSiteForCampaign(campaign,destination).name,updatedAt:now,journal:[...source.journal,{id:crypto.randomUUID(),kind:'system' as const,text:'Travelled to '+adventureSiteForCampaign(campaign,destination).name+'. '+adventureSiteForCampaign(campaign,destination).description,createdAt:now}]};
+ const traveled={...source,merchantShopOpen:false,merchantBrowseOffer:false,merchantConversation:undefined,merchantShopType:undefined,merchantDiscount:undefined,merchantCartDraft:undefined,merchantCartNegotiation:undefined,...(scene?{explorationScene:{...scene,visible:false}}:{}),adventureSession:{...session,site:destination,visited:session.visited.includes(destination)?session.visited:[...session.visited,destination]},location:adventureSiteForCampaign(campaign,destination).name,updatedAt:now,journal:[...source.journal,{id:crypto.randomUUID(),kind:'system' as const,text:'Travelled to '+adventureSiteForCampaign(campaign,destination).name+'. '+adventureSiteForCampaign(campaign,destination).description,createdAt:now}]};
  if(!route||route.nextStopIndex>=route.stops.length)return traveled;
  const arrivalId='leg-'+route.nextStopIndex+'-'+destination;
  if(route.completedArrivalIds.includes(arrivalId))throw Error('Merchant route arrival already processed.');

@@ -12,17 +12,20 @@ import {getMonster} from './monsterCompendium';
 import type {DamageType} from './subclassCombatRules';
 import {withPartyAllies,savePartyBattleHealth} from './partyAllies';
 import {performNpcClassAction} from './npcClassActions';
+import {npcAbilityIncrease,npcAttackCount} from './npcClassResources';
+import {materializeCompanionInventories,companionWeapons,companionArmorClass,companionProtectionBonus} from './companionInventory';
 import {castNpcVerifiedSpell} from './npcSpellcasting';
 import {recordMonsterSighting,recordMonsterAbility} from './monsterKnowledge';
 import type {Campaign} from './campaign';
-import {abilityModifier,savingThrowModifier,skillModifier} from './checks';
-import {ITEM_BY_ID} from './creationEquipment';
+import {abilityModifier,savingThrowModifier,resolveCheck,type Skill} from './checks';
+import {ITEM_BY_ID,ITEMS} from './creationEquipment';
 import {weaponAttackProfile} from './weaponAttackProfile';
-import {requireArmorSpellcasting} from './armorEffects';
+import {requireArmorSpellcasting,equipmentRollMode} from './armorEffects';
 import {statsWithTemporaryEffects} from './temporaryEffects';
 import {resumeAdventureExploration} from './adventureSession';
 import {syncSceneWithTacticalCombat} from './explorationScene';
 import {settleEncounterRewards} from './encounterRewards';
+import {queueTacticalPostCombatFollowUp} from './postCombatFollowUp';
 import {distanceFeet,fitsBattlefield,squareKey,TACTICAL_PROFILES,type ScenarioActor,type EncounterOutcome,type Square} from './combatScenario';
 import {
  addCompanionObject,approveImprovisedSceneObject,applyCompanionCondition,attackImprovisedWeapon,improvisedAttackInfo,
@@ -52,6 +55,7 @@ export function startTacticalEncounter(campaign:Campaign,start:Square,random=rol
  if(!baseScenario.starts.some(s=>squareKey(s)===squareKey(start)))throw Error('Choose one of the DM’s starting squares.');
  const player=campaign.character;
  if(!player)throw Error('Choose a character before entering combat.');
+ campaign=materializeCompanionInventories(campaign);
  const scenario=withPartyAllies(campaign,baseScenario,start);
  const initiative=(actor:string,modifier:number,surprised:boolean)=>{
   const dice=surprised?[die(random,20),die(random,20)]:[die(random,20)];
@@ -61,10 +65,12 @@ export function startTacticalEncounter(campaign:Campaign,start:Square,random=rol
  const grouped=new Map<string,number[]>();
  const rolls=[entry,...scenario.actors.map(actor=>{
   const profile=TACTICAL_PROFILES[actor.profile];
+  const ally=campaign.partyAllies?.find(a=>a.id===actor.id);
+  const initiativeModifier=profile.initiative+(ally?.classId?npcAbilityIncrease(ally.classId,ally.level??1,'dex'):0);
   const grouping=actor.side==='enemies'?actor.profile+':'+String(!!actor.surprised):actor.id;
   let dice=grouped.get(grouping);
-  if(!dice){dice=initiative(actor.id,profile.initiative,!!actor.surprised).dice;grouped.set(grouping,dice);}
-  return {actor:actor.id,dice,modifier:profile.initiative,total:Math.min(...dice)+profile.initiative};
+  if(!dice){dice=initiative(actor.id,initiativeModifier,!!actor.surprised).dice;grouped.set(grouping,dice);}
+  return {actor:actor.id,dice,modifier:initiativeModifier,total:Math.min(...dice)+initiativeModifier};
  })];
  // The shared initializer accepts only verified positive legacy totals. The tactical
  // order below uses the actual checks, including totals of zero and below.
@@ -78,13 +84,14 @@ export function startTacticalEncounter(campaign:Campaign,start:Square,random=rol
   }}};
  }
  for(const actor of scenario.actors){
-  const profile=TACTICAL_PROFILES[actor.profile],weapon=profile.weapons[0];
-  next=addCompanionEnemy(next,actor.id,1,actor.square,profile.hp,profile.ac,weapon.bonus,profile.speed,weapon.reach,weapon.modifier,weapon.dice,scenario);
+  const profile=TACTICAL_PROFILES[actor.profile],ally=campaign.partyAllies?.find(a=>a.id===actor.id),weapon=companionWeapons(ally,profile.weapons)[0];
+  next=addCompanionEnemy(next,actor.id,1,actor.square,profile.hp,companionArmorClass(ally,profile.ac),weapon.bonus,profile.speed,weapon.reach,weapon.modifier,weapon.dice,scenario);
  }
  const battle=next.companionEncounter!,participants={...battle.participants};
  const species=campaign.characterIdentity?.speciesId;
  const darkvision=['elf','tiefling','dwarf','orc','gnome'].includes(species??'')?species==='dwarf'?120:60:undefined;
- participants.nighthawk={...participants.nighthawk,faction:'allies',initiative:entry.total,darkvision};
+ participants.nighthawk={...participants.nighthawk,faction:'allies',initiative:entry.total,darkvision,
+  armorClass:nighthawkEquippedDefense(next)?.armorClass??participants.nighthawk.armorClass};
  for(const actor of scenario.actors){
  const monster=getMonster(actor.profile);
  participants[actor.id]={...participants[actor.id],
@@ -105,7 +112,7 @@ export function startTacticalEncounter(campaign:Campaign,start:Square,random=rol
  // The DM's declaration order breaks NPC ties. The player acts first in a
  // player/NPC tie under the app's default DM ruling.
  const order=rolls.map((roll,index)=>({...roll,index})).sort((a,b)=>b.total-a.total||a.index-b.index).map(roll=>roll.actor);
- const actors=Object.fromEntries(scenario.actors.map(actor=>[actor.id,{ammunition:TACTICAL_PROFILES[actor.profile].weapons.find(weapon=>weapon.ammunition!==undefined)?.ammunition??0,
+ const actors=Object.fromEntries(scenario.actors.map(actor=>[actor.id,{ammunition:companionWeapons(campaign.partyAllies?.find(a=>a.id===actor.id),TACTICAL_PROFILES[actor.profile].weapons).find(weapon=>weapon.ammunition!==undefined)?.ammunition??0,
   ...(actor.profile==='mage'?{spellUses:{Fireball:2,'Misty Step':3}}:{}),
   ...(campaign.partyAllies?.find(a=>a.id===actor.id)?.classId?
     {classUsed:{...campaign.partyAllies!.find(a=>a.id===actor.id)!.resourceUsed}}:{})
@@ -123,7 +130,7 @@ function combat(campaign:Campaign){
 }
 function requireTurn(campaign:Campaign,id:string){
  const context=combat(campaign);
- if(context.active!==id||context.state.pendingHit||context.state.pendingReady||context.state.concentrationCheck||context.battle.pendingOpportunity?.attackerIds.length||pendingWebSave(context.battle))throw Error('Resolve the pending turn or interruption first.');
+ if(context.active!==id||context.state.pendingHit||context.state.pendingReady||context.state.concentrationCheck||context.battle.pendingOpportunity?.attackerIds.length||context.battle.pendingOpportunity?.destination||pendingWebSave(context.battle))throw Error('Resolve the pending turn or interruption first.');
  return context;
 }
 function sameSide(battle:CompanionEncounter,actor:string,id:string){
@@ -136,7 +143,8 @@ function d20Pair(random:RollDie,advantage:boolean,disadvantage:boolean,elvenAccu
  const kept=b===undefined?a:advantage?Math.max(a,b,reroll??0):Math.min(a,b);
  return {a,b,kept,reroll};
 }
-type TacticalPlayerWeaponOptions={offhand?:boolean;thrown?:boolean;sneak?:boolean;lucky?:boolean;savageAttacker?:boolean;cunning?:'Trip'|'Poison';
+type TacticalCunningStrike='Trip'|'Poison'|'Withdraw';
+type TacticalPlayerWeaponOptions={offhand?:boolean;thrown?:boolean;sneak?:boolean;lucky?:boolean;savageAttacker?:boolean;cunning?:TacticalCunningStrike|TacticalCunningStrike[];withdrawTo?:Square;
  weaponId?:string;attackMode?:OrdinaryAttackMode;lightExtraChoiceId?:string;pairedDrawWeaponId?:string};
 /** Rolls the existing tactical dice and delegates all actual damage,
  * cover, action economy and object placement to unified combat. */
@@ -150,7 +158,7 @@ export function tacticalImprovisedAttack(campaign:Campaign,targetId:string,
  const rollMode=companionAttackRollMode(campaign,'nighthawk',targetId,undefined,
   mode==='thrown',mode==='thrown'?20:undefined);
  const {a,b,kept}=d20Pair(random,!!rollMode.attackAdvantage,!!rollMode.attackDisadvantage);
- const critical=kept===20||kept!==1&&target.conditions.includes('Unconscious')&&
+ const critical=kept===20||kept!==1&&target.conditions.some(c=>c==='Unconscious'||c==='Paralyzed')&&
   distanceFeet(battle.participants.nighthawk,target)<=5;
  const damage=die(random,4)+(critical?die(random,4):0);
  if(stats.damageDice!=='1d4')throw Error('Improvised damage dice mismatch');
@@ -237,15 +245,14 @@ export function tacticalPlayerAttack(campaign:Campaign,targetId:string,options:T
    extraThrown,extraThrown?selected.normalRange:undefined);
   const {a,b,kept,reroll}=d20Pair(random,!!rollMode.attackAdvantage,!!rollMode.attackDisadvantage,
    elvenAccuracyEligible(campaign,nighthawkEquippedAttack(campaign,selected.itemId)?.ability));
-  const critical=kept===20||kept!==1&&target.conditions.includes('Unconscious')&&
+  const critical=kept===20||kept!==1&&target.conditions.some(c=>c==='Unconscious'||c==='Paralyzed')&&
     distanceFeet(battle.participants.nighthawk,target)<=5;
   const damage=rollDamage(selected.damageDice,critical,random);
   campaign=prepareSavageAttacker(campaign,selected.damageDice,critical,options.savageAttacker,random);
   if(options.sneak){
    if(campaign.characterIdentity?.classId!=='rogue')throw Error('Sneak Attack requires a Rogue');
-   const count=Math.ceil((campaign.character?.level??1)/2)*(kept===20?2:1);
-   const strike=options.cunning?{effect:options.cunning,
-    saveTotal:die(random,20)+npcAbility(campaign,targetId,options.cunning==='Trip'?'dex':'con')}:undefined;
+   const count=Math.ceil((campaign.character?.level??1)/2)*(critical?2:1);
+   const strike=tacticalCunningStrikes(campaign,targetId,options,random);
    return attackImportedRogue(campaign,targetId,a,damage,selected.maximumRange,
     Array.from({length:count},()=>die(random,6)),b,strike,reroll,
     true,()=>die(random,4),extraThrown,selected.id);
@@ -283,25 +290,35 @@ function tacticalPlayerAttackResolved(campaign:Campaign,targetId:string,options:
  const mode=companionAttackRollMode(campaign,'nighthawk',targetId,item.id,thrown);
  const {a,b,kept,reroll}=d20Pair(random,!!mode.attackAdvantage,!!mode.attackDisadvantage,
   elvenAccuracyEligible(campaign,equipped.ability));
- const critical=kept===20||kept!==1&&target.conditions.includes('Unconscious')&&mode.distanceFeet<=5;
+ const critical=kept===20||kept!==1&&target.conditions.some(c=>c==='Unconscious'||c==='Paralyzed')&&mode.distanceFeet<=5;
  const dice=options.attackMode==='versatile'?profile.versatileDamage??equipped.damageDice:equipped.damageDice;
  const damage=rollDamage(dice,critical,random);
  campaign=prepareSavageAttacker(campaign,dice,critical,options.savageAttacker,random);
  if(options.sneak){
-  const count=Math.ceil((campaign.character?.level??1)/2)*(kept===20?2:1);
-  const strike=options.cunning?{effect:options.cunning,saveTotal:die(random,20)+npcAbility(campaign,targetId,options.cunning==='Trip'?'dex':'con')}:undefined;
+  const count=Math.ceil((campaign.character?.level??1)/2)*(critical?2:1);
+  const strike=tacticalCunningStrikes(campaign,targetId,options,random);
   return attackImportedRogue(campaign,targetId,a,damage,profile.maximumRange,Array.from({length:count},()=>die(random,6)),b,strike,reroll,options.offhand,()=>die(random,4),thrown);
  }
  if(options.offhand)return attackWithOffhandWeapon(campaign,targetId,a,damage,b,undefined,reroll);
  if(thrown)return attackWithThrownEquippedWeapon(campaign,'nighthawk',targetId,a,damage,profile.damageType??'Piercing',profile.maximumRange,b,reroll);
  return attackCompanionWithVerifiedStats(campaign,'nighthawk',targetId,a,damage,profile.damageType??'Bludgeoning',profile.maximumRange,b,reroll,()=>die(random,4),false,options.attackMode==='versatile');
 }
+
+function tacticalCunningStrikes(campaign:Campaign,targetId:string,options:TacticalPlayerWeaponOptions,random:RollDie){
+ const choices=options.cunning?(Array.isArray(options.cunning)?options.cunning:[options.cunning]):[];
+ return choices.map(effect=>effect==='Withdraw'?{effect,withdrawTo:options.withdrawTo}:{effect,saveTotal:Math.max(0,die(random,20)+npcSaveAbility(campaign,targetId,effect==='Trip'?'dex':'con'))});
+}
 function profileActor(campaign:Campaign,id:string):ScenarioActor|undefined{
  return campaign.companionEncounter?.phaseThree?.scenario.actors.find(actor=>actor.id===id);
 }
+function npcSaveAbility(campaign:Campaign,id:string,ability:'str'|'dex'|'con'):number{
+ if(id==='nighthawk'&&campaign.character)return savingThrowModifier(statsWithTemporaryEffects(campaign)??campaign.character,ability)+magicProtectionBonus(campaign)-2*(campaign.character.exhaustionLevel??0);
+ return npcAbility(campaign,id,ability)+companionProtectionBonus(campaign.partyAllies?.find(a=>a.id===id));
+}
 function npcAbility(campaign:Campaign,id:string,ability:'str'|'dex'|'con'):number{
  const profile=profileActor(campaign,id);
- return profile?TACTICAL_PROFILES[profile.profile][ability]:abilityModifier(statsWithTemporaryEffects(campaign)?.scores[ability]??10);
+ const ally=campaign.partyAllies?.find(a=>a.id===id);
+ return profile?TACTICAL_PROFILES[profile.profile][ability]+(ally?.classId?npcAbilityIncrease(ally.classId,ally.level??1,ability):0):abilityModifier(statsWithTemporaryEffects(campaign)?.scores[ability]??10);
 }
 
 export function tacticalMove(campaign:Campaign,id:string,destination:Square,random=rollDie):Campaign{
@@ -378,18 +395,25 @@ function markReadiedTrigger(before:Campaign,after:Campaign,id:string):Campaign{
 export function resolveTacticalConcentration(campaign:Campaign,random=rollDie):Campaign{
  const {state}=combat(campaign),character=campaign.character;
  if(!state.concentrationCheck||!character)throw Error('No concentration save is pending.');
- const total=Math.max(0,die(random,20)+savingThrowModifier(character,'con')+magicProtectionBonus(campaign));
+ const total=Math.max(0,die(random,20)+npcSaveAbility(campaign,'nighthawk','con'));
  const next=resolveCompanionConcentrationSave(campaign,'nighthawk',state.concentrationCheck,total);
  return {...next,companionEncounter:{...next.companionEncounter!,phaseThree:{...next.companionEncounter!.phaseThree!,concentrationCheck:undefined}}};
 }
 
+
+function tacticalSkill(campaign:Campaign,skill:Skill,random:RollDie):number{
+ const stats=statsWithTemporaryEffects(campaign)??campaign.character;
+ if(!stats)throw Error('Player statistics are unavailable.');
+ const mode=equipmentRollMode(campaign,'normal',skill==='Stealth'||skill==='Acrobatics'?'dex':skill==='Athletics'?'str':'wis',skill==='Stealth');
+ const poisoned=campaign.companionEncounter?.participants.nighthawk.conditions.includes('Poisoned');
+ const effective=poisoned?'disadvantage':mode;
+ return resolveCheck(stats,skill,effective,Array.from({length:effective==='normal'?1:2},()=>die(random,20))).total;
+}
 export function escapeTacticalGrapple(campaign:Campaign,id:string,acrobatics=false,random=rollDie):Campaign{
  const {state}=requireTurn(campaign,id),grapple=state.grapples?.[id];
  if(!grapple)throw Error('This creature is not grappled.');
  const used=useCompanionAction(campaign,id,'Utilize'),battle=used.companionEncounter!;
- const stats=statsWithTemporaryEffects(campaign);
- const modifier=id==='nighthawk'&&stats?skillModifier(stats,acrobatics?'Acrobatics':'Athletics'):npcAbility(campaign,id,acrobatics?'dex':'str');
- const total=die(random,20)+modifier;
+ const total=id==='nighthawk'?tacticalSkill(campaign,acrobatics?'Acrobatics':'Athletics',random):die(random,20)+npcAbility(campaign,id,acrobatics?'dex':'str');
  const grapples={...state.grapples};
  if(total>=grapple.dc)delete grapples[id];
  const actor=battle.participants[id];
@@ -416,7 +440,7 @@ export function tacticalAction(campaign:Campaign,id:string,action:TacticalAction
  const player=id==='nighthawk';
  if(action==='Utilize'&&options.bonus){
   const ally=campaign.partyAllies?.find(a=>a.id===id);
-  if(player||ally?.level!==3||ally.subclassId!=='thief'||actor.bonusActionUsed||
+  if(player||(ally?.level??0)<3||ally?.subclassId!=='thief'||actor.bonusActionUsed||
      actor.conditions.some(c=>['Incapacitated','Paralyzed','Stunned','Unconscious'].includes(c)))
    throw Error('Fast Hands Bonus Action Utilize is unavailable.');
   const allowed={...campaign,companionEncounter:{...battle,participants:{...battle.participants,
@@ -427,7 +451,7 @@ export function tacticalAction(campaign:Campaign,id:string,action:TacticalAction
    phaseThree:{...now.phaseThree!,note:'Fast Hands Bonus Action Utilize: '+(options.detail?.trim().slice(0,100)||'DM must describe the object interaction')},
    log:[...now.log,id+' used Fast Hands for Bonus Action Utilize.']}};
  }
- if(options.bonus&&action==='Utilize')throw Error('Only a level-three Thief can use Bonus Action Utilize.');
+ if(options.bonus&&action==='Utilize')throw Error('Only a level 3 or higher Thief can use Bonus Action Utilize.');
  if(action==='Steady Aim')return importedRogueSteadyAim(campaign);
  if(options.bonus&&!player&&action==='Disengage')return useMonsterNimbleEscape(campaign,id,'Disengage');
  if(options.bonus&&player&&(action==='Dash'||action==='Disengage'))return importedRogueCunningAction(campaign,action);
@@ -436,7 +460,7 @@ export function tacticalAction(campaign:Campaign,id:string,action:TacticalAction
   if(!target||!options.target||sameSide(battle,id,options.target)||target.hp<=0||distanceFeet(actor,target)>5)throw Error('Choose a reachable hostile creature.');
   if(player&&(campaign.encounterLoadout?.offhandWeaponId||campaign.encounterLoadout?.shieldId&&campaign.encounterLoadout?.weaponId)&&action==='Grapple')throw Error('Grappling requires a free hand.');
   const dc=8+npcAbility(campaign,id,'str')+(player?campaign.character?.proficiencyBonus??2:2);
-  const savingThrow=die(random,20)+Math.max(npcAbility(campaign,options.target,'str'),npcAbility(campaign,options.target,'dex'));
+  const savingThrow=die(random,20)+Math.max(npcSaveAbility(campaign,options.target,'str'),npcSaveAbility(campaign,options.target,'dex'));
   if(action==='Grapple'&&target.conditions.includes('Grappled'))throw Error('The target is already grappled.');
   if(actor.actionUsed&&(!player||!actor.primaryAttacks||actor.primaryAttacks>=primaryAttackLimit(campaign)))throw Error('No Attack action remains.');
   const used=actor.actionUsed?campaign:useCompanionAction(campaign,id,'Utilize'),next=used.companionEncounter!;
@@ -448,7 +472,7 @@ export function tacticalAction(campaign:Campaign,id:string,action:TacticalAction
  }
  if(action==='Hide'){
   if(Object.entries(battle.participants).some(([other,p])=>p.hp>0&&!sameSide(battle,id,other)&&companionLineOfSight(battle,p,actor)))throw Error('Hide requires breaking hostile line of sight.');
-  const total=die(random,20)+(player&&campaign.character?skillModifier(statsWithTemporaryEffects(campaign)??campaign.character,'Stealth'):npcAbility(campaign,id,'dex'));
+  const total=player?tacticalSkill(campaign,'Stealth',random):die(random,20)+npcAbility(campaign,id,'dex');
   const used=options.bonus?(player?useTacticalHideBonus(campaign,battle):useMonsterNimbleEscape(campaign,id,'Hide')):useCompanionAction(campaign,id,'Utilize'),next=used.companionEncounter!;
   return {...used,companionEncounter:{...next,phaseThree:{...state,actors:{...state.actors,[id]:{...state.actors[id],ammunition:state.actors[id]?.ammunition??0,hidden:total>=15?total:undefined}}},
    participants:{...next.participants,[id]:{...next.participants[id],rogueHidden:total>=15,rogueDetectedBy:[]}},log:[...next.log,id+(total>=15?' hid.':' failed to Hide.')]}};
@@ -456,7 +480,7 @@ export function tacticalAction(campaign:Campaign,id:string,action:TacticalAction
  if(action==='Search'){
   const used=useCompanionAction(campaign,id,'Search'),next=used.companionEncounter!;
   const loreBonus=campaign.partyAllies?.some(a=>a.id===id&&(a.level??0)>=3&&a.subclassId==='lore')?2:0;
-  const total=die(random,20)+(player&&campaign.character?skillModifier(campaign.character,'Perception'):loreBonus);
+  const total=player?tacticalSkill(campaign,'Perception',random):die(random,20)+loreBonus;
   const found=Object.entries(state.actors).filter(([other,data])=>!sameSide(battle,id,other)&&data.hidden!==undefined&&total>=data.hidden).map(([other])=>other);
   return {...used,companionEncounter:{...next,participants:Object.fromEntries(Object.entries(next.participants).map(([other,p])=>[other,found.includes(other)?{...p,rogueDetectedBy:[...new Set([...(p.rogueDetectedBy??[]),id])]}:p])),log:[...next.log,found.length?'Search revealed a hidden combatant.':'Search found no hidden combatant.']}};
  }
@@ -558,7 +582,7 @@ export function tacticalPlayerSpell(campaign:Campaign,spell:string,targetId:stri
 export function tacticalMasteryTopple(campaign:Campaign,random=rollDie):Campaign{
  const followup=campaign.companionEncounter?.weaponFollowup;
  if(followup?.kind!=='Topple')throw Error('No pending Topple mastery');
- return resolveWeaponTopple(campaign,die(random,20)+npcAbility(campaign,followup.targetId,'con'));
+ return resolveWeaponTopple(campaign,die(random,20)+npcSaveAbility(campaign,followup.targetId,'con'));
 }
 export function tacticalMasteryCleave(campaign:Campaign,targetId:string,random=rollDie):Campaign{
  const followup=campaign.companionEncounter?.weaponFollowup;
@@ -609,6 +633,16 @@ export function resolveTacticalReaction(campaign:Campaign,accept:boolean|'shield
   melee?rollDamage(attack.damageDice,kept===20,random):1,melee?attack.damageModifier:strength,melee?weaponAttackProfile(item).damageType??'Bludgeoning':'Bludgeoning',!!readied);
 }
 
+
+export function tacticalWebSave(campaign:Campaign,random=rollDie):Campaign{
+ const {battle}=combat(campaign),id=pendingWebSave(battle);
+ if(!id)throw Error('No Web save is pending.');
+ const actor=battle.participants[id];
+ const autoFail=actor.conditions.some(c=>['Paralyzed','Petrified','Stunned','Unconscious'].includes(c));
+ const first=autoFail?0:die(random,20);
+ const total=autoFail?0:Math.max(0,(actor.conditions.includes('Restrained')?Math.min(first,die(random,20)):first)+npcSaveAbility(campaign,id,'dex'));
+ return resolveWebTurnSave(campaign,total);
+}
 export function tacticalEndTurn(campaign:Campaign,random=rollDie):Campaign{
  const {battle,state,active}=combat(campaign);
  if(state.pendingHit||state.pendingReady||state.concentrationCheck||battle.pendingOpportunity?.attackerIds.length||battle.pendingOpportunity?.destination)throw Error('Resolve and continue the interrupted action first.');
@@ -620,10 +654,10 @@ export function tacticalEndTurn(campaign:Campaign,random=rollDie):Campaign{
     npcExtraAttackAvailable:false,sneakAttackUsed:false,hunterPreyUsed:false,frenzyUsed:false,recklessAttack:false,actionSurge:false,divineSmiteUsed:false,
     spellSlotExpendedThisTurn:false}}}}};
  }
- if(pendingWebSave(battle))next=resolveWebTurnSave(next,die(random,20)+npcAbility(next,active,'dex'));
+ if(pendingWebSave(battle))next=tacticalWebSave(next,random);
  const actor=next.companionEncounter!.participants[active];
- if(actor.roguePoisonDC!==undefined&&!actor.roguePoisonSaveResolved)next=resolveRoguePoisonSave(next,active,die(random,20)+npcAbility(next,active,'con'));
- if(actor.rogueKnockoutDC!==undefined&&!actor.rogueKnockoutSaveResolved)next=resolveRogueKnockoutSave(next,active,die(random,20)+npcAbility(next,active,'con'));
+ if(actor.roguePoisonDC!==undefined&&!actor.roguePoisonSaveResolved)next=resolveRoguePoisonSave(next,active,die(random,20)+npcSaveAbility(next,active,'con'));
+ if(actor.rogueKnockoutDC!==undefined&&!actor.rogueKnockoutSaveResolved)next=resolveRogueKnockoutSave(next,active,die(random,20)+npcSaveAbility(next,active,'con'));
  return endCompanionTurn(next,active,()=>die(random,4));
 }
 export function tacticalDeathSave(campaign:Campaign,random=rollDie):Campaign{
@@ -638,7 +672,7 @@ export function resumeTacticalMovement(campaign:Campaign):Campaign{
 
 export function finishTacticalEncounter(campaign:Campaign,outcome:EncounterOutcome,note=''):Campaign{
  const {battle,state}=combat(campaign),player=battle.participants.nighthawk;
- if(state.pendingHit||state.pendingReady||state.concentrationCheck||battle.pendingOpportunity?.attackerIds.length)throw Error('Resolve the interrupted action first.');
+ if(state.pendingHit||state.pendingReady||state.concentrationCheck||battle.pendingOpportunity?.attackerIds.length||battle.pendingOpportunity?.destination)throw Error('Resolve the interrupted action first.');
  if(outcome==='victory'&&Object.values(battle.participants).some(p=>p.faction==='enemies'&&p.hp>0))throw Error('Hostile combatants are still standing.');
  if(outcome==='defeat'&&player.hp>0)throw Error('The player is still standing.');
  if(outcome==='escape'&&!state.scenario.exits.some(exit=>distanceFeet(exit,player)===0))throw Error('Reach an exit before escaping.');
@@ -649,7 +683,10 @@ export function finishTacticalEncounter(campaign:Campaign,outcome:EncounterOutco
  const settled=settleEncounterRewards({...ended,companionEncounter:battleResult},{xp,gold:0,items:[]});
  const resumed=resumeAdventureExploration(syncSceneWithTacticalCombat(savePartyBattleHealth(settled)));
  const now=new Date().toISOString();
- return {...resumed,journal:[...resumed.journal,{id:crypto.randomUUID(),kind:'system',createdAt:now,text:'Encounter ended by '+outcome+(note.trim()?'. '+note.slice(0,300):'.')}]};
+ const recorded={...resumed,journal:[...resumed.journal,{id:crypto.randomUUID(),kind:'system' as const,createdAt:now,text:'Encounter ended by '+outcome+(note.trim()?'. '+note.slice(0,300):'.')}]};
+ const opponents=state.scenario.actors.filter(actor=>actor.side==='enemies').map(actor=>actor.label).join(', ');
+ const recap='Outcome: '+outcome+'. '+note.slice(0,300)+' '+battle.log.slice(-8).join(' ');
+ return queueTacticalPostCombatFollowUp(recorded,outcome,opponents,recap,now);
 }
 
 function castTacticalNpcSpell(campaign:Campaign,id:string,name:unknown,destination:Square,random:RollDie):Campaign{
@@ -670,9 +707,11 @@ function castTacticalNpcSpell(campaign:Campaign,id:string,name:unknown,destinati
   for(const [targetId,target] of Object.entries(participants)){
    if(target.hp<=0||Math.hypot(target.x-destination.x,target.y-destination.y)*5>20)continue;
    const player=targetId==='nighthawk'?statsWithTemporaryEffects(next):undefined;
-   const modifier=player?savingThrowModifier(player,'dex')+magicProtectionBonus(next):npcAbility(campaign,targetId,'dex');
-   const save=die(random,20)+modifier;
-   const evasion=player?.classId==='rogue'&&(player.level??1)>=7;
+   const victim=next.companionEncounter!.participants[targetId];
+   const autoFail=victim.conditions.some(c=>['Paralyzed','Petrified','Stunned','Unconscious'].includes(c));
+   const d20=autoFail?0:die(random,20);
+   const save=autoFail?-1:(victim.conditions.includes('Restrained')?Math.min(d20,die(random,20)):d20)+npcSaveAbility(next,targetId,'dex');
+   const evasion=player?.classId==='rogue'&&(player.level??1)>=7&&!victim.conditions.some(c=>['Incapacitated','Paralyzed','Petrified','Stunned','Unconscious'].includes(c));
    const amount=save>=14?(evasion?0:Math.floor(damage/2)):(evasion?Math.floor(damage/2):damage);
    if(amount)next=damageCompanion(next,targetId,amount,'Fire');
   }
@@ -708,7 +747,7 @@ export function executeDmTactics(campaign:Campaign,value:unknown,random=rollDie)
    if(!source)throw Error('Unknown reaction actor.');
    if(step.take===false)next=declineTacticalOpportunity(next,step.actor);
    else{
-    const targetId=battle.pendingOpportunity.moverId,target=battle.participants[targetId],weapon=TACTICAL_PROFILES[source.profile].weapons[0];
+    const targetId=battle.pendingOpportunity.moverId,target=battle.participants[targetId],ally=next.partyAllies?.find(a=>a.id===source.id),weapon=companionWeapons(ally,TACTICAL_PROFILES[source.profile].weapons)[0];
     const roll=die(random,20);
     next=resolveCompanionOpportunityAttack(next,source.id,targetId,roll,weapon.bonus,target.armorClass??10,rollDamage(weapon.dice,roll===20,random),weapon.modifier,weapon.type);
    }
@@ -719,7 +758,7 @@ export function executeDmTactics(campaign:Campaign,value:unknown,random=rollDie)
   const npc=profileActor(next,active);
   if(!npc)throw Error('Unverified DM actor.');
   if(battle.participants[active].hp<=0||step.kind==='end')return tacticalEndTurn(next,random);
-  if(pendingWebSave(battle))next=resolveWebTurnSave(next,die(random,20)+npcAbility(next,active,'dex'));
+  if(pendingWebSave(battle))next=tacticalWebSave(next,random);
   if(step.kind==='escape-grapple')next=escapeTacticalGrapple(next,active,step.acrobatics===true,random);
   else if(step.kind==='move')next=tacticalMove(next,active,{x:step.x as number,y:step.y as number},random);
   else if(step.kind==='class-action'&&typeof step.name==='string')next=performNpcClassAction(next,active,step.name,typeof step.target==='string'?step.target:undefined,random,typeof step.points==='number'?step.points:undefined);
@@ -728,14 +767,15 @@ export function executeDmTactics(campaign:Campaign,value:unknown,random=rollDie)
   else if(step.kind==='attack'){
    if(typeof step.target!=='string'||sameSide(battle,active,step.target)||!battle.participants[step.target]||battle.participants[step.target].hp<=0)throw Error('Select an active opponent.');
    const profile=TACTICAL_PROFILES[npc.profile],monster=getMonster(npc.profile);
-   const maxAttacks=(npc.profile==='scout'||npc.profile==='brown-bear')?2:1;
+   const ally=next.partyAllies?.find(a=>a.id===active);
+   const maxAttacks=(npc.profile==='scout'||npc.profile==='brown-bear')?2:npcAttackCount(ally?.classId,ally?.level??1);
    const resource=state.actors[active],attacks=resource.attacksThisTurn??0;
    if(attacks>=maxAttacks||(battle.participants[active].actionUsed&&attacks===0))
     throw Error('This NPC has no attacks remaining in its current Action.');
    if(step.weaponName!==undefined&&typeof step.weaponName!=='string')
     throw Error('Select a verified NPC attack name.');
-   const weapon=step.weaponName===undefined?profile.weapons[step.ranged===true?1:0]:
-    profile.weapons.find(w=>w.name===step.weaponName);
+   const weapons=companionWeapons(ally,profile.weapons);
+   const weapon=step.weaponName===undefined?weapons[step.ranged===true?1:0]:weapons.find(w=>w.name===step.weaponName);
    if(!weapon||weapon.ammunition!==undefined&&resource.ammunition<1)
     throw Error('The NPC lacks the requested weapon or ammunition.');
    if(npc.profile==='brown-bear'&&resource.attackNames?.includes(weapon.name))
@@ -754,15 +794,14 @@ export function executeDmTactics(campaign:Campaign,value:unknown,random=rollDie)
    const ac=step.target==='nighthawk'?nighthawkEquippedDefense(next)?.armorClass:battle.participants[step.target].armorClass;
    if(ac===null||ac===undefined)throw Error('Target armor class unavailable.');
    const advantageBonus=npc.profile==='goblin-warrior'&&attackAdvantage&&!attackDisadvantage?die(random,4):0;
-   const ally=next.partyAllies?.find(a=>a.id===active);
    const source=state.actors[active],classId=ally?.classId;
-   const subclassCritical=kept===20||(kept===19&&ally?.subclassId==='champion');
+   const subclassCritical=kept===20||(kept===19&&ally?.subclassId==='champion')||kept!==1&&distanceFeet(battle.participants[active],target)<=5&&target.conditions.some(c=>c==='Unconscious'||c==='Paralyzed');
    const inspired=source?.inspiration?die(random,6):0;
    const eligibleSneak=classId==='rogue'&&!source?.sneakAttackUsed&&
-    (weapon.name==='Shortbow'||weapon.name==='Shortsword')&&!attackDisadvantage&&
+    (!!weapon.normal||ITEMS.find(item=>item.name===weapon.name)?.properties?.includes('Finesse'))&&!attackDisadvantage&&
     (attackAdvantage||Object.entries(battle.participants).some(([aid,member])=>aid!==active&&member.hp>0&&
      member.faction===battle.participants[active].faction&&!member.conditions.some(c=>['Incapacitated','Stunned','Unconscious','Paralyzed'].includes(c))&&distanceFeet(member,target)<=5));
-   const sneak=eligibleSneak?rollDamage((ally!.level??1)>=3?'2d6':'1d6',kept===20,random):0;
+   const sneak=eligibleSneak?rollDamage(Math.ceil((ally!.level??1)/2)+'d6',subclassCritical,random):0;
    const frenzy=ally?.subclassId==='berserker'&&!!source?.rageActive&&!!source.recklessAttack&&!source.frenzyUsed&&weapon.name==='Greataxe';
    const frenzyDamage=frenzy?die(random,6)+die(random,6)+(subclassCritical?die(random,6)+die(random,6):0):0;
    const sacredBonus=ally?.subclassId==='devotion'&&source?.sacredWeapon?3:0;

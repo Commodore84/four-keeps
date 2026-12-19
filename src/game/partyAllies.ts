@@ -3,10 +3,11 @@ import {TACTICAL_PROFILES,type CombatScenario,type ScenarioActor,type Square} fr
 import {battlefieldBlocked} from './battlefield';
 import {validateBattlefieldAccess} from './battlefieldGenerator';
 import {NPC_CLASS_IDS,npcCombatProfile,type NpcClassId} from './npcClassKits';
-import {npcLevelHp,validNpcResourceUsage,type NpcClassResource} from './npcClassResources';
+import {npcLevelHp,npcLevelCap,validNpcResourceUsage,type NpcClassResource} from './npcClassResources';
 import {validNpcSubclass,type NpcSubclassId} from './npcSubclasses';
 import {MAX_NPC_COMPANIONS,combatReadyCompanions} from './partyAdventure';
 import {mergeWorld} from './world';
+import {validCompanionInventory,withCompanionAmmo,type CompanionInventory} from './companionInventory';
 
 /** Trial NPC allies are not full 2024 PC class sheets and do not inflate XP budgets. */
 export type PartyAllyProfile='guard'|'scout'|'bandit'|(`npc-${NpcClassId}`);
@@ -29,7 +30,11 @@ export function setPartyAllyTemperament(campaign:Campaign,id:string,mode:PartyTe
 }
 export interface PartyAlly{
  id:string;name:string;profile:PartyAllyProfile;classId?:NpcClassId;level?:number;subclassId?:NpcSubclassId;resourceUsed?:Partial<Record<NpcClassResource,number>>;preferredRole?:PartyRole;temperamentMode?:PartyTemperamentMode;temperament?:PartyTemperament;active:boolean;
- /** XP earned while actively adventuring with the party. */ xp?:number;
+ /** Legacy independent XP retained for old saves; permanent members mirror player XP. */ xp?:number;
+ membership?:'permanent'|'temporary'|'escort'|'hireling'|'summon';
+ /** Narrative party level; verified NPC combat mechanics may lag above supported levels. */ partyLevel?:number;
+ mechanicsPending?:boolean;
+ inventory?:CompanionInventory;
  currentHp:number;maxHp:number;joinedAt:string;
 }
 const profiles=['guard','scout','bandit'];
@@ -39,14 +44,17 @@ const valid=(a:unknown):a is PartyAlly=>{
  return typeof v.id==='string'&&/^ally-[a-z0-9]{5,16}$/.test(v.id)&&
   typeof v.name==='string'&&v.name.trim()===v.name&&v.name.length>=2&&v.name.length<=40&&
   (profiles.includes(v.profile)?v.classId===undefined&&v.level===undefined&&v.subclassId===undefined&&v.resourceUsed===undefined:
-   v.classId!==undefined&&NPC_CLASS_IDS.includes(v.classId)&&v.profile===npcCombatProfile(v.classId)&&Number.isInteger(v.level)&&v.level!>=1&&v.level!<=3&&(v.level===3?validNpcSubclass(v.classId,v.level!,v.subclassId):v.subclassId===undefined)&&
+   v.classId!==undefined&&NPC_CLASS_IDS.includes(v.classId)&&v.profile===npcCombatProfile(v.classId)&&Number.isInteger(v.level)&&v.level!>=1&&v.level!<=npcLevelCap(v.classId)&&(v.level!>=3?validNpcSubclass(v.classId,3,v.subclassId):v.subclassId===undefined)&&
     (v.resourceUsed===undefined||validNpcResourceUsage(v.classId,v.level!,v.resourceUsed)))&&
   (v.preferredRole===undefined||PARTY_ROLES.includes(v.preferredRole))&&
   (v.temperamentMode===undefined||v.temperamentMode==='dm'||v.temperamentMode==='custom')&&
   (v.temperament===undefined||validPartyTemperament(v.temperament))&&
   (v.temperamentMode!=='custom'||validPartyTemperament(v.temperament))&&
   (v.xp===undefined||(Number.isSafeInteger(v.xp)&&v.xp>=0))&&
-  typeof v.active==='boolean'&&
+  (v.membership===undefined||['permanent','temporary','escort','hireling','summon'].includes(v.membership))&&
+  (v.partyLevel===undefined||(Number.isInteger(v.partyLevel)&&v.partyLevel>=1&&v.partyLevel<=20))&&
+  (v.mechanicsPending===undefined||typeof v.mechanicsPending==='boolean')&&
+  typeof v.active==='boolean'&&validCompanionInventory(v)&&
   Number.isInteger(v.maxHp)&&v.maxHp===(v.classId?npcLevelHp(v.classId,v.level!)+(v.subclassId==='draconic'?3:0):(TACTICAL_PROFILES as Record<string,{hp:number}>)[v.profile]?.hp)&&
   Number.isInteger(v.currentHp)&&v.currentHp>=0&&v.currentHp<=v.maxHp&&
   typeof v.joinedAt==='string'&&!Number.isNaN(Date.parse(v.joinedAt));
@@ -56,8 +64,33 @@ export function validPartyAllies(value:unknown):value is PartyAlly[]{
   new Set(value.map(v=>v.id)).size===value.length&&
   new Set(value.map(v=>v.name.toLowerCase())).size===value.length;
 }
+/** Former companions are archival records, not current combat party slots. */
+export function validDepartedPartyAllies(value:unknown):value is PartyAlly[]{
+ return Array.isArray(value)&&value.every(a=>valid(a)&&!a.active)&&
+  new Set(value.map(a=>a.id)).size===value.length;
+}
+/** Legacy classed allies were party companions; ordinary guards/NPCs remain temporary.
+ * Higher levels are allowed only for the bounded supported class kits.
+ */
+export const isPermanentCompanion=(a:PartyAlly)=>a.membership==='permanent'||(a.membership===undefined&&!!a.classId);
+export function syncPermanentParty(campaign:Campaign,playerLevel=campaign.character?.level??1):Campaign{
+ if(!campaign.partyAllies?.length)return campaign;
+ const xp=campaign.xp??0;
+ const inCombat=campaign.companionEncounter?.status==='active'||campaign.adventureSession?.status==='encounter'||!!campaign.combat&&campaign.combat.status!=='completed';
+ return {...campaign,partyAllies:campaign.partyAllies.map(a=>{
+  if(!isPermanentCompanion(a))return a;
+  // Never downgrade historical class mechanics or discard already earned resources.
+  const supported=a.classId&&a.subclassId?npcLevelCap(a.classId):2;
+  const level=a.classId?(inCombat?a.level??1:Math.max(a.level??1,Math.min(playerLevel,supported))):undefined;
+  const maxHp=a.classId?npcLevelHp(a.classId,level!)+(a.subclassId==='draconic'?3:0):a.maxHp;
+  return {...a,membership:'permanent' as const,xp,partyLevel:playerLevel,
+   level,maxHp,
+   currentHp:a.currentHp===0?0:Math.min(maxHp,a.currentHp+Math.max(0,maxHp-a.maxHp)),
+   mechanicsPending:!a.classId||level!==playerLevel};
+ })};
+}
 export function recruitPartyAlly(campaign:Campaign,ally:{
- id:string;name:string;profile?:PartyAllyProfile;classId?:NpcClassId
+ id:string;name:string;profile?:PartyAllyProfile;classId?:NpcClassId;membership?:PartyAlly['membership']
 },confirmed:boolean,now=new Date().toISOString()):Campaign{
  const party=campaign.partyAllies??[];
  if(!confirmed)throw Error('A named, DM-confirmed NPC must agree to join the party.');
@@ -66,12 +99,22 @@ export function recruitPartyAlly(campaign:Campaign,ally:{
  if(ally.classId!==undefined&&!NPC_CLASS_IDS.includes(ally.classId))throw Error('Unknown 2024 NPC class.');
  if(ally.classId&&ally.profile!==undefined&&ally.profile!==npcCombatProfile(ally.classId))
   throw Error('NPC class combat kit must match the chosen class.');
+ const membership=ally.membership??(ally.classId?'permanent':'temporary');
+ if(membership==='permanent'&&!ally.classId)throw Error('Permanent companions require a supported class.');
+ const returning=campaign.departedPartyAllies?.find(a=>a.id===ally.id)??campaign.departedPartyAllies?.find(a=>a.name.toLowerCase()===ally.name.trim().toLowerCase());
+ if(returning){
+  if(returning.name.toLowerCase()!==ally.name.trim().toLowerCase()||returning.classId!==ally.classId||returning.profile!==(ally.classId?npcCombatProfile(ally.classId):ally.profile)||party.some(a=>a.id===ally.id)||
+   (ally.membership!==undefined&&ally.membership!==(returning.membership??(returning.classId?'permanent':'temporary'))))throw Error('Returning companion identity mismatch.');
+  const rejoined={...returning,active:returning.currentHp>0};
+  if(!validPartyAllies([...party,rejoined]))throw Error('Recruitment requires a unique name, verified NPC profile and an open party slot.');
+  return syncPermanentParty({...campaign,partyAllies:[...party,rejoined],departedPartyAllies:campaign.departedPartyAllies!.filter(a=>a.id!==returning.id),updatedAt:now});
+ }
  const profile=ally.classId?npcCombatProfile(ally.classId) as PartyAllyProfile:ally.profile;
  if(!profile||!Object.hasOwn(TACTICAL_PROFILES,profile))throw Error('Unknown NPC combat profile.');
  const maxHp=(TACTICAL_PROFILES as Record<string,{hp:number}>)[profile].hp;
- const candidate={id:ally.id,name:ally.name.trim(),profile,
+ const candidate={id:ally.id,name:ally.name.trim(),profile,membership,
   ...(ally.classId?{classId:ally.classId,level:1,resourceUsed:{}}:{}),
-  xp:0,active:true,currentHp:maxHp,maxHp,joinedAt:now};
+  xp:membership==='permanent'?(campaign.xp??0):0,active:true,currentHp:maxHp,maxHp,joinedAt:now};
  if(!valid(candidate)||!validPartyAllies([...party,candidate]))throw Error('Recruitment requires a unique name, verified NPC profile and an open party slot.');
  // A consented companion is a real, stable world NPC. Preserve an existing
  // character record (including history and relationships); create only if absent.
@@ -80,7 +123,7 @@ export function recruitPartyAlly(campaign:Campaign,ally:{
   name:candidate.name,role:'Party companion',location:campaign.location,
   relationship:'Agreed to travel with the player',notes:[]
  }]});
- return {...campaign,world,partyAllies:[...party,candidate],updatedAt:now};
+ return syncPermanentParty({...campaign,world,partyAllies:[...party,candidate],updatedAt:now});
 }
 export function setPartyAllyActive(campaign:Campaign,id:string,active:boolean):Campaign{
  if(campaign.companionEncounter?.status==='active'||campaign.adventureSession?.status==='encounter')
@@ -88,14 +131,15 @@ export function setPartyAllyActive(campaign:Campaign,id:string,active:boolean):C
  if(!campaign.partyAllies?.some(a=>a.id===id))throw Error('Unknown party member.');
  if(active&&campaign.partyAllies.find(a=>a.id===id)!.currentHp===0)
   throw Error('A defeated ally needs recovery before returning to combat.');
- return {...campaign,partyAllies:campaign.partyAllies.map(a=>a.id===id?{...a,active}:a)};
+ return syncPermanentParty({...campaign,partyAllies:campaign.partyAllies.map(a=>a.id===id?{...a,active}:a)});
 }
 export function dismissPartyAlly(campaign:Campaign,id:string,confirmed:boolean):Campaign{
  if(!confirmed)throw Error('Confirm dismissal.');
  if(campaign.companionEncounter?.status==='active'||campaign.adventureSession?.status==='encounter')
   throw Error('Cannot dismiss allies in combat.');
  if(!campaign.partyAllies?.some(a=>a.id===id))throw Error('Unknown party member.');
- return {...campaign,partyAllies:campaign.partyAllies.filter(a=>a.id!==id)};
+ const departing=campaign.partyAllies.find(a=>a.id===id)!;
+ return {...campaign,partyAllies:campaign.partyAllies.filter(a=>a.id!==id),departedPartyAllies:[...(campaign.departedPartyAllies??[]),{...departing,active:false}]};
 }
 export function updatePartyAllyHp(campaign:Campaign,id:string,hp:number,dmConfirmed:boolean):Campaign{
  if(!dmConfirmed)throw Error('DM confirmation is required for NPC healing or injury.');
@@ -138,7 +182,7 @@ export function savePartyBattleHealth(campaign:Campaign):Campaign{
  if(!battle||!campaign.partyAllies?.length)return campaign;
  return {...campaign,partyAllies:campaign.partyAllies.map(a=>{
   const actor=battle.participants[a.id];
-  return actor?{...a,currentHp:Math.min(a.maxHp,Math.max(0,actor.hp)),
+  return actor?{...withCompanionAmmo(a,battle.phaseThree?.actors[a.id]?.ammunition),currentHp:Math.min(a.maxHp,Math.max(0,actor.hp)),
    ...(a.classId?{resourceUsed:{...battle.phaseThree?.actors[a.id]?.classUsed}}:{})}:a;
  })};
 }
@@ -150,11 +194,13 @@ export function advancePartyAlly(campaign:Campaign,id:string,confirmed:boolean,s
  if(campaign.companionEncounter?.status==='active'||campaign.adventureSession?.status==='encounter')
   throw Error('Advance companions outside combat.');
  const ally=campaign.partyAllies?.find(a=>a.id===id);
+ if(ally&&isPermanentCompanion(ally)&&!(ally.level===2&&(campaign.character?.level??1)>=3))
+  throw Error('Permanent companion levels follow the player approved level-up.');
  if(!ally?.classId||!ally.level||ally.level>=3)throw Error('NPC class level 1–3 advancement only.');
  if(ally.level===2&&!validNpcSubclass(ally.classId,3,subclassId))throw Error('Choose a level-three subclass matching the NPC class.');
  if(ally.level===1&&subclassId!==undefined)throw Error('Subclasses begin at level three.');
  const maxHp=npcLevelHp(ally.classId,ally.level+1)+(subclassId==='draconic'?3:0),gain=maxHp-ally.maxHp;
- return {...campaign,partyAllies:campaign.partyAllies!.map(a=>a.id===id?{...a,level:ally.level!+1,...(subclassId?{subclassId}:{}),maxHp,currentHp:Math.min(maxHp,a.currentHp+gain)}:a)};
+ return syncPermanentParty({...campaign,partyAllies:campaign.partyAllies!.map(a=>a.id===id?{...a,level:ally.level!+1,...(subclassId?{subclassId}:{}),maxHp,currentHp:a.currentHp===0?0:Math.min(maxHp,a.currentHp+gain)}:a)});
 }
 export function restorePartyAllyResources(campaign:Campaign,id:string,confirmed:boolean):Campaign{
  if(!confirmed)throw Error('The DM must confirm a long rest.');
@@ -176,7 +222,7 @@ export function restorePartyAllyShortRest(campaign:Campaign,id:string,confirmed:
  };
  if(ally.classId==='warlock')used['Pact Slot']=0;
  if(ally.classId==='monk')used['Focus Point']=0;
- if(ally.classId==='fighter')recoverOne('Second Wind');
+ if(ally.classId==='fighter'){recoverOne('Second Wind');if(ally.level>=2)used['Action Surge']=0;}
  if(ally.classId==='cleric'||ally.classId==='paladin'&&ally.level>=3)recoverOne('Channel Divinity');
  if(ally.classId==='druid')recoverOne('Wild Shape');
  return {...campaign,partyAllies:campaign.partyAllies!.map(a=>a.id===id?{...a,resourceUsed:used}:a)};

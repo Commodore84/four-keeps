@@ -144,3 +144,11 @@ describe('2024 Musician rest recipients',()=>{
   expect(()=>completePlayerRest({...c,characterBuild:undefined},'short',{confirmedSafe:true,musicianRecipients:['nighthawk']})).toThrow('Musician');
  });
 });
+
+it('blocks safe-rest recovery while an encounter proposal, trap or incomplete action is pending',()=>{
+ const c=beginAdventureSession(player('rogue'));
+ for(const blocked of [{...c,pendingTrapSave:{} as never},{...c,adventureSession:{...c.adventureSession!,pendingEncounter:{enemyName:'Bandits',actionId:'pending'}}},{...c,pendingAdventureAction:{id:'unfinished',message:'Search',createdAt:c.updatedAt}}]){
+  expect(()=>completePlayerRest(blocked,'long',{confirmedSafe:true})).toThrow();
+  expect(blocked.character?.currentHitPoints).toBe(c.character?.currentHitPoints);
+ }
+});

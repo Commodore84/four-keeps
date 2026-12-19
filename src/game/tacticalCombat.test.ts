@@ -1,4 +1,5 @@
 import {createCharacterDraft} from '../app/CharacterCreator';
+import {commitPostCombatFollowUp,queueTacticalPostCombatFollowUp} from './postCombatFollowUp';
 import {luckPoints} from './rogueFeats';
 import {describe,expect,it,vi} from 'vitest';
 import {newCampaign,type Campaign} from './campaign';
@@ -76,6 +77,15 @@ describe('structured tactical combat',()=>{
   expect(hit.companionEncounter?.participants.nighthawk.rogueSneakUsed).toBe(true);
   expect(hit.inventoryLedger?.gear.find(row=>row.name==='Arrows')?.quantity).toBe(5);
  });
+ it('uses Help for level-11 Sneak Attack with two Cunning Strike effects',()=>{
+  const original=begin('rogue',11),battle=original.companionEncounter!;
+  const prepared={...original,companionEncounter:{...battle,participants:{...battle.participants,bandit:{...battle.participants.bandit,hp:100,maxHp:100}},phaseThree:{...battle.phaseThree!,help:{by:'guard',target:'bandit'}}}};
+  const rolls=[18,18,1,1];
+  const hit=tacticalPlayerAttack(prepared,'bandit',{sneak:true,cunning:['Trip','Poison']},faces=>faces===20?(rolls.shift()??1):1);
+  expect(hit.companionEncounter?.participants.nighthawk.rogueSneakUsed).toBe(true);
+  expect(hit.companionEncounter?.participants.bandit.conditions).toEqual(expect.arrayContaining(['Prone','Poisoned']));
+  expect(hit.inventoryLedger?.gear.find(row=>row.name==='Arrows')?.quantity).toBe(5);
+ });
  it('pauses NPC attacks before Uncanny Dodge and commits damage once across reload',()=>{
   const npc=tacticalEndTurn(begin('rogue',5),middle);
   const pending=executeDmTactics(npc,[{kind:'attack',actor:'bandit',target:'nighthawk',ranged:true},{kind:'end',actor:'bandit'}],middle);
@@ -99,8 +109,25 @@ describe('structured tactical combat',()=>{
   expect(pending.companionEncounter?.participants.nighthawk.x).toBe(1);
   expect(pending.companionEncounter?.pendingOpportunity?.attackerIds).toEqual(['bandit']);
   const declined=executeDmTactics(pending,[{kind:'opportunity',actor:'bandit',take:false}],middle);
+  expect(()=>tacticalAction(declined,'nighthawk','Dodge')).toThrow('interruption');
+  expect(()=>finishTacticalEncounter(declined,'retreat')).toThrow('interrupted');
   expect(resumeTacticalMovement(declined).companionEncounter?.participants.nighthawk.x).toBe(0);
   expect(()=>resumeTacticalMovement(resumeTacticalMovement(declined))).toThrow('opportunity reactions');
+ });
+ it.each(['victory','retreat','defeat'] as const)('persists the %s aftermath and settles only once',outcome=>{
+  const original=begin('rogue',5),battle=original.companionEncounter!;
+  const participants={...battle.participants,bandit:{...battle.participants.bandit,hp:outcome==='victory'?0:battle.participants.bandit.hp},nighthawk:{...battle.participants.nighthawk,hp:outcome==='defeat'?0:battle.participants.nighthawk.hp}};
+  const ended=restore(finishTacticalEncounter({...original,companionEncounter:{...battle,participants}},outcome));
+  expect(ended.adventureSession?.status).toBe('exploring');
+  expect(ended.character?.currentHitPoints).toBe(participants.nighthawk.hp);
+  expect(ended.companionEncounter?.settlement?.xp).toBe(outcome==='victory'?25:0);
+  expect(ended.postCombatFollowUp).toMatchObject({id:'tactical-'+battle.id,outcome,opponent:'Road bandit'});
+  const id=ended.postCombatFollowUp!.id;
+  const narrated=commitPostCombatFollowUp(ended,id,'The road is quiet.');
+  expect(narrated.postCombatFollowUp).toBeUndefined();
+  expect(commitPostCombatFollowUp(narrated,id,'Again')).toBe(narrated);
+  expect(queueTacticalPostCombatFollowUp(narrated,outcome,'Bandit','Again')).toBe(narrated);
+  expect(()=>finishTacticalEncounter(ended,outcome)).toThrow('active tactical');
  });
  it('casts Web, tracks saves and spends the spell slot before returning to Adventure',()=>{
   const base=importCampaign('wizard',3);

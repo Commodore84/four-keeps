@@ -3,6 +3,9 @@ import {establishOpeningOpportunities,openingOpportunityContext} from '../game/o
 import {attachDialogueSegments} from '../game/dialogueSegments';
 import {applyThreadActions,threadDmContext} from '../game/campaignThreads';
 import {applyQuestActions,questDmContext} from '../game/questEngine';
+import {adventureRestIntent} from '../game/adventureRestIntent';
+import {awardVerifiedAdventureLoot} from '../game/adventureLoot';
+import {awardVerifiedSceneXp,awardVerifiedNarrativeXp,narrativeCheckActionId} from '../game/noncombatXp';
 import {WildernessTravelPanel} from './WildernessTravelPanel';
 import {rerollPendingCheckWithInspiration} from '../game/heroicInspiration';
 import {hasEarnedFeat} from '../game/featEngine';
@@ -100,7 +103,7 @@ import {accessibleOrdinaryAttacks,combatHeldWeapons} from '../game/ordinaryWeapo
 import {ITEMS as ORDINARY_ITEMS} from '../game/creationEquipment';
 import type { View } from '../game/types';
 import { emptyWorld } from '../game/world';
-import { prototypeNighthawk, abilities, abilityModifier, skillAbility, skillModifier, savingThrowModifier, rogueSneakAttackDice, rollCheck, describeCheck, type Skill, type RollMode } from '../game/checks';
+import { prototypeNighthawk, abilities, abilityModifier, skillAbility, skillModifier, savingThrowModifier, rogueSneakAttackDice, rollCheck, resolveCheck, describeCheck, type Skill, type RollMode } from '../game/checks';
 
 type SpellSheetMetadata = {time:string;range:string;duration:string;components:string};
 const spellSheetMetadata: Record<string,SpellSheetMetadata> = {
@@ -751,7 +754,9 @@ export function App() {
   };
   const toggleAdventureHistory=()=>{
     const el=mainScrollRef.current;
-    historyScrollPending.current=!!el&&el.scrollHeight-el.clientHeight-el.scrollTop<=72;
+    const atBottom=!!el&&el.scrollHeight-el.clientHeight-el.scrollTop<=72;
+    historyScrollPending.current=atBottom;
+    if(atBottom)adventureShouldStick.current=true;
     setFullHistory(value=>!value);
   };
   useEffect(()=>{
@@ -768,12 +773,18 @@ export function App() {
   },[portalScreen,activeView,campaign?.id,adventureLastTurn,adventureIsScrollable]);
   useEffect(()=>{
     if(!adventureIsScrollable)return;
+    // WebKit may settle the expanded history height after its first animation frame.
+    // Preserve the already-at-bottom intent through layout before recalculating it.
+    const wasAtBottom=historyScrollPending.current===true||adventureShouldStick.current;
+    let settle:number|undefined;
     const frame=requestAnimationFrame(()=>{
-      if(historyScrollPending.current===true||adventureShouldStick.current)scrollAdventureTo('bottom','instant');
-      historyScrollPending.current=null;
-      onAdventureScroll();
+      settle=requestAnimationFrame(()=>{
+        if(wasAtBottom)scrollAdventureTo('bottom','instant');
+        historyScrollPending.current=null;
+        onAdventureScroll();
+      });
     });
-    return ()=>cancelAnimationFrame(frame);
+    return ()=>{cancelAnimationFrame(frame);if(settle!==undefined)cancelAnimationFrame(settle);};
   },[fullHistory]);
   // The DM may progressively reveal text after the first render. Keep the
   // current view pinned only while the player is already reading the bottom.
@@ -914,7 +925,7 @@ export function App() {
     setSaving(true);
     try {
       const result = rollCheck(statsWithTemporaryEffects(campaign) ?? prototypeNighthawk, skill, equipmentRollMode(campaign,mode,skillAbility[skill],skill==='Stealth'));
-      const next = addRoll(campaign, describeCheck(result));
+      const next = addRoll(campaign, describeCheck(result,campaign.characterIdentity?.name));
       await localCampaignStorage.save(next);
       setCampaign(next);
       setCampaigns(items => items.map(item => item.id === next.id ? next : item));
@@ -1069,9 +1080,7 @@ export function App() {
         return;
       }
       if(locked.merchantCartNegotiation?.checkToken===pending.token){
-        const used=dice.length===1?dice[0]:mode==='advantage'?Math.max(...dice):Math.min(...dice);
-        const modifier=skillModifier(locked.character??prototypeNighthawk,pending.skill as Parameters<typeof skillModifier>[1]);
-        const total=used+modifier;
+        const {selected:used,modifier,total}=resolveCheck(statsWithTemporaryEffects(locked)??prototypeNighthawk,pending.skill as Skill,mode,dice);
         const next=resolveCartNegotiation({...locked,pendingCheck:undefined},pending.token,total);
         const success=next.merchantCartNegotiation?.success;
         const narration=success?'The merchant agrees to your proposed discount. Confirm the updated order to purchase.':'The merchant declines your offer. You may still buy at the listed price.';
@@ -1083,7 +1092,7 @@ export function App() {
         .map(entry => ({ role: entry.kind === 'player' ? 'user' : 'assistant', content: entry.text }));
       const response = await requestDm({ method:'POST', headers:{ 'Content-Type':'application/json','x-four-keeps-access':accessCode },
         body:JSON.stringify({ checkToken:pending.token, dice, luckyUsed:usingLucky, character:locked.character ?? prototypeNighthawk, gameState:{ questPayouts:locked.questPayouts??[],quests:questDmContext(locked),campaignThreads:threadDmContext(locked),magicWishlist:magicWishlistNames(locked.id),scene:adventureMemory(locked).scene,...campaignPlayerContext(locked),partyAllies:partyAdventureContext(locked).members,partyInteractions:partyInteractionBrief(locked), familiar:locked.familiar ?? null, elapsedMinutes:locked.elapsedMinutes ?? 0, concentration:locked.concentration??null, spellEffects:(locked.spellEffects??[]).slice(-12), recentEvents:locked.journal.filter(e=>e.kind==='system').slice(-8).map(e=>e.text) }, history, worldFacts:locked.worldFacts ?? [], world:locked.world ?? emptyWorld() }) });
-      const result: { narration?:string; narrationSegments?:unknown; newFacts?:string[]; worldUpdates?:unknown; combatStart?:{enemyName:string;templateId?:string;battlefield?:unknown}|null;checkResult?:{skill:string;tool?:string;npcId?:string;mode:'normal'|'advantage'|'disadvantage';luckyUsed?:boolean;dice:number[];kept:number;modifier:number;total:number;success:boolean}; error?:string; sceneAction?:unknown;questActions?:unknown;threadActions?:unknown } = await response.json();
+      const result: { timeAdvanceMinutes?:number; narration?:string; narrationSegments?:unknown; newFacts?:string[]; worldUpdates?:unknown; combatStart?:{enemyName:string;templateId?:string;battlefield?:unknown}|null;checkResult?:{skill:string;tool?:string;npcId?:string;mode:'normal'|'advantage'|'disadvantage';luckyUsed?:boolean;dice:number[];kept:number;effectiveRoll?:number;modifier:number;total:number;success:boolean;sceneXp?:unknown}; error?:string; sceneAction?:unknown;questActions?:unknown;threadActions?:unknown;narrativeXp?:unknown;lootReward?:unknown } = await response.json();
       if (!response.ok || !result.narration || !result.checkResult) throw new Error(result.error || 'Check resolution failed');
       const r = result.checkResult;
       if((locked.pendingSceneCheck?.npcId??null)!==(r.npcId??null))
@@ -1091,20 +1100,26 @@ export function App() {
       const actor=locked.pendingSceneCheck?.npcId
         ? locked.world?.npcs.find(n=>n.id===locked.pendingSceneCheck?.npcId)?.name??'NPC'
         : locked.characterIdentity?.name??'Nighthawk';
-      const rollText = actor+' · '+r.skill+(r.tool?' with '+r.tool:'')+': '+(r.dice.length === 1 ? String(r.dice[0]) : r.dice.join(' / ')+' ('+(r.luckyUsed?'Lucky ':'')+r.mode+': '+r.kept+')')+' '+(r.modifier >= 0 ? '+' : '−')+Math.abs(r.modifier)+' = '+r.total+'.';
+      const rollText = actor+' · '+r.skill+(r.tool?' with '+r.tool:'')+': '+(r.dice.length === 1 ? String(r.dice[0]) : r.dice.join(' / ')+' ('+(r.luckyUsed?'Lucky ':'')+r.mode+': '+r.kept+')')+(r.effectiveRoll!==undefined&&r.effectiveRoll!==r.kept?' (Reliable Talent: '+r.kept+' → '+r.effectiveRoll+')':'')+' '+(r.modifier >= 0 ? '+' : '−')+Math.abs(r.modifier)+' = '+r.total+'.';
       const narrated = attachDialogueSegments(addExchange(locked, rollText, result.narration, new Date().toISOString(), result.newFacts ?? [], result.worldUpdates),result.narrationSegments,result.narration,locked.world,result.worldUpdates);
       const resolvedScene=resolveSceneCheck(narrated,pending.token,r.success);
       let questResolved=resolvedScene;
-      try{questResolved=applyQuestActions(resolvedScene,result.questActions,'check-'+pending.token);questResolved=applyThreadActions(questResolved,result.threadActions,'check-'+pending.token);}
+      const checkActionId=narrativeCheckActionId(pending.token);
+      try{questResolved=applyQuestActions(resolvedScene,r.success?result.questActions:Array.isArray(result.questActions)?result.questActions.filter(a=>!['objective','complete'].includes(a?.type)):[],checkActionId);questResolved=applyThreadActions(questResolved,result.threadActions,checkActionId);}
       catch(error){console.warn('Rejected invalid check-result quest actions',error);}
       const verified=locked.pendingMerchantNegotiation?.checkToken===pending.token
         ? resolveMerchantNegotiation(questResolved,pending.token,r.success,r.total) : questResolved;
       const validCombat=!!result.combatStart&&!!locked.characterIdentity&&locked.adventureSession?.status==='exploring';
       const next=validCombat?proposeAdventureEncounter(verified,result.combatStart!.enemyName,
-        'check-'+pending.token,undefined,result.combatStart!.battlefield,result.combatStart!.templateId):verified;
-      await localCampaignStorage.save(next);
-      setCampaign(next);
-      setCampaigns(items => items.map(item => item.id === next.id ? next : item));
+        'check-'+pending.token,undefined,result.combatStart!.battlefield,result.combatStart!.templateId)
+        :r.success&&!result.combatStart?awardVerifiedSceneXp(locked,verified,pending.token,r.sceneXp):verified;
+      let settled=r.success&&!result.combatStart&&!result.sceneAction&&!(Array.isArray(result.questActions)&&result.questActions.length)
+        ?awardVerifiedNarrativeXp(locked,next,checkActionId,result.narrativeXp,true):next;
+      if(r.success&&!result.combatStart&&!locked.pendingMerchantNegotiation)settled=awardVerifiedAdventureLoot(locked,settled,checkActionId,result.lootReward,true);
+      if(!result.combatStart&&Number.isInteger(result.timeAdvanceMinutes)&&result.timeAdvanceMinutes!>0&&result.timeAdvanceMinutes!<=1440)settled=advanceProvisionsClock(settled,{...settled,elapsedMinutes:(settled.elapsedMinutes??0)+result.timeAdvanceMinutes!});
+      await localCampaignStorage.save(settled);
+      setCampaign(settled);
+      setCampaigns(items => items.map(item => item.id === settled.id ? settled : item));
       setActiveView('adventure');
       setNotice(validCombat?'Check resolved. Tactical encounter ready.':'Check resolved and saved.');
     } catch(error) { setNotice('Check error: '+String(error)+' Your dice are saved; retry to use the same roll.'); }
@@ -1407,13 +1422,8 @@ export function App() {
     }
     const testDamage=/^\s*(?:test damage|damage test)\s+(\d+)\s*$/i.exec(draft);
     if(testDamage){const amount=Number(testDamage[1]);if(amount>=1&&amount<=100){setPendingTestDamage(amount);return;}}
-    const lower=draft.toLowerCase();
-    const explicit=/\b(short rest|long rest)\b/.exec(lower);
-    const natural=/\b(rest|resting|rests|sleep|sleeping|nap|napping|bed down|turn in for the night|take a break|lie down|lay down)\b/.test(lower) && /\b(want|would like|i'd like|try|take|start|begin|settle|spend|sleep|rest|resting|nap|bed|turn|lie|lay)\b/.test(lower);
-    const shortTime=/\b(an? hour|one hour|60 minutes|short rest|nap|brief break)\b/.test(lower);
-    const longTime=/\b(eight hours|8 hours|overnight|until morning|through the night|long rest|sleep for the night)\b/.test(lower);
-    if(explicit || natural && (shortTime || longTime || campaign?.characterIdentity)) {
-      const kind=explicit?explicit[1].startsWith('long')?'long':'short':longTime?'long':'short';
+    const kind=adventureRestIntent(draft,!!campaign?.characterIdentity);
+    if(kind){
       setPendingRest(kind);setRestRolls([]);setRestApproved(false);setRestNarration('');setRestTrance(false);setRestPortent(['','']);
       await requestRestApproval(kind);
       return;
@@ -1437,7 +1447,7 @@ export function App() {
     setSaving(true);setNotice('The Dungeon Master is evaluating your rest request…');
     try {
       const history=campaign.journal.filter(e=>e.kind==='player'||e.kind==='dm').slice(-12).map(e=>({role:e.kind==='player'?'user':'assistant',content:e.text}));
-      const response=await requestDm({method:'POST',headers:{'Content-Type':'application/json','x-four-keeps-access':accessCode},body:JSON.stringify({message:draft,restRequest:kind,restWaitMinutes:waitMinutes,character:campaign.character??prototypeNighthawk,gameState:{partyAllies:partyAdventureContext(campaign).members,partyInteractions:partyInteractionBrief(campaign),characterIdentity:campaign.characterIdentity??null,adventureSession:campaign.adventureSession??null,familiar:campaign.familiar??null,elapsedMinutes:campaign.elapsedMinutes??0,recentEvents:campaign.journal.filter(e=>e.kind==='system').slice(-8).map(e=>e.text)},history,worldFacts:campaign.worldFacts??[],world:campaign.world??emptyWorld()})});
+      const response=await requestDm({method:'POST',headers:{'Content-Type':'application/json','x-four-keeps-access':accessCode},body:JSON.stringify({message:draft,restRequest:kind,restWaitMinutes:waitMinutes,character:campaign.character??prototypeNighthawk,gameState:{...campaignPlayerContext(campaign),partyAllies:partyAdventureContext(campaign).members,partyInteractions:partyInteractionBrief(campaign),familiar:campaign.familiar??null,elapsedMinutes:campaign.elapsedMinutes??0,recentEvents:campaign.journal.filter(e=>e.kind==='system').slice(-8).map(e=>e.text)},history,worldFacts:campaign.worldFacts??[],world:campaign.world??emptyWorld()})});
       const result:{narration?:string;restDecision?:'approved'|'denied';error?:string}=await response.json();
       if(!response.ok||!result.narration||!['approved','denied'].includes(result.restDecision??''))throw new Error(result.error??'Rest adjudication failed');
       if(result.restDecision==='approved'){setRestWaitMinutes(waitMinutes);setRestNarration(result.narration);setRestApproved(true);setNotice('Rest approved. Choose your recovery options below.');return;}
@@ -1588,7 +1598,7 @@ export function App() {
         catch(error){if(!aiSession||attempt>=1)throw error;continue;}
         if(response.ok||!aiSession||attempt>=1||![429,500,502,503,504].includes(response.status))break;
       }
-      const result: { timeAdvanceMinutes?:number; narration?: string; narrationSegments?:unknown;newFacts?: string[]; worldUpdates?: unknown; questActions?:unknown; threadActions?:unknown; checkRequest?: { skill:string; tool?:string; mode:'normal'|'advantage'|'disadvantage'; reason:string; token:string;sceneCheck?:unknown } | null; combatStart?:{enemyName:string;battlefield?:unknown;templateId?:string}|null; npcRecruitmentOffer?:{name:string;classId:string;willing:true}|null; magicSaleOffer?:{buyer:string;questId:string;itemName:string;quantity:number;proceedsCp:number}|null; merchantDiscount?:{itemId:string;percent:number}|null; clarificationRequest?:{question:string}|null; travelDestination?:string|null; mapActions?:unknown; sceneAction?:unknown; merchantVisit?:unknown; error?: string } = await response.json();
+      const result: { timeAdvanceMinutes?:number; narration?: string; narrationSegments?:unknown;newFacts?: string[]; worldUpdates?: unknown; questActions?:unknown; threadActions?:unknown; narrativeXp?:unknown;lootReward?:unknown; checkRequest?: { skill:string; tool?:string; mode:'normal'|'advantage'|'disadvantage'; reason:string; token:string;sceneCheck?:unknown } | null; combatStart?:{enemyName:string;battlefield?:unknown;templateId?:string}|null; npcRecruitmentOffer?:{name:string;classId:string;willing:true}|null; magicSaleOffer?:{buyer:string;questId:string;itemName:string;quantity:number;proceedsCp:number}|null; merchantDiscount?:{itemId:string;percent:number}|null; clarificationRequest?:{question:string}|null; travelDestination?:string|null; mapActions?:unknown; sceneAction?:unknown; merchantVisit?:unknown; error?: string } = await response.json();
       if (!response.ok || !result.narration) throw new Error(result.error || 'DM request failed');
       // Inventory is structured data for the opt-in storefront, never generated DM prose.
       const rawMerchantNarration=result.narration;
@@ -1630,6 +1640,7 @@ export function App() {
       const sceneCheck=result.checkRequest?.sceneCheck?
         sceneCheckRequest(prepared,result.checkRequest.sceneCheck,result.checkRequest,prepared.pendingAdventureAction?.message??message):undefined;
       if(result.checkRequest?.sceneCheck&&!sceneCheck)throw Error('Scene investigation is out of reach or does not match the saved feature.');
+      if(result.checkRequest){result.newFacts=[];result.worldUpdates=undefined;}
       const narrated = attachDialogueSegments(aiSession
         ? {...commitAdventureAction(prepared,actionId!,result.narration,new Date().toISOString(),result.newFacts??[],result.worldUpdates),pendingClarification:undefined,pendingCheck:result.checkRequest??undefined}
         : addExchange(current, message, result.narration, new Date().toISOString(), result.newFacts ?? [], result.worldUpdates, result.checkRequest ?? undefined),
@@ -1638,7 +1649,7 @@ export function App() {
       const negotiated = target && result.checkRequest && ['Persuasion','Deception','Intimidation'].includes(result.checkRequest.skill) && current.adventureSession?.site==='frontier' && current.adventureSession.status==='exploring'
         ? beginMerchantNegotiation(narrated,target,result.checkRequest.token,result.checkRequest.skill) : narrated;
       const travelled = result.travelDestination && current.adventureSession?.status==='exploring' && ['frontier','crossroads','watchtower'].includes(result.travelDestination)
-        ? (()=>{try{return travelAdventure(negotiated,result.travelDestination as AdventureSite)}catch{return negotiated}})()
+        ? travelAdventure(negotiated,result.travelDestination as AdventureSite)
         : negotiated;
       // Exploration and combat share one validated physical scene and commit.
       const sceneCombat=!!current.characterIdentity&&!!current.adventureSession&&!!result.combatStart;
@@ -1685,6 +1696,12 @@ export function App() {
           mapped={...authorized,merchantShopOpen:true,merchantShopType:'general'};
         }catch(error){console.warn('DM magic sale offer rejected',error);}
       }
+      if(aiSession&&actionId&&!guarded.inventoryDump&&!result.checkRequest&&!result.clarificationRequest&&
+        !result.combatStart&&!result.travelDestination&&!result.sceneAction&&!result.merchantVisit&&!result.merchantDiscount&&
+        !result.npcRecruitmentOffer&&!result.magicSaleOffer&&!(Array.isArray(result.questActions)&&result.questActions.length))
+        mapped=awardVerifiedNarrativeXp(prepared,mapped,actionId,result.narrativeXp);
+      if(aiSession&&actionId&&!guarded.inventoryDump&&!result.checkRequest&&!result.clarificationRequest&&!result.combatStart&&!result.travelDestination&&!result.merchantVisit&&!result.merchantDiscount&&!result.npcRecruitmentOffer&&!result.magicSaleOffer)
+        mapped=awardVerifiedAdventureLoot(prepared,mapped,actionId,result.lootReward);
       await localCampaignStorage.save(mapped);
       setCampaign(mapped);
       setCampaigns((items) => items.map((item) => item.id === mapped.id ? mapped : item));
@@ -2189,9 +2206,10 @@ export function App() {
           characterIdentity:current.characterIdentity??null,
           location:current.location,currentHitPoints:current.character?.currentHitPoints,
           maxHitPoints:current.character?.maxHitPoints}})});
-      const result:{narration?:string;narrationSegments?:unknown;error?:string}=await response.json();
+      const result:{narration?:string;narrationSegments?:unknown;lootReward?:unknown;error?:string}=await response.json();
       if(!response.ok||!result.narration?.trim())throw Error(result.error??'DM follow-up unavailable.');
-      const next=attachDialogueSegments(commitPostCombatFollowUp(current,pending.id,result.narration),result.narrationSegments,result.narration,current.world,undefined);
+      const narrated=attachDialogueSegments(commitPostCombatFollowUp(current,pending.id,result.narration),result.narrationSegments,result.narration,current.world,undefined);
+      const next=awardVerifiedAdventureLoot(current,narrated,pending.id,result.lootReward);
       await localCampaignStorage.save(next);
       setCampaign(latest=>latest?.id===next.id?next:latest);
       setCampaigns(items=>items.map(item=>item.id===next.id?next:item));
@@ -2839,7 +2857,7 @@ export function App() {
              (campaign.world?.npcs.find(n=>n.id===campaign.pendingSceneCheck?.npcId)?.name??'NPC')+' · ':
              '')+campaign.pendingCheck.skill}</button>
            {!campaign.pendingCheck.dice&&campaign.pendingCheck.luckyEligible&&luckPoints(campaign).remaining>0&&!campaign.pendingSceneCheck?.npcId&&<button type='button' disabled={saving||!dmMode} onClick={()=>void resolvePendingCheck(true)} className='w-full rounded-lg border border-gold/50 p-2 text-sm text-gold disabled:opacity-40'>Use Lucky · {luckPoints(campaign).remaining} points left</button>}
-           {campaign.pendingCheck.dice && (() => { const dice = campaign.pendingCheck.dice; const effectiveMode=campaign.pendingCheck.luckyUsed?luckyRollMode(campaign.pendingCheck.mode):campaign.pendingCheck.mode; const used = dice.length === 1 ? dice[0] : effectiveMode === 'advantage' ? Math.max(...dice) : Math.min(...dice); const modifier = skillModifier(campaign.character ?? prototypeNighthawk, campaign.pendingCheck.skill as Parameters<typeof skillModifier>[1]); return <div role="status" aria-live="polite" className="rounded-lg border border-gold/30 bg-ink/60 p-3"><p className="text-xs uppercase tracking-widest text-gold">Nighthawk · {campaign.pendingCheck.skill} check</p><p className="mt-2 text-xl font-semibold">{dice.length === 1 ? String(dice[0]) : dice.join(' / ')+' ('+effectiveMode+(campaign.pendingCheck.luckyUsed?' · Lucky':'')+': '+used+')'} <span className="text-parchment/70">{modifier >= 0 ? '+' : '−'}{Math.abs(modifier)} =</span> {used + modifier}</p><p className="mt-1 text-xs text-parchment/65">{saving ? 'Waiting for the Dungeon Master. Your roll is saved.' : 'Roll saved. Retry the DM response without rerolling.'}</p></div>; })()}
+           {campaign.pendingCheck.dice && <div role="status" aria-live="polite" className="rounded-lg border border-gold/30 bg-ink/60 p-3"><p className="text-xs uppercase tracking-widest text-gold">{campaign.pendingSceneCheck?.npcId?campaign.world?.npcs.find(n=>n.id===campaign.pendingSceneCheck?.npcId)?.name??'NPC':campaign.characterIdentity?.name??'Nighthawk'} · {campaign.pendingCheck.skill} check</p><p className="mt-2 text-xl font-semibold">{campaign.pendingCheck.dice.join(' / ')}</p><p className="mt-1 text-xs text-parchment/65">{saving ? 'Waiting for the Dungeon Master. Your roll is saved.' : 'Roll saved. Retry the DM response without rerolling.'} The final modifier and total are shown after adjudication.</p></div>}
           <p className="text-xs text-parchment/60">The target number is hidden. Your roll is saved before adjudication.</p>
         </div>}
         {activeView==='adventure' && campaign?.pendingAftermath && !campaign.combat && <div className="mt-4 space-y-3 rounded-xl border border-gold/50 bg-panel p-4" role="status"><p className="eyebrow">Combat concluded · aftermath pending</p><p className="text-sm">{campaign.pendingAftermath.playerDefeated?'Nighthawk':' '+campaign.pendingAftermath.opponent} was knocked unconscious in the nonlethal sparring match. The result is saved; the DM narration can be retried without repeating combat.</p><button type="button" disabled={saving} className="w-full rounded-lg bg-gold p-3 font-semibold text-ink disabled:opacity-40" onClick={()=>void retryCombatAftermath()}>{saving?'Contacting DM…':'Continue aftermath'}</button></div>}

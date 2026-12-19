@@ -25,7 +25,7 @@ function settle(campaign:Campaign,markerId:string,monsters:MonsterId[],now:strin
  const xp=monsters.reduce((value,id)=>value+MONSTER_COMPENDIUM[id].xp,0);
  const awardId='classic-encounter-'+markerId;
  let result=campaign;
- if(xp>0)result=awardExperience(result,xp,'Defeated '+monsters.map(id=>MONSTER_COMPENDIUM[id].name).join(' and '),awardId);
+ if(xp>0)result=awardExperience(result,xp,'Defeated '+monsters.map(id=>MONSTER_COMPENDIUM[id].name).join(' and '),awardId,'combat',now);
  const template=contractFor(monsters);
  if(template){
   const id='contract-'+markerId;

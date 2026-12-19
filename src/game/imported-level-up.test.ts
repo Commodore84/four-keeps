@@ -55,8 +55,8 @@ describe('Arcane Trickster progression gates',()=>{
  });
  it('retains Mage Hand and prepared spells when advancing to level four',()=>{
   const c=applyImportedLevelUp(fixture(2,900),{hpGain:5,confirm:true,subclassId:'rogue-arcane-trickster',arcaneCantrips:['Minor Illusion','Message'],arcaneSpells:['Shield','Magic Missile','Disguise Self']});
-  const next=applyImportedLevelUp({...c,xp:2700},{hpGain:5,confirm:true,featPlan:'Ability Score Improvement',abilityIncreases:{Dex:2}});
-  expect(next.character?.level).toBe(4);expect(next.character?.cantrips).toContain('Mage Hand');expect(next.character?.preparedSpells).toContain('Shield');expect(next.character?.spellSlots?.level1).toBe(2);
+  const next=applyImportedLevelUp({...c,xp:2700},{hpGain:5,confirm:true,featPlan:'Ability Score Improvement',abilityIncreases:{Dex:2},arcaneSpells:['Detect Magic']});
+  expect(next.character?.level).toBe(4);expect(next.character?.cantrips).toContain('Mage Hand');expect(next.character?.preparedSpells).toContain('Shield');expect(next.character?.preparedSpells).toContain('Detect Magic');expect(next.character?.spellSlots?.level1).toBe(3);
  });
 });
 
@@ -184,8 +184,11 @@ describe('Rogue level nine and ten advancement',()=>{
     if(target===3)Object.assign(choice,{subclassId:'rogue-arcane-trickster',arcaneCantrips:['Minor Illusion','Message'],arcaneSpells:['Shield','Magic Missile','Disguise Self']});
     if([4,8,10,12,16].includes(target))Object.assign(choice,{featPlan:'Ability Score Improvement',abilityIncreases:{Str:2}});
     if(target===6)choice.rogueExpertise=current.character!.proficientSkills.filter(skill=>!current.character!.expertiseSkills?.includes(skill)).slice(0,2);
-    if(target===9)choice.arcaneSpells=['Sleep','Charm Person','Detect Magic'];
-    if(target===10)choice.arcaneSpells=['Feather Fall'];
+    if(target===4)choice.arcaneSpells=['Sleep'];
+    if(target===7)choice.arcaneSpells=['Hold Person'];
+    if(target===8)choice.arcaneSpells=['Charm Person'];
+    if(target===10)Object.assign(choice,{arcaneSpells:['Detect Magic'],arcaneCantrips:['Fire Bolt']});
+    if(target===11)choice.arcaneSpells=['Feather Fall'];
     if(target===19)choice.featPlan='Boon of Speed';
     const xp=xpThresholds[target-1];
     expect(importedLevelUpIssues({...current,xp:xp-1},choice).join(' '),`XP gate for ${target}`).toContain(`${xp} XP`);

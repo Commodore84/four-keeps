@@ -19,9 +19,9 @@ const skillBonuses=(value:unknown):NpcSkillBonuses|undefined=>{
  return Object.keys(result).length?result:undefined;
 };
 const key = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 70);
-export function normalizeWorld(value: unknown): WorldState {
+export function normalizeWorld(value: unknown, maxRows=Number.POSITIVE_INFINITY): WorldState {
   const v = value && typeof value === 'object' ? value as Record<string, unknown> : {};
-  const rows = (name: string) => Array.isArray(v[name]) ? v[name].filter(x => x && typeof x === 'object').slice(0, 60) as Record<string, unknown>[] : [];
+  const rows = (name: string) => Array.isArray(v[name]) ? v[name].filter(x => x && typeof x === 'object').slice(0, maxRows) as Record<string, unknown>[] : [];
   return {
     npcs: rows('npcs').map(x => ({ id: key(clean(x.name)), name: clean(x.name, 80), role: clean(x.role), location: clean(x.location), relationship: clean(x.relationship), notes: list(x.notes),...(skillBonuses(x.skillBonuses)?{skillBonuses:skillBonuses(x.skillBonuses)}:{}) })).filter(x => x.id),
     places: rows('places').map(x => ({ id: key(clean(x.name)), name: clean(x.name, 80), description: clean(x.description), notes: list(x.notes) })).filter(x => x.id),
@@ -35,11 +35,11 @@ function mergeRows<T extends { id: string }>(oldRows: T[], incoming: T[], merge:
     const index = result.findIndex(x => x.id === item.id);
     if (index < 0) result.push(item); else result[index] = merge(result[index], item);
   }
-  return result.slice(-60);
+  return result;
 }
 const mergeNotes = (a: string[], b: string[]) => [...new Set([...a, ...b])].slice(-12);
 export function mergeWorld(old: WorldState | undefined, updates: unknown): WorldState {
-  const a = normalizeWorld(old ?? emptyWorld()), b = normalizeWorld(updates);
+  const a = normalizeWorld(old ?? emptyWorld()), b = normalizeWorld(updates,60);
   return {
     npcs: mergeRows(a.npcs, b.npcs, (x,y) => ({ ...x, role: y.role || x.role, location: y.location || x.location, relationship: y.relationship || x.relationship, notes: mergeNotes(x.notes,y.notes),
    // NPC ability is established once, not rewritten mid-adventure to force a favorable roll.

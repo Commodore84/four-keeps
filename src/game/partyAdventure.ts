@@ -14,6 +14,7 @@ export function combatReadyCompanions(campaign:Pick<Campaign,'partyAllies'>):Par
 export function partyAdventureContext(campaign:Campaign){
  const members=(campaign.partyAllies??[]).map(a=>({
   id:a.id,name:a.name,classId:a.classId??a.profile,level:a.level??1,
+  membership:a.membership??(a.classId?'permanent':'temporary'),partyLevel:a.partyLevel??null,xp:a.xp??0,mechanicsPending:a.mechanicsPending??false,
   subclassId:a.subclassId??null,active:a.active,conscious:a.currentHp>0,
   currentHp:a.currentHp,maxHp:a.maxHp,
   preferredRole:a.preferredRole??null,temperamentMode:a.temperamentMode??'dm',temperament:a.temperamentMode==='custom'?a.temperament??null:null,resourceUsed:a.resourceUsed??{}

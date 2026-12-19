@@ -53,3 +53,12 @@ describe('persistent NPC independent skill bonuses',()=>{
   expect(normalizeWorld({npcs:[{name:'Untrained',skillBonuses:{Perception:30,Investigation:-8}}]}).npcs[0].skillBonuses).toBeUndefined();
  });
 });
+
+it('retains early NPC identity and clue evidence across more than sixty later discoveries',()=>{
+ let world=mergeWorld(emptyWorld(),{npcs:[{name:'Mira Thorn',role:'Innkeeper',location:'Dasahi'}],clues:[{text:'The harbor ledger is hidden',evidence:'confirmed',source:'Mira'}]});
+ for(let i=0;i<65;i++)world=mergeWorld(world,{npcs:[{name:'Traveler '+i,role:'Traveler'}],clues:[{text:'Clue '+i,evidence:'reported'}]});
+ expect(world.npcs).toHaveLength(66);expect(world.clues).toHaveLength(66);
+ const loaded=normalizeWorld(JSON.parse(JSON.stringify(world)));
+ expect(mergeWorld(loaded,{npcs:[{name:'Mira Thorn',relationship:'friendly'}]}).npcs[0]).toMatchObject({id:'mira-thorn',role:'Innkeeper',relationship:'friendly'});
+ expect(loaded.clues[0].evidence).toBe('confirmed');
+});

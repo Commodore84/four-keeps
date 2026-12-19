@@ -28,6 +28,7 @@ export function campaignPlayerContext(c:Campaign){
  });
  const magic=ownedMagicWearables(c);
  return {advancement:advancementStatus(c),playstyleAndAmbitions:campaignPlaystyle(c),characterIdentity:c.characterIdentity??null,adventureSession:c.adventureSession??null,location:c.location,
+ savedScenes:[...(c.explorationSceneArchive??[]),...(c.explorationScene?[c.explorationScene]:[])].filter(scene=>scene.location===c.location).slice(-30).map(({id,title})=>({id,title})),
  playerBuild:b?{classChoices:b.classChoices??{},spellbook:b.magic?.spellbook??[],invocations:b.magic?.invocations??[],originMagic:b.originMagic??null,equipped:b.equipment?.equipped??null}:null,
  equipment:{owned,activeEffects:activeTemporaryEffects(c).map(effect=>effect.targetId+' has '+effectDescription(effect)+' for '+Math.ceil((effect.expiresAt-gameSeconds(c))/60)+' minutes'),
  charges:magic.flatMap(item=>{const wand=magicWandStatus(c,item.id);return wand?[item.name+': '+wand.copies.map(copy=>copy.charges+'/7').join(', ')]:[];}),

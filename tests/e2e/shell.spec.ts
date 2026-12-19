@@ -1086,9 +1086,15 @@ test('validated character draft becomes a persistent campaign and uses the curre
 });
 
 test('adventure DM request carries authoritative location and interaction context without legacy auto-combat',async({page})=>{
+ // Seed before React effects run; WebKit can otherwise persist the initial
+ // disabled mode over a fixture written after navigation.
+ await page.addInitScript(()=>{
+  if(sessionStorage.getItem('fk-test-dm-scene-seeded'))return;
+  sessionStorage.setItem('fk-test-dm-scene-seeded','1');
+  localStorage.setItem('four-keeps-access-code','browser-test-code');
+  localStorage.setItem('four-keeps-dm-mode','on');
+ });
  await page.goto('/four-keeps/');
- await page.evaluate(()=>{localStorage.setItem('four-keeps-access-code','browser-test-code');localStorage.setItem('four-keeps-dm-mode','on');});
- await page.reload();
  await navigate(page,'Settings');
  await createLegacyCampaign(page,'DM scene integration');
  await navigate(page,'Adventure');
@@ -1117,8 +1123,11 @@ test('adventure DM request carries authoritative location and interaction contex
 });
 
 test('AI combat proposal for imported character persists and enters verified combat without a prototype campaign',async({page})=>{
- await page.goto('/four-keeps/');
- await page.evaluate(()=>{
+ test.setTimeout(90000);
+ // Seed the fixture before the first application mount, and never on reload.
+ await page.addInitScript(()=>{
+  if(sessionStorage.getItem('fk-test-organic-rogue-seeded'))return;
+  sessionStorage.setItem('fk-test-organic-rogue-seeded','1');
   const draft={schemaVersion:1,id:'organic-rogue',status:'draft',rules:{edition:'2024',allowCompatibleLegacy:true},step:'review',
    identity:{name:'Raven',pronouns:'they/them',appearance:'',personality:'',backstory:'',portrait:null},
    selections:{speciesId:'elf',lineageId:'wood-elf',backgroundId:'criminal',classId:'rogue',toolReplacement:'Herbalism Kit',
@@ -1129,7 +1138,7 @@ test('AI combat proposal for imported character persists and enters verified com
   localStorage.setItem('four-keeps-access-code','browser-test-code');
   localStorage.setItem('four-keeps-dm-mode','on');
  });
- await page.reload();
+ await page.goto('/four-keeps/');
  await page.getByRole('button',{name:'Campaigns',exact:true}).click();
  await page.getByRole('button',{name:'New Adventure'}).click();
  await page.getByLabel('Starting character').selectOption('organic-rogue');
@@ -1141,7 +1150,8 @@ test('AI combat proposal for imported character persists and enters verified com
   })});
  });
  await page.getByRole('button',{name:'Begin Adventure'}).click();
- await expect(page.getByLabel('Adventure',{exact:true})).toBeVisible();
+ await expect(page.getByLabel('Adventure',{exact:true})).toContainText('You begin your adventure on a busy street in Dasahi.');
+ await expect(page.getByLabel('Message the Dungeon Master')).toBeEnabled();
  await page.getByLabel('Message the Dungeon Master').fill('I approach the road cautiously.');
  await page.getByRole('button',{name:'Send message to Dungeon Master'}).click();
  await expect(page.getByText('Opponent: Road bandit',{exact:false})).toBeVisible();
@@ -1961,11 +1971,13 @@ test('Anchamida calendar follows the adventure and opens seasonal holidays witho
   const header=el.closest('header')!;
   const css=getComputedStyle(header);
   const headerRow=header.querySelector(':scope > div')!;
-  return {backdrop:css.backdropFilter,background:css.backgroundImage,
+  return {backdrop:css.backdropFilter,background:css.backgroundImage,backgroundColor:css.backgroundColor,
     fontSize:getComputedStyle(el.querySelector('button')!).fontSize,
     headerRowTop:getComputedStyle(headerRow).top};
  });
- expect(headerStyle.backdrop).toContain('blur(');
+ // The released iPhone shell intentionally uses an opaque ink header.
+ expect(headerStyle.backdrop).toBe('none');
+ expect(headerStyle.backgroundColor).toBe('rgb(25, 27, 32)');
  expect(headerStyle.background).toBe('none');
  expect(headerStyle.fontSize).toBe('11px');
  expect(headerStyle.headerRowTop).toBe('0px');

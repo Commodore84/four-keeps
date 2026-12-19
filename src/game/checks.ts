@@ -25,9 +25,9 @@ export function resolveCheck(stats: CharacterStats, skill: Skill, mode: RollMode
   const selected = mode === 'advantage' ? Math.max(...dice) : mode === 'disadvantage' ? Math.min(...dice) : dice[0];
   // 2024 Rogue Reliable Talent: proficient ability checks treat a d20 roll of 9 or less as 10.
   // Apply after advantage/disadvantage selects the die, not to unproficient checks or saving throws.
-  const reliable = stats.classId === 'rogue' && (stats.level ?? 1) >= 7 && stats.proficientSkills.includes(skill);
+  const reliable = stats.classId === 'rogue' && (stats.level ?? 1) >= 7 && (stats.proficientSkills.includes(skill)||stats.expertiseSkills?.includes(skill));
   const effective = reliable ? Math.max(10, selected) : selected;
-  const modifier = skillModifier(stats, skill);
+  const modifier = skillModifier(stats, skill) - 2 * Math.max(0,Math.min(6,stats.exhaustionLevel??0));
   return { skill, ability: skillAbility[skill], dice, selected: effective, modifier, total: effective + modifier, mode };
 }
 export function rollCheck(stats: CharacterStats, skill: Skill, mode: RollMode, random: () => number = Math.random): CheckResult {
@@ -39,10 +39,12 @@ export function rollCheck(stats: CharacterStats, skill: Skill, mode: RollMode, r
   });
   return resolveCheck(stats, skill, mode, dice);
 }
-export function describeCheck(result: CheckResult): string {
+export function describeCheck(result: CheckResult, actor = 'Nighthawk'): string {
   const sign = result.modifier >= 0 ? '+' : '';
   const diceText = result.mode === 'normal' ? `${result.dice[0]}` : `${result.dice.join(' / ')} (${result.mode}: ${result.selected})`;
-  return `Nighthawk · ${result.skill}: ${diceText} ${sign}${result.modifier} = ${result.total}. Outcome awaits DM adjudication.`;
+  const natural=result.mode==='advantage'?Math.max(...result.dice):result.mode==='disadvantage'?Math.min(...result.dice):result.dice[0];
+  const talent=result.selected!==natural?' (Reliable Talent: '+natural+' → '+result.selected+')':'';
+  return `${actor} · ${result.skill}: ${diceText}${talent} ${sign}${result.modifier} = ${result.total}. Outcome awaits DM adjudication.`;
 }
 
 /** Rogue Sneak Attack increases by 1d6 at odd Rogue levels. */

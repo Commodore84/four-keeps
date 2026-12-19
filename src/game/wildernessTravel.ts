@@ -1,7 +1,7 @@
 import type {Campaign} from './campaign';
 import type {AdventureSite} from './adventureSession';
 import {advanceProvisionsClock} from './provisionsClock';
-import {skillModifier,savingThrowModifier} from './checks';
+import {resolveCheck,savingThrowModifier} from './checks';
 import {resolveWeatherExposure,validWeatherExposureRecord,type WeatherExposureRequest,type WeatherExposureRecord} from './weatherExposure';
 
 // D&D 2024 DMG terrain Navigation/Foraging DC and maximum overland pace.
@@ -62,8 +62,8 @@ function checkDice(r:WildernessRoll):number[]{
 }
 function survival(c:Campaign,pace:TravelPace,roll:WildernessRoll){
  const dice=checkDice(roll);
- const selected=pace==='fast'?Math.min(...dice):pace==='slow'?Math.max(...dice):dice[0];
- return {dice,total:selected+skillModifier(c.character!,'Survival')};
+ const mode=pace==='fast'?'disadvantage':pace==='slow'?'advantage':'normal';
+ return {dice,total:resolveCheck(c.character!,'Survival',mode,mode==='normal'?[dice[0]]:dice).total};
 }
 export function wildernessRoute(from:AdventureSite,to:AdventureSite):{distanceMiles:number;terrain:TravelTerrain}|undefined{
  return STARTER_ROADS[[from,to].sort().join(':')];
@@ -88,7 +88,7 @@ export function forcedMarchSaveDCs(c:Campaign,minutes:number):number[]{
 }
 export function resolveWildernessLeg(c:Campaign,request:WildernessLegRequest):Campaign{
  const session=c.adventureSession;
- if(!c.character||!session||session.status!=='exploring'||c.companionEncounter?.status==='active'||c.pendingCheck||
+ if(!c.character||!session||session.status!=='exploring'||c.companionEncounter?.status==='active'||session.pendingEncounter||c.pendingCheck||c.pendingSceneCheck||c.pendingTrapSave||c.pendingAdventureAction||c.pendingClarification||c.postCombatFollowUp||c.combat&&c.combat.status!=='completed'||c.character.deathSaves?.dead||(c.character.currentHitPoints??0)<1||c.pendingMerchantPurchase||
    !request.id||request.id.length>100||
    !['slow','normal','fast'].includes(request.pace)||!['clear','rain','storm','snow','extreme-heat','extreme-cold'].includes(request.weather))
   throw Error('Travel requires an active exploration session, character, and confirmed conditions.');
