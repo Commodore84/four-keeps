@@ -1,11 +1,12 @@
 import {describe,it,expect} from 'vitest';
-import {newCampaign,isCampaign,type Campaign} from './campaign';
+import {newCampaign,isCampaign,addExchange,type Campaign} from './campaign';
 import {beginAdventureSession} from './adventureSession';
 import {prepareAdventureAction,commitAdventureAction} from './adventureOrchestrator';
 import {applyQuestActions} from './questEngine';
 import {applyThreadActions} from './campaignThreads';
 import {mergeWorld} from './world';
-import {awardVerifiedNarrativeXp} from './noncombatXp';
+import {applyDmSceneAction,resolveSceneCheck,sceneCheckRequest} from './explorationScene';
+import {awardVerifiedSceneXp,narrativeCheckActionId,awardVerifiedNarrativeXp} from './noncombatXp';
 import {queuePostCombatFollowUp,commitPostCombatFollowUp} from './postCombatFollowUp';
 import {awardVerifiedAdventureLoot} from './adventureLoot';
 import {identifyDiscoveredMagic} from './magicDiscovery';
@@ -49,9 +50,25 @@ describe('verified adventure loot',()=>{
   const earned=awardVerifiedNarrativeXp(before,after,'discover-cache',{category:'discovery',threadId:'missing-cache',consequenceId:'cache-found'});
   const next=awardVerifiedAdventureLoot(before,earned,'discover-cache',nomination);
   expect(next.inventoryLedger?.gear.find(g=>g.name==='Rations')?.quantity).toBe(2);
-  const sold=sellMerchantEquipment(next,'Rations',1,'general');
+  const sold=sellMerchantEquipment({...next,merchantShopOpen:true},'Rations',1,'general');
   expect(walletCopper(sold.inventoryLedger?.currency)).toBeGreaterThan(0);
   expect(awardVerifiedAdventureLoot(before,sold,'discover-cache',nomination)).toBe(sold);
+ });
+ it('awards only a successful mapped discovery with newly earned canonical XP',()=>{
+  const c=applyDmSceneAction(fixture(),{type:'show',id:'hidden-study',title:'Hidden Study',battlefield:{width:6,height:6,objects:[]},features:[{id:'ledger',kind:'clue',label:'Smuggler ledger',position:{x:0,y:1},dc:15,skill:'Investigation'}]});
+  const intent={sceneId:'hidden-study',featureId:'ledger',goal:'discover' as const};
+  const pendingSceneCheck=sceneCheckRequest(c,intent,{skill:'Investigation',token:'token'});
+  expect(pendingSceneCheck).toBeTruthy();
+  const before:Campaign={...c,pendingSceneCheck:pendingSceneCheck!,pendingCheck:{skill:'Investigation',reason:'Find evidence',mode:'normal',token:'token'}};
+  const actionId=narrativeCheckActionId('token');
+  const resolved=resolveSceneCheck(addExchange(before,'Search','You find a ledger.'),'token',true);
+  const nomination={source:'scene',sourceId:'ledger',itemName:'Potion of Healing'};
+  expect(awardVerifiedAdventureLoot(before,resolved,actionId,nomination,true)).toBe(resolved);
+  const earned=awardVerifiedSceneXp(before,resolved,'token',intent);
+  const next=awardVerifiedAdventureLoot(before,earned,actionId,nomination,true);
+  expect(next.lootAwards?.[0]).toMatchObject({itemName:'Potion of Healing',source:'scene'});
+  expect(awardVerifiedAdventureLoot(before,next,actionId,nomination,true)).toBe(next);
+  expect(awardVerifiedAdventureLoot(before,earned,actionId,nomination,false)).toBe(earned);
  });
  it('uses a persisted victory handoff, rejects defeat, duplicate and high magic',()=>{
   for(const defeated of [false,true]){

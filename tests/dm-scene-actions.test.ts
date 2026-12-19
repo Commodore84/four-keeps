@@ -358,3 +358,16 @@ it('accepts a concrete rat attack and the physical scene in the same DM turn',as
  expect(result.body.combatStart).toMatchObject({enemyName:'Giant rat',templateId:'warehouse-vermin'});
  expect(result.body.sceneAction).toMatchObject({type:'show',id:'harl-warehouse',templateId:'warehouse-vermin'});
 });
+
+it('forwards bounded loot nominations, never arbitrary quantities or unknown items',async()=>{
+ const lootReward={source:'thread',sourceId:'missing-ledger',itemName:'Rations'};
+ setup({narration:'The recovered cache contains supplies.',lootReward});
+ const valid=response();await handler(req('I recover the cache.'),valid);
+ expect(valid.body.lootReward).toEqual(lootReward);
+ setup({narration:'The cache contains supplies.',lootReward:{...lootReward,quantity:100}});
+ const arbitrary=response();await handler(req('I recover the cache.'),arbitrary);
+ expect(arbitrary.body.lootReward).toBeNull();
+ setup({narration:'A legendary blade.',lootReward:{...lootReward,itemName:'Vorpal Sword'}});
+ const unsupported=response();await handler(req('I recover the cache.'),unsupported);
+ expect(unsupported.body.lootReward).toBeNull();
+});
