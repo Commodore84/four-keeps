@@ -7,7 +7,7 @@ Continuous D&D 2024 campaign through level 10–11, Rogue first. Create characte
 ## Ordered runs
 ### Phase 1 — Character and party progression
 1. Unified XP and party membership — **functionally accepted** for supported mechanics; permanent companions level with player, temporary companions separate; preserve identity, equipment and resources on departure/rejoin.
-2. Intelligent noncombat XP — **in progress** (verified mapped scene XP complete; narrative accomplishments pending): meaningful exploration, discoveries, negotiation, infiltration, problem-solving and quests; fair awards, canonical deduplication, persistent ledger and announcements.
+2. Intelligent noncombat XP — **functionally accepted at engine level; browser acceptance pending** (mapped, narrative, quest and combat XP reconciliation; targeted level 2/11 eligibility verified): meaningful exploration, discoveries, negotiation, infiltration, problem-solving and quests; fair awards, canonical deduplication, persistent ledger and announcements.
 3. Rogue and companion advancement through 11: safe-rest eligibility, HP, hit dice, proficiency, Expertise, subclass features, feats/ASI and functional companion mechanics; block unsupported mechanics.
 ### Phase 2 — Equipment, rewards and economy
 4. Inventory/equipment: buy, sell, equip, unequip, transfer, drop, consume; companion inventory, gold, comparisons and stat recalculation.
