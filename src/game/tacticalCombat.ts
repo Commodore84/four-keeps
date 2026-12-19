@@ -25,6 +25,7 @@ import {statsWithTemporaryEffects} from './temporaryEffects';
 import {resumeAdventureExploration} from './adventureSession';
 import {syncSceneWithTacticalCombat} from './explorationScene';
 import {settleEncounterRewards} from './encounterRewards';
+import {queueTacticalPostCombatFollowUp} from './postCombatFollowUp';
 import {distanceFeet,fitsBattlefield,squareKey,TACTICAL_PROFILES,type ScenarioActor,type EncounterOutcome,type Square} from './combatScenario';
 import {
  addCompanionObject,approveImprovisedSceneObject,applyCompanionCondition,attackImprovisedWeapon,improvisedAttackInfo,
@@ -128,7 +129,7 @@ function combat(campaign:Campaign){
 }
 function requireTurn(campaign:Campaign,id:string){
  const context=combat(campaign);
- if(context.active!==id||context.state.pendingHit||context.state.pendingReady||context.state.concentrationCheck||context.battle.pendingOpportunity?.attackerIds.length||pendingWebSave(context.battle))throw Error('Resolve the pending turn or interruption first.');
+ if(context.active!==id||context.state.pendingHit||context.state.pendingReady||context.state.concentrationCheck||context.battle.pendingOpportunity?.attackerIds.length||context.battle.pendingOpportunity?.destination||pendingWebSave(context.battle))throw Error('Resolve the pending turn or interruption first.');
  return context;
 }
 function sameSide(battle:CompanionEncounter,actor:string,id:string){
@@ -670,7 +671,7 @@ export function resumeTacticalMovement(campaign:Campaign):Campaign{
 
 export function finishTacticalEncounter(campaign:Campaign,outcome:EncounterOutcome,note=''):Campaign{
  const {battle,state}=combat(campaign),player=battle.participants.nighthawk;
- if(state.pendingHit||state.pendingReady||state.concentrationCheck||battle.pendingOpportunity?.attackerIds.length)throw Error('Resolve the interrupted action first.');
+ if(state.pendingHit||state.pendingReady||state.concentrationCheck||battle.pendingOpportunity?.attackerIds.length||battle.pendingOpportunity?.destination)throw Error('Resolve the interrupted action first.');
  if(outcome==='victory'&&Object.values(battle.participants).some(p=>p.faction==='enemies'&&p.hp>0))throw Error('Hostile combatants are still standing.');
  if(outcome==='defeat'&&player.hp>0)throw Error('The player is still standing.');
  if(outcome==='escape'&&!state.scenario.exits.some(exit=>distanceFeet(exit,player)===0))throw Error('Reach an exit before escaping.');
@@ -681,7 +682,10 @@ export function finishTacticalEncounter(campaign:Campaign,outcome:EncounterOutco
  const settled=settleEncounterRewards({...ended,companionEncounter:battleResult},{xp,gold:0,items:[]});
  const resumed=resumeAdventureExploration(syncSceneWithTacticalCombat(savePartyBattleHealth(settled)));
  const now=new Date().toISOString();
- return {...resumed,journal:[...resumed.journal,{id:crypto.randomUUID(),kind:'system',createdAt:now,text:'Encounter ended by '+outcome+(note.trim()?'. '+note.slice(0,300):'.')}]};
+ const recorded={...resumed,journal:[...resumed.journal,{id:crypto.randomUUID(),kind:'system' as const,createdAt:now,text:'Encounter ended by '+outcome+(note.trim()?'. '+note.slice(0,300):'.')}]};
+ const opponents=state.scenario.actors.filter(actor=>actor.side==='enemies').map(actor=>actor.label).join(', ');
+ const recap='Outcome: '+outcome+'. '+note.slice(0,300)+' '+battle.log.slice(-8).join(' ');
+ return queueTacticalPostCombatFollowUp(recorded,outcome,opponents,recap,now);
 }
 
 function castTacticalNpcSpell(campaign:Campaign,id:string,name:unknown,destination:Square,random:RollDie):Campaign{
