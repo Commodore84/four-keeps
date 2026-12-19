@@ -1,46 +1,16 @@
-# Four Keeps — Rogue-first campaign roadmap
-Approved planning baseline: 2026-12-18. Read with AGENTS.md and STATUS.md. Status assessments are provisional, not fresh verification. Update STATUS after each run; change roadmap only when priorities change. No repeated audits. Encounters are a separate workstream.
+# Four Keeps — Accelerated Rogue-first roadmap
+Approved 2026-12-18. Supersedes the original twelve-run execution order; historical evidence remains in STATUS.md and Git history. Read with AGENTS.md. Goal: continuous playable D&D 2024 Rogue campaign through level 11, starting in Dasahi.
 
-## Goal
-Continuous D&D 2024 campaign through level 10–11, Rogue first. Create character, start in Dasahi, form party, explore, earn XP, level, acquire/use magic items, and resume reliably. Existing Rogue 1–20 rules, builder, campaigns, shops, backups and contextual help are foundations, not proof of end-to-end readiness.
+## Six development packages
+1. **XP foundation — engine accepted; browser acceptance pending.** Original Runs 1–2: unified XP and party membership accepted for supported mechanics; mapped/narrative/quest/combat XP reconciliation, deterministic policy, replay prevention and level 2/11 eligibility accepted at engine level. Latest candidate `0b7caefb85331c2805dacf438326c561bad80fa3` on dev/run2-complete. Carry browser/IndexedDB reload and real DM pacing into package 6; do not repeat passed tests without relevant changes. Semantic duplicates across regenerated IDs remain a limitation.
+2. **Advancement.** Rogue levels 2–11: safe-rest eligibility, HP, hit dice, proficiency, Expertise, Reliable Talent, subclass features, feats/ASI, resources and all supported level-specific mechanics. Permanent companions synchronize levels with player using a bounded supported companion roster and deterministic functional combat mechanics; temporary companions separate. Block unsupported choices rather than fake mechanics. Preserve identity, equipment, resources, saves and XP.
+3. **Equipment and magic items.** Basic buy/sell/equip/unequip/transfer/drop/consume, companion inventory and gold, stat recalculation, appropriate loot and merchant availability. Supported magic items: discover, identify, acquire, attune (normally three slots), equip, passive effects, activation, charges/recharge, transfer/sell/remove and restrictions. No exhaustive catalog or dynamic economy required.
+4. **Core adventuring.** Deterministic Rogue skills/tools, stealth, locks, traps, pickpocketing, social and investigation checks, meaningful consequences; existing map/exploration, functional travel, time, lodging/rest/recovery and persistent conditions; persistent quest objectives, NPCs and story consequences. Preserve open-ended campaign.
+5. **Combat readiness.** Reliable encounters, initiative, supported Rogue and companion participation, combat rewards, resource consumption and persistent aftermath. Fix verified blockers only; reuse existing encounter engine.
+6. **Playable campaign release.** Integrated representative campaign paths from creation and Dasahi recruitment through level 11, quests, XP, advancement, equipment/magic items, combat/noncombat, travel/rest, save/reload and backup recovery, interrupted AI responses. Close outstanding browser/IndexedDB acceptance and evaluate DM-assisted pacing. Preserve mandatory exact-SHA full release gates (Vitest/build, focused character checks, eight Chromium shards and required WebKit coverage), verify production alias, deploy only with separate explicit approval and verify exact live SHA; physical iPhone acceptance.
 
-## Ordered runs
-### Phase 1 — Character and party progression
-1. Unified XP and party membership — **functionally accepted** for supported mechanics; permanent companions level with player, temporary companions separate; preserve identity, equipment and resources on departure/rejoin.
-2. Intelligent noncombat XP — **functionally accepted at engine level; browser acceptance pending** (mapped, narrative, quest and combat XP reconciliation; targeted level 2/11 eligibility verified): meaningful exploration, discoveries, negotiation, infiltration, problem-solving and quests; fair awards, canonical deduplication, persistent ledger and announcements.
-3. Rogue and companion advancement through 11: safe-rest eligibility, HP, hit dice, proficiency, Expertise, subclass features, feats/ASI and functional companion mechanics; block unsupported mechanics.
-### Phase 2 — Equipment, rewards and economy
-4. Inventory/equipment: buy, sell, equip, unequip, transfer, drop, consume; companion inventory, gold, comparisons and stat recalculation.
-5. Magic item lifecycle: discover, identify, acquire, attune (normally three slots), equip, apply passive effects, activate, track charges, recharge, transfer/sell/remove; enforce restrictions.
-6. Intelligent loot/economy: appropriate rewards, persistent merchant stock, availability by settlement, fair prices, personalized equipment opportunities using Playstyle & Ambitions and future build preferences.
-### Phase 3 — Adventuring outside combat
-7. Noncombat actions: deterministic skill/tool checks, stealth, locks, traps, pickpocketing, persuasion, deception, investigation, group checks and meaningful failure consequences. Rogue-specific Expertise, Reliable Talent (level 7), Thieves' Cant, Acrobatics, Perception, subclass abilities.
-8. Travel/time/rest: distances, calendar, elapsed time, camping/lodging, safe/unsafe rest, recovery, exhaustion and persistent conditions.
-9. Exploration/discovery: world/regional map, hidden sites, rumors, dungeon exploration, revisits and persistent environmental changes.
-### Phase 4 — Living campaign
-10. NPCs/relationships/factions: persistent personalities, reputation, companion conversations, recruitment, loyalty, recurring NPCs and consequences.
-11. Quest/story continuity: main/side/personal/companion quests, branching objectives, unresolved mysteries and lasting consequences; no forced campaign ending.
-12. End-to-end playability/persistence: realistic sessions, save/reload, backups, long histories, advancement, party changes and interrupted AI response recovery.
-
-## Acceptance checklist
-- [ ] Create complete level-one Rogue.
-- [ ] Start campaign in Dasahi.
-- [ ] Recruit permanent companions.
-- [ ] Accept, track and complete quests.
-- [ ] Earn XP through combat and noncombat accomplishments.
-- [ ] Advance Rogue and companions through level 11.
-- [ ] Discover and explore locations.
-- [ ] Resolve Rogue skills/tools correctly.
-- [ ] Purchase, sell, find and distribute equipment.
-- [ ] Identify, attune to and use magic items.
-- [ ] Travel, rest and recover resources.
-- [ ] Persist NPC relationships and story consequences.
-- [ ] Save, close and resume without losing information.
-
-## Additional priorities
-High: inns/taverns/lodging, merchant stock, healing/resurrection services, companion equipment.
-Medium: languages, criminal reputation/wanted status, guilds/factions, downtime, crafting/poisons, mounts/transport, hirelings.
-Low/deferred: property/strongholds, Bastions, multiclassing, all other player classes, optional mechanics beyond level 11, major UI redesign and cosmetic map work.
+## Deferred nonblocking enhancements
+Sophisticated XP balancing, exhaustive companion classes/subclasses and magic item catalogs, dynamic merchant economy/pricing, personalized reward refinements, advanced factions/reputation/relationships, detailed travel simulation, expanded maps/environmental simulations, crafting, mounts, property/Bastions, multiclassing, other player classes, beyond-level-11 mechanics and cosmetic UI changes. Revisit based on actual gameplay. Do not defer data integrity, security, compatibility or critical gameplay blockers.
 
 ## Execution
-One narrow run per request. Resume the earliest unfinished run; check relevant CI once, preserve newer production work, fix confirmed blockers only. Do not begin the next run automatically. Targeted tests for routine work; preserve required release gates. Record exact SHA, evidence, blockers and next action in STATUS.md. Do not mark acceptance complete without evidence.
+One cohesive package per assignment, incremental commits and remote checkpoints before expensive checks. Reuse evidence; targeted tests for affected critical paths; preserve all release gates. Record exact SHA, evidence, limitations and next action in STATUS.md. Do not automatically start another package. Do not claim acceptance without evidence. No deployment without explicit approval.
