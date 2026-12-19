@@ -37,7 +37,7 @@ describe('V47 Run 3 safe long rest advancement',()=>{
   c=applyRestedLevelUp(c,chosen);
   expect(c.character!.level).toBe(3);
   expect(c.xp).toBe(2700);
-  expect(restedLevelUpIssues(c,{...choice,featPlan:'Ability Score Improvement',abilityIncreases:{Dex:2}})).toEqual([]);
+  expect(restedLevelUpIssues(c,{...choice,featPlan:'Ability Score Improvement',abilityIncreases:{Dex:2},arcaneSpells:['Detect Magic']})).toEqual([]);
  });
  it('does not authorize higher levels from experience awarded after rest',()=>{
   let c=rested(imported(1,300));
