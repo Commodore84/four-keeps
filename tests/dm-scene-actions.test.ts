@@ -371,3 +371,12 @@ it('forwards bounded loot nominations, never arbitrary quantities or unknown ite
  const unsupported=response();await handler(req('I recover the cache.'),unsupported);
  expect(unsupported.body.lootReward).toBeNull();
 });
+
+it('reopens a known saved scene without asking the DM to recreate its geometry',async()=>{
+ const saved={id:'dock-room',title:'Dock office'},state={...gameState,savedScenes:[saved]};
+ setup({narration:'You return to the dock office.',sceneAction:{type:'show',...saved}});
+ const reopened=response();await handler(req('I return to the dock office.',state),reopened);
+ expect(reopened.body.sceneAction).toEqual({type:'show',...saved});
+ const unknown=response();await handler(req('I return to the dock office.',gameState),unknown);
+ expect(unknown.body.sceneAction).toBeNull();
+});

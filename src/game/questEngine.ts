@@ -67,7 +67,8 @@ export function applyQuestActions(campaign:Campaign,raw:unknown,sourceActionId:s
  return {...rewarded,questPayouts:payments.length?[...(rewarded.questPayouts??[]),...payments]:rewarded.questPayouts,quests,appliedQuestActionIds:[...(campaign.appliedQuestActionIds??[]),sourceActionId].slice(-500)};
 }
 export function questDmContext(campaign:Campaign){
- return (campaign.quests??[]).slice(-25).map(q=>({id:q.id,title:q.title,kind:q.kind,status:q.status,objectives:q.objectives,location:q.location,giver:q.giver,promisedReward:q.promisedReward,rewardGp:q.rewardGp,rewardXp:q.rewardXp}));
+ const quests=campaign.quests??[];
+ return [...quests.filter(q=>q.status!=='active'),...quests.filter(q=>q.status==='active')].slice(-25).map(q=>({id:q.id,title:q.title,kind:q.kind,status:q.status,objectives:q.objectives,location:q.location,giver:q.giver,promisedReward:q.promisedReward,rewardGp:q.rewardGp,rewardXp:q.rewardXp}));
 }
 
 export function validQuestState(quests:unknown,actionIds:unknown):boolean{

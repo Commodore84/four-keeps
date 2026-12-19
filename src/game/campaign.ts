@@ -127,6 +127,7 @@ export interface Campaign {
   knownNpcNames?:string[];
   bastion?:BastionState;
   explorationScene?:ExplorationScene;
+  explorationSceneArchive?:ExplorationScene[];
   pendingSceneCheck?:PendingSceneCheck;
   pendingTrapSave?:PendingTrapSave;
   character?: CharacterStats;
@@ -180,6 +181,11 @@ const stableSceneJson=(value:unknown):string|undefined=>JSON.stringify(value,(_k
 export function isCampaign(value: unknown): value is Campaign {
   if (!value || typeof value !== 'object') return false;
   const c = value as Partial<Campaign>;
+  const archive=c.explorationSceneArchive;
+  if(archive!==undefined&&(!Array.isArray(archive)||archive.length>500||
+   archive.some(scene=>!scene||scene.visible!==false||stableSceneJson(normalizeExplorationScene(scene))!==stableSceneJson(scene))||
+   new Set(archive.map(scene=>JSON.stringify([scene.location,scene.id]))).size!==archive.length||
+   archive.some(scene=>scene.id===c.explorationScene?.id&&scene.location===c.explorationScene.location)))return false;
   return validLootAwards(c.lootAwards) && validMagicDiscoveries(c.magicDiscoveries) && validAdvancementRest(c.advancementRest) && validCombatCalculations(c.combatCalculations) && (c.openingOpportunities===undefined||validOpeningOpportunities(c.openingOpportunities)) && validateMerchantStores(c.merchantStores) && validateThreadState(c.campaignThreads,c.campaignConsequences,c.appliedThreadActionIds) && validQuestState(c.quests,c.appliedQuestActionIds) && (c.pendingNpcInvitation===undefined||validNpcInvitation(c.pendingNpcInvitation)) && (c.partyAllies===undefined||validPartyAllies(c.partyAllies)) && (c.departedPartyAllies===undefined||validDepartedPartyAllies(c.departedPartyAllies)) && (c.wilderness===undefined||validWildernessState(c.wilderness)) && (c.allyHitDiceRemaining===undefined||(typeof c.allyHitDiceRemaining==='object'&&c.allyHitDiceRemaining!==null&&Object.entries(c.allyHitDiceRemaining).every(([id,v])=>id.length>0&&Number.isInteger(v)&&v>=0&&v<=20))) && (c.heroicInspiration===undefined||(typeof c.heroicInspiration==='object'&&c.heroicInspiration!==null&&Object.entries(c.heroicInspiration).every(([id,value])=>id.length>0&&typeof value==='boolean'))) && validCampaignBuild(c) && c.schemaVersion === 1 && typeof c.id === 'string' && typeof c.title === 'string'
     && typeof c.location === 'string' && typeof c.createdAt === 'string'
     && typeof c.updatedAt === 'string' && (c.character === undefined || (typeof c.character === 'object' && c.character !== null && validPlayerState(c.character) && ['str','dex','con','int','wis','cha'].every(a => Number.isInteger(c.character?.scores?.[a as keyof CharacterStats['scores']]) && c.character!.scores[a as keyof CharacterStats['scores']] >= 1 && c.character!.scores[a as keyof CharacterStats['scores']] <= 30) && Number.isInteger(c.character.proficiencyBonus) && c.character.proficiencyBonus >= 2 && c.character.proficiencyBonus <= 9 && Array.isArray(c.character.proficientSkills) && c.character.proficientSkills.every(s => typeof s === 'string'))) && (c.characterIdentity === undefined || (typeof c.characterIdentity.name === 'string' && c.characterIdentity.name.trim().length > 0 && typeof c.characterIdentity.classId === 'string' && typeof c.characterIdentity.speciesId === 'string' && typeof c.characterIdentity.backgroundId === 'string' && typeof c.characterIdentity.draftId === 'string'))

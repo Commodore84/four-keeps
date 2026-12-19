@@ -57,6 +57,7 @@ export function applyThreadActions(c:Campaign,raw:unknown,sourceActionId:string,
  return {...c,campaignThreads:threads,campaignConsequences:consequences,appliedThreadActionIds:[...(c.appliedThreadActionIds??[]),sourceActionId].slice(-500)};
 }
 export function threadDmContext(c:Campaign){
- return {threads:(c.campaignThreads??[]).slice(-18).map(t=>({id:t.id,title:t.title,status:t.status,summary:t.summary,questId:t.questId})),
+ const threads=c.campaignThreads??[];
+ return {threads:[...threads.filter(t=>t.status!=='open'),...threads.filter(t=>t.status==='open')].slice(-18).map(t=>({id:t.id,title:t.title,status:t.status,summary:t.summary,questId:t.questId})),
   consequences:(c.campaignConsequences??[]).slice(-35).map(t=>({threadId:t.threadId,subjectKind:t.subjectKind,subjectId:t.subjectId,detail:t.detail}))};
 }
