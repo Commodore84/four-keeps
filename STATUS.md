@@ -52,3 +52,9 @@
 - Next: verify exact pushed tree with focused Vitest and TypeScript; address confirmed failures only (maximum two corrections), then increment 3. No deployment or changes to full release gates.
 
 - Increment 2 verified: exact remote tree matched local staged tree, then 25/25 targeted Vitest tests passed across scene XP (4), narrative XP (9), policy (2), quest engine (5), encounter rewards (5); `npx tsc -b` and `git diff --check` passed. No corrective cycles. Next: increment 3 integrated Rogue campaign acceptance and targeted browser availability check.
+
+## Run 2 increment 3 — functional acceptance checkpoint (2026-12-18)
+
+- Pushed test-only WIP candidate `0b7caefb85331c2805dacf438326c561bad80fa3` on `dev/run2-complete` (tree `9297bfc0b2ae65ec8b1d0f449f9b726bccfd2ce3`): integrated level 1 and 10 Rogue campaign checks for mapped discovery, narrative negotiation, quest completion, mixed-ledger replay, permanent/escort XP, backup and level 2/11 eligibility announcements. Pending targeted tests and TypeScript; production code unchanged from verified increment 2.
+- Targeted browser acceptance still blocked: /usr/bin/chromium wrapper exists but /usr/lib/chromium/chromium and cached Playwright browsers are absent; previous CDN install attempt was HTTP 403. No repeat install or full workflow dispatched. Prerequisite is a functioning Playwright-compatible browser or authenticated non-deploying QA runner.
+- Next: test the exact pushed tree and record acceptance and outstanding gates. No deployment or Run 3.
