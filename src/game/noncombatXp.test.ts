@@ -5,6 +5,7 @@ import {applyDmSceneAction,resolveSceneCheck,sceneCheckRequest} from './explorat
 import {awardVerifiedSceneXp} from './noncombatXp';
 import {recruitPartyAlly} from './partyAllies';
 import {createBackup,parseBackup} from './backup';
+import {applyQuestActions} from './questEngine';
 
 const now='2026-12-18T20:00:00Z';
 const layout={type:'show',id:'hidden-study',title:'Hidden Study',battlefield:{width:6,height:6,objects:[
@@ -58,6 +59,20 @@ describe('meaningful verified scene XP',()=>{
   expect(awardVerifiedSceneXp(before,before,'token',intent,now)).toBe(before);
   const questPaid=awardExperience(resolved,100,'Quest complete','quest-xp-one','quest',now);
   expect(awardVerifiedSceneXp(before,questPaid,'token',intent,now)).toBe(questPaid);
+ });
+ it('reserves promised quest XP even when only an objective progresses, and defers to any existing XP settlement',()=>{
+  const quest={type:'discover',id:'find-ledger',title:'Find the ledger',kind:'side',summary:'Return evidence',objectives:[{id:'find',text:'Find evidence'},{id:'return',text:'Return evidence'}],rewardXp:100};
+  const c=applyQuestActions(fixture(),[quest,{type:'accept',id:quest.id}],'accept-quest',now);
+  const {before,intent}=bind(c,'ledger','discover');
+  const resolved=resolveSceneCheck(before,'token',true);
+  const progressed=applyQuestActions(resolved,[{type:'objective',id:quest.id,objectiveId:'find'}],'find-evidence',now);
+  expect(progressed.xp).toBe(0);
+  expect(awardVerifiedSceneXp(before,progressed,'token',intent,now)).toBe(progressed);
+  const finished=applyQuestActions(progressed,[{type:'objective',id:quest.id,objectiveId:'return'},{type:'complete',id:quest.id}],'return-evidence',now);
+  expect(finished.xp).toBe(100);
+  expect(finished.xpAwards?.map(a=>a.id)).toEqual(['quest-xp-find-ledger']);
+  const competing=awardExperience(resolved,50,'Other settled reward','fight-1','combat',now);
+  expect(awardVerifiedSceneXp(before,competing,'token',intent,now)).toBe(competing);
  });
  it('uses deterministic difficulty awards for disarming a trap and bypassing a lock',()=>{
   const hidden=fixture();

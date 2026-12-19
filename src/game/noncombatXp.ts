@@ -1,4 +1,5 @@
 import {awardExperience,type Campaign} from './campaign';
+import {mappedSceneXp,narrativeAccomplishmentXp,hasCompetingXp,hasPromisedQuestProgress} from './noncombatXpPolicy';
 
 /** DM nomination is sealed with the existing check. The engine, not the DM,
  * assigns XP only for a first-time, verified, meaningful scene accomplishment. */
@@ -12,9 +13,8 @@ export function awardVerifiedSceneXp(before:Campaign,after:Campaign,token:string
   before.pendingTrapSave||after.pendingTrapSave||!nomination||typeof nomination!=='object')return after;
  const n=nomination as Record<string,unknown>;
  if(n.sceneId!==scene.id||n.featureId!==pending.featureId||n.goal!==pending.goal)return after;
- // A quest reward settled by this very check takes precedence over scene XP.
- const existing=new Set((before.xpAwards??[]).map(a=>a.id));
- if((after.xpAwards??[]).some(a=>!existing.has(a.id)&&(a.source==='quest'||a.id.startsWith('quest-xp-'))))return after;
+ // Existing XP settlements and promised quest objectives take precedence.
+ if(hasCompetingXp(before,after)||hasPromisedQuestProgress(before,after))return after;
  let dc:number,label:string,source:string;
  if(pending.goal==='unlock'){
   const object=scene.battlefield.objects.find(o=>o.id===pending.featureId);
@@ -32,7 +32,7 @@ export function awardVerifiedSceneXp(before:Campaign,after:Campaign,token:string
   }else return after;
   dc=f.dc;
  }
- const amount=dc===10?10:dc===15?25:dc===20?50:0;
+ const amount=mappedSceneXp(dc);
  if(!amount)return after;
  // Deliberately independent of the random seal/check token and model prose.
  const eventId='noncombat-scene:'+encodeURIComponent(scene.location.trim().toLowerCase())+':'+scene.id+':'+pending.goal+':'+pending.featureId;
@@ -71,7 +71,7 @@ export function awardVerifiedNarrativeXp(before:Campaign,after:Campaign,actionId
   before.combat&&before.combat.status!=='completed'||after.combat&&after.combat.status!=='completed')return after;
  // Reject overlap with any XP settlement or quest mutation on this turn, even
  // if the DM mislabeled the accomplishment. Quest-linked threads never qualify.
- if((before.xp??0)!==(after.xp??0)||JSON.stringify(before.xpAwards??[])!==JSON.stringify(after.xpAwards??[])||
+ if(hasCompetingXp(before,after)||
   JSON.stringify(before.quests??[])!==JSON.stringify(after.quests??[])||
   JSON.stringify(before.world?.quests??[])!==JSON.stringify(after.world?.quests??[]))return after;
  if(before.appliedThreadActionIds?.includes(actionId)||!after.appliedThreadActionIds?.includes(actionId))return after;
@@ -90,6 +90,7 @@ export function awardVerifiedNarrativeXp(before:Campaign,after:Campaign,actionId
   :after.world?.places.some(x=>x.id===consequence.subjectId);
  if(!known)return after;
  const level=before.character?.level??1;
- const amount=level<=4?50:level<=10?150:level<=16?300:500;
+ const amount=narrativeAccomplishmentXp(level);
+ if(!amount)return after;
  return awardExperience(after,amount,'Accomplishment: '+prior.title,'noncombat-thread:'+prior.id,n.category as NarrativeCategory,now);
 }
