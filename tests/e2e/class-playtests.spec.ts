@@ -535,6 +535,7 @@ test('imported Rogue unlocks Cunning Action and selects Arcane Trickster spells 
  const advanced=page.getByLabel('Imported player character');
  await expect(advanced.getByLabel('Imported character level-up')).toContainText('Level 4');
  await advanced.getByLabel('Level-up improvement').selectOption('Ability Score Improvement');
+ await advanced.getByLabel('Arcane Trickster new spell 1').selectOption('Detect Magic');
  await advanced.getByLabel('Level-up hit points').fill('5');
  await advanced.getByRole('checkbox',{name:'I confirm these level-up choices'}).check();
  await advanced.getByRole('button',{name:'Confirm and save level 4'}).click();
@@ -547,6 +548,7 @@ test('imported Rogue unlocks Cunning Action and selects Arcane Trickster spells 
  const levelSheet=page.getByLabel('Imported player character');
  for(const level of [5,6,7]){
   await levelSheet.getByLabel('Level-up hit points').fill('5');
+  if(level===7)await levelSheet.getByLabel('Arcane Trickster new spell 1').selectOption('Hold Person');
   if(level===6){const expertise=levelSheet.getByLabel('Rogue level 6 Expertise');await expertise.getByRole('checkbox').nth(0).check();await expertise.getByRole('checkbox').nth(1).check();}
   await levelSheet.getByRole('checkbox',{name:'I confirm these level-up choices'}).check();
   await levelSheet.getByRole('button',{name:`Confirm and save level ${level}`}).click();

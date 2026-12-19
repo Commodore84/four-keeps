@@ -1,6 +1,6 @@
 import {featHitPointBonus} from './featEngine';
 import {resolveBackground} from './creationOrigins';
-import {SPELLS,SPELL_BY_ID,WIZARD_LEVEL2_SPELLS} from './creationMagic';
+import {SPELLS,SPELL_BY_ID,WIZARD_LEVEL2_SPELLS,innateOriginSpells} from './creationMagic';
 import type {Campaign} from './campaign';
 import type {Skill} from './checks';
 import {skillAbility} from './checks';
@@ -13,6 +13,22 @@ import {ABILITIES,type Ability,type Scores,modifier} from './creationAbilities';
 import {forecastImprovementLevels} from './creationProjection';
 import type {FeatContext} from './creationFutureFeats';
 export interface ImportedLevelChoice {hpGain:number;subclassId?:string;featPlan?:string;featAbility?:Ability;abilityIncreases?:Partial<Record<Ability,number>>;confirm:boolean;legacyApproved?:boolean;skillProficiency?:Skill;skillExpertise?:Skill;arcaneCantrips?:string[];arcaneSpells?:string[];warlockInvocations?:string[];warlockSpells?:string[];wizardBookSpells?:string[];wizardPrepared?:string[];wizardPortents?:number[];rogueExpertise?:Skill[]}
+/** 2024 Arcane Trickster table through level 11. Original racial/origin
+ * spells do not occupy class preparations. Legacy snapshots retain their spells. */
+export function arcaneTricksterAdvancement(c:Campaign,level:number){
+ const ch=c.character,actual=ch?.subclass==='Arcane Trickster';
+ if(c.importedSubclassId!=='rogue-arcane-trickster'||level<4||level>11)return undefined;
+ const target=actual?[0,0,0,3,4,4,4,5,6,6,7,8][level]:level===9?6:level===10?7:0;
+ const selection=c.characterBuild?.selections;
+ const origin=selection?.originMagic;
+ const nonClassSpells=new Set([origin?.spell].filter(Boolean).map(id=>SPELL_BY_ID[id!]?.name??id));
+ const nonClassCantrips=new Set([...(origin?.cantrips??[]),...innateOriginSpells(selection?.speciesId??'',selection?.lineageId)].map(id=>SPELL_BY_ID[id]?.name??id));
+ const spells=ch?.preparedSpells??[],cantrips=ch?.cantrips??[];
+ return {spellCount:Math.max(0,target-spells.filter(name=>!nonClassSpells.has(name)).length),
+  cantripCount:actual&&level>=10?Math.max(0,4-cantrips.filter(name=>name==='Mage Hand'||!nonClassCantrips.has(name)).length):0,
+  spellOptions:[...new Set([...SPELLS.filter(sp=>sp.level===1&&sp.classes.includes('wizard')).map(sp=>sp.name),...(level>=7?WIZARD_LEVEL2_SPELLS:[])])].filter(name=>!spells.includes(name)),
+  cantripOptions:SPELLS.filter(sp=>sp.level===0&&sp.classes.includes('wizard')&&!cantrips.includes(sp.name)&&sp.name!=='Mage Hand').map(sp=>sp.name)};
+}
 export function importedLevelUpIssues(c:Campaign,choice:ImportedLevelChoice):string[]{
  const issues:string[]=[];const ch=c.character,identity=c.characterIdentity,build=c.characterBuild;
  if(!ch||!identity||!build)return ['Only imported characters can use this level-up workflow.'];
@@ -81,9 +97,11 @@ export function importedLevelUpIssues(c:Campaign,choice:ImportedLevelChoice):str
  if(identity.classId==='rogue'&&level===19){
   if(!EPIC_BOONS.some(feat=>feat.name===choice.featPlan))issues.push('Choose a valid level-19 Epic Boon. Other feats require separately implemented choices.');
  }
- if(identity.classId==='rogue'&&level>=9&&level<=10&&c.importedSubclassId==='rogue-arcane-trickster'){
-  const spells=choice.arcaneSpells??[],prior=ch.preparedSpells??[],needed=level===9?Math.max(0,6-prior.length):Math.max(0,7-prior.length);
-  if(spells.length!==needed||new Set(spells).size!==spells.length||spells.some(name=>prior.includes(name)||!([...SPELLS.filter(sp=>sp.level===1).filter(sp=>sp.classes.includes('wizard')).map(sp=>sp.name),...WIZARD_LEVEL2_SPELLS].includes(name))))issues.push('Choose distinct supported Wizard spells to reach the Arcane Trickster prepared-spell progression.');
+ const arcane=arcaneTricksterAdvancement(c,level);
+ if(arcane){
+  const spells=choice.arcaneSpells??[],cantrips=choice.arcaneCantrips??[];
+  if(arcane.spellCount&&(spells.length!==arcane.spellCount||new Set(spells).size!==spells.length||spells.some(name=>!arcane.spellOptions.includes(name))))issues.push('Choose distinct supported Wizard spells to reach the Arcane Trickster prepared-spell progression.');
+  if(arcane.cantripCount&&(cantrips.length!==arcane.cantripCount||new Set(cantrips).size!==cantrips.length||cantrips.some(name=>!arcane.cantripOptions.includes(name))))issues.push('Choose the additional Wizard cantrip for Arcane Trickster progression.');
  }
  if(identity.classId==='rogue'&&level===6){
   const selected=choice.rogueExpertise??[],known=ch.proficientSkills,existing=ch.expertiseSkills??[];
@@ -94,7 +112,7 @@ export function importedLevelUpIssues(c:Campaign,choice:ImportedLevelChoice):str
 }
 export function applyImportedLevelUp(c:Campaign,choice:ImportedLevelChoice):Campaign{
  const issues=importedLevelUpIssues(c,choice);if(issues.length)throw Error(issues.join(' '));
- const ch=c.character!,level=(ch.level??1)+1;const scores={...ch.scores};
+ const ch=c.character!,level=(ch.level??1)+1;const arcane=arcaneTricksterAdvancement(c,level);const scores={...ch.scores};
  if(level===4||c.characterIdentity?.classId==='rogue'&&(level===8||level===10||level===12||level===16)){
   if(choice.featPlan==='Ability Score Improvement')for(const a of ABILITIES){const increase=choice.abilityIncreases?.[a]??0;scores[a.toLowerCase() as keyof typeof scores]+=increase;}
   else if(choice.featAbility)scores[choice.featAbility.toLowerCase() as keyof typeof scores]+=1;
@@ -111,8 +129,9 @@ export function applyImportedLevelUp(c:Campaign,choice:ImportedLevelChoice):Camp
   expertiseSkills:level===6&&c.characterIdentity?.classId==='rogue'?[...(ch.expertiseSkills??[]),...(choice.rogueExpertise??[])]:(level===4||c.characterIdentity?.classId==='rogue'&&(level===8||level===10||level===12||level===16))&&choice.featPlan==='Skill Expert'?[...(ch.expertiseSkills??[]),choice.skillExpertise!]:ch.expertiseSkills,
   ...(wizard?{preparedSpells:[...(choice.wizardPrepared??[])],spellSlots:{level1:level===2?3:4,usedLevel1:Math.min(ch.spellSlots?.usedLevel1??0,level===2?3:4),...(level>=3?{level2:level===3?2:3,usedLevel2:Math.min(ch.spellSlots?.usedLevel2??0,level===3?2:3)}:{})},resources:{...ch.resources,'Arcane Recovery':{maximum:1,used:ch.resources?.['Arcane Recovery']?.used??0,recovery:'long' as const},...(level===3?{'Portent':{maximum:2,used:0,recovery:'long' as const}}:{})}}:{}),
   ...(warlock?{preparedSpells:[...new Set([...(ch.preparedSpells??[]),...(choice.warlockSpells??[])])],spellSlots:{level1:level>=2?2:1,usedLevel1:Math.min(ch.spellSlots?.usedLevel1??0,level>=2?2:1)},resources:{...ch.resources,...(level===2?{'Magical Cunning':{maximum:1,used:0,recovery:'long' as const}}:{}),...(level===3?{'Healing Light':{maximum:4,used:0,recovery:'long' as const}}:{}),...(level===4?{'Healing Light':{maximum:5,used:ch.resources?.['Healing Light']?.used??0,recovery:'long' as const}}:{})}}:{}),
-  ...(c.characterIdentity?.classId==='rogue'&&level>=5&&c.importedSubclassId==='rogue-arcane-trickster'?{spellSlots:{...ch.spellSlots!,level1:level>=7?4:3,usedLevel1:Math.min(ch.spellSlots?.usedLevel1??0,level>=7?4:3),...(level>=7?{level2:level>=10?3:2,usedLevel2:Math.min(ch.spellSlots?.usedLevel2??0,level>=10?3:2)}:{}),...(level>=13?{level3:level>=16?3:2,usedLevel3:Math.min(ch.spellSlots?.usedLevel3??0,level>=16?3:2)}:{}),...(level>=19?{level4:1,usedLevel4:Math.min(ch.spellSlots?.usedLevel4??0,1)}:{})}}:{}),
-  ...(c.characterIdentity?.classId==='rogue'&&level>=9&&level<=10&&c.importedSubclassId==='rogue-arcane-trickster'?{preparedSpells:[...new Set([...(ch.preparedSpells??[]),...(choice.arcaneSpells??[])])]}:{}),
+  ...(c.characterIdentity?.classId==='rogue'&&level>=4&&c.importedSubclassId==='rogue-arcane-trickster'?{spellSlots:{...ch.spellSlots!,level1:level>=7?4:3,usedLevel1:Math.min(ch.spellSlots?.usedLevel1??0,level>=7?4:3),...(level>=7?{level2:level>=10?3:2,usedLevel2:Math.min(ch.spellSlots?.usedLevel2??0,level>=10?3:2)}:{}),...(level>=13?{level3:level>=16?3:2,usedLevel3:Math.min(ch.spellSlots?.usedLevel3??0,level>=16?3:2)}:{}),...(level>=19?{level4:1,usedLevel4:Math.min(ch.spellSlots?.usedLevel4??0,1)}:{})}}:{}),
+  ...(arcane?.spellCount?{preparedSpells:[...new Set([...(ch.preparedSpells??[]),...(choice.arcaneSpells??[])])]}:{}),
+  ...(arcane?.cantripCount?{cantrips:[...new Set([...(ch.cantrips??[]),...(choice.arcaneCantrips??[])])]}:{}),
   ...(level===3&&choice.subclassId==='rogue-arcane-trickster'?{subclass:'Arcane Trickster' as const,cantrips:[...new Set([...(ch.cantrips??[]),'Mage Hand',...(choice.arcaneCantrips??[])])],preparedSpells:[...new Set([...(ch.preparedSpells??[]),...(choice.arcaneSpells??[])])],spellSlots:{level1:2,usedLevel1:0}}:{})};
  // Keep the selected subclass separately; legacy character.subclass is Arcane Trickster-specific.
  return {...c,originToughApplied:c.originToughApplied||featHitPointBonus(c,level)>0,character:next,...(c.characterIdentity?.classId==='rogue'?{hitDiceRemaining:Math.min(level,(c.hitDiceRemaining??(level-1))+1)}:{}),...((choice.featPlan==='Elven Accuracy'||choice.featPlan==='Dual Wielder'||c.characterIdentity?.classId==='rogue'&&level===19)?{importedEarnedFeats:[...(c.importedEarnedFeats??[]),{level,name:choice.featPlan!,legacyApproved:choice.featPlan==='Dual Wielder'||choice.featPlan==='Elven Accuracy'&&choice.legacyApproved===true,...(choice.featPlan==='Elven Accuracy'?{ability:choice.featAbility}:{})}]}:{}),...(wizard?{hitDiceRemaining:Math.min(level,(c.hitDiceRemaining??(level-1))+1),importedWizardSpellbook:[...(c.importedWizardSpellbook??c.characterBuild?.selections?.magic?.spellbook?.map(id=>SPELL_BY_ID[id]?.name??id)??[]),...(choice.wizardBookSpells??[])],...(level===3?{importedWizardPortents:[...(choice.wizardPortents??[])]}:{})}:{}),...(warlock?{hitDiceRemaining:Math.min(level,(c.hitDiceRemaining??(level-1))+1)}:{}),...(warlock?{importedWarlockPactSlotLevel:level>=3?2:1,importedWarlockInvocations:level===2?[...priorInvocations,...(choice.warlockInvocations??[])]:priorInvocations}:{}),importedSubclassId:level===3?choice.subclassId:c.importedSubclassId,updatedAt:new Date().toISOString(),journal:[...c.journal,{id:crypto.randomUUID(),kind:'system',text:`${c.characterIdentity!.name} confirmed level ${level}: +${choice.hpGain} HP${level===3?`; subclass ${choice.subclassId}`:''}${level===4?'; '+choice.featPlan:''}.`,createdAt:new Date().toISOString()}]};
