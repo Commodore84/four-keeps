@@ -20,6 +20,35 @@ function setup(output:any){
   output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({...output,narrationSegments:output.narrationSegments??[{kind:'narration',text:output.narration}]})}]}]})}));
  vi.stubGlobal('fetch',fetch);return fetch;
 }
+it('forwards an intentional narrative nomination only with an established open thread and matching resolution evidence',async()=>{
+ const thread={id:'missing-ledger',title:'Missing ledger',summary:'Recover the evidence',status:'open'};
+ const narrativeXp={category:'discovery',threadId:thread.id,consequenceId:'ledger-found'};
+ const threadActions=[{type:'consequence',id:'ledger-found',threadId:thread.id,subjectKind:'place',subjectId:'harbor',detail:'Ledger recovered'},
+  {type:'resolve',id:thread.id}];
+ const state={...gameState,campaignThreads:{threads:[thread],consequences:[]}};
+ setup({narration:'The ledger is recovered.',narrativeXp,threadActions});
+ const direct=response();await handler(req('I recover the hidden ledger.',state),direct);
+ expect(direct.body.narrativeXp).toEqual(narrativeXp);
+ const missing=response();await handler(req('I recover it.',gameState),missing);
+ expect(missing.body.narrativeXp).toBeNull();
+ setup({narration:'You look around.',narrativeXp,threadActions:[]});
+ const routine=response();await handler(req('I look around.',state),routine);
+ expect(routine.body.narrativeXp).toBeNull();
+ setup({narration:'The ledger is recovered.',narrativeXp:{...narrativeXp,amount:900},threadActions});
+ const arbitrary=response();await handler(req('I recover it.',state),arbitrary);
+ expect(arbitrary.body.narrativeXp).toBeNull();
+ setup({narration:'Search carefully.',checkRequest:{skill:'Investigation',difficulty:'moderate',mode:'normal',reason:'Find evidence'}});
+ const issued=response();await handler(req('I search for evidence.',state),issued);
+ expect(issued.body.checkRequest.token).toBeTruthy();
+ setup({narration:'The investigation is resolved.',narrativeXp,threadActions});
+ const resolved=async(dice:number[])=>{
+  const r=response();const request=req('',state);
+  await handler({...request,body:{...request.body,checkToken:issued.body.checkRequest.token,dice}},r);
+  expect(r.code).toBe(200);return r.body;
+ };
+ expect((await resolved([20])).narrativeXp).toEqual(narrativeXp);
+ expect((await resolved([1])).narrativeXp).toBeNull();
+});
 it('sends the saved scene to the DM and allows an explicit move only with player movement intent',async()=>{
  const fetch=setup({narration:'The shelves come into view.',sceneAction:{type:'move',id:'hidden-cellar',x:2,y:2}});
  const r=response();
