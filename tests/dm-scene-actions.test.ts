@@ -41,6 +41,30 @@ it('returns scene feature discovery attached to the existing sealed skill check 
  expect(result.body.checkRequest.sceneCheck).toEqual({sceneId:'hidden-cellar',featureId:'ledger',goal:'discover'});
  expect(result.body.checkRequest.token).toMatch(/.+/);
 });
+it('seals a meaningful scene XP nomination and returns it only on verified success',async()=>{
+ const checkRequest={skill:'Investigation',difficulty:'moderate',mode:'normal',meaningfulSceneXp:true,
+  reason:'Find evidence',sceneCheck:{sceneId:'hidden-cellar',featureId:'ledger',goal:'discover'}};
+ setup({narration:'Look carefully.',checkRequest});
+ const issued=response();
+ await handler(req('I search the desk for evidence.'),issued);
+ expect(issued.body.checkRequest.token).toBeTruthy();
+ setup({narration:'The evidence is resolved.'});
+ const resolved=async(dice:number[])=>{
+  const r=response();const request=req('');
+  await handler({...request,body:{...request.body,checkToken:issued.body.checkRequest.token,dice}},r);
+  expect(r.code).toBe(200);return r.body.checkResult;
+ };
+ expect(await resolved([20])).toMatchObject({success:true,sceneXp:checkRequest.sceneCheck});
+ expect(await resolved([1])).toMatchObject({success:false});
+ expect((await resolved([1])).sceneXp).toBeUndefined();
+ setup({narration:'Look around.',checkRequest:{...checkRequest,sceneCheck:undefined}});
+ const ordinary=response();
+ await handler(req('I look around.'),ordinary);
+ setup({narration:'You look around.'});
+ const r=response();const request=req('');
+ await handler({...request,body:{...request.body,checkToken:ordinary.body.checkRequest.token,dice:[20]}},r);
+ expect(r.body.checkResult.sceneXp).toBeUndefined();
+});
 it('rejects a mismatched scene DC and forged feature binding without offering a roll',async()=>{
  setup({narration:'The clue might be here.',checkRequest:{skill:'Investigation',difficulty:'easy',mode:'normal',
   sceneCheck:{sceneId:'hidden-cellar',featureId:'ledger',goal:'discover'}}});

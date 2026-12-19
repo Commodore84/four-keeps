@@ -3,6 +3,7 @@ import {establishOpeningOpportunities,openingOpportunityContext} from '../game/o
 import {attachDialogueSegments} from '../game/dialogueSegments';
 import {applyThreadActions,threadDmContext} from '../game/campaignThreads';
 import {applyQuestActions,questDmContext} from '../game/questEngine';
+import {awardVerifiedSceneXp} from '../game/noncombatXp';
 import {WildernessTravelPanel} from './WildernessTravelPanel';
 import {rerollPendingCheckWithInspiration} from '../game/heroicInspiration';
 import {hasEarnedFeat} from '../game/featEngine';
@@ -1091,7 +1092,7 @@ export function App() {
         .map(entry => ({ role: entry.kind === 'player' ? 'user' : 'assistant', content: entry.text }));
       const response = await requestDm({ method:'POST', headers:{ 'Content-Type':'application/json','x-four-keeps-access':accessCode },
         body:JSON.stringify({ checkToken:pending.token, dice, luckyUsed:usingLucky, character:locked.character ?? prototypeNighthawk, gameState:{ questPayouts:locked.questPayouts??[],quests:questDmContext(locked),campaignThreads:threadDmContext(locked),magicWishlist:magicWishlistNames(locked.id),scene:adventureMemory(locked).scene,...campaignPlayerContext(locked),partyAllies:partyAdventureContext(locked).members,partyInteractions:partyInteractionBrief(locked), familiar:locked.familiar ?? null, elapsedMinutes:locked.elapsedMinutes ?? 0, concentration:locked.concentration??null, spellEffects:(locked.spellEffects??[]).slice(-12), recentEvents:locked.journal.filter(e=>e.kind==='system').slice(-8).map(e=>e.text) }, history, worldFacts:locked.worldFacts ?? [], world:locked.world ?? emptyWorld() }) });
-      const result: { narration?:string; narrationSegments?:unknown; newFacts?:string[]; worldUpdates?:unknown; combatStart?:{enemyName:string;templateId?:string;battlefield?:unknown}|null;checkResult?:{skill:string;tool?:string;npcId?:string;mode:'normal'|'advantage'|'disadvantage';luckyUsed?:boolean;dice:number[];kept:number;modifier:number;total:number;success:boolean}; error?:string; sceneAction?:unknown;questActions?:unknown;threadActions?:unknown } = await response.json();
+      const result: { narration?:string; narrationSegments?:unknown; newFacts?:string[]; worldUpdates?:unknown; combatStart?:{enemyName:string;templateId?:string;battlefield?:unknown}|null;checkResult?:{skill:string;tool?:string;npcId?:string;mode:'normal'|'advantage'|'disadvantage';luckyUsed?:boolean;dice:number[];kept:number;modifier:number;total:number;success:boolean;sceneXp?:unknown}; error?:string; sceneAction?:unknown;questActions?:unknown;threadActions?:unknown } = await response.json();
       if (!response.ok || !result.narration || !result.checkResult) throw new Error(result.error || 'Check resolution failed');
       const r = result.checkResult;
       if((locked.pendingSceneCheck?.npcId??null)!==(r.npcId??null))
@@ -1109,7 +1110,8 @@ export function App() {
         ? resolveMerchantNegotiation(questResolved,pending.token,r.success,r.total) : questResolved;
       const validCombat=!!result.combatStart&&!!locked.characterIdentity&&locked.adventureSession?.status==='exploring';
       const next=validCombat?proposeAdventureEncounter(verified,result.combatStart!.enemyName,
-        'check-'+pending.token,undefined,result.combatStart!.battlefield,result.combatStart!.templateId):verified;
+        'check-'+pending.token,undefined,result.combatStart!.battlefield,result.combatStart!.templateId)
+        :r.success&&!result.combatStart?awardVerifiedSceneXp(locked,verified,pending.token,r.sceneXp):verified;
       await localCampaignStorage.save(next);
       setCampaign(next);
       setCampaigns(items => items.map(item => item.id === next.id ? next : item));
