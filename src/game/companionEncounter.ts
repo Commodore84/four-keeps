@@ -1399,7 +1399,7 @@ export function attackCompanion(campaign:Campaign,attackerId:string,targetId:str
  }
  // The player rerolls the lower of the original two d20s and must use the new result.
  const effectiveRoll=elvenAccuracyReroll!==undefined?Math.max(Math.max(roll,secondD20!),elvenAccuracyReroll):attackAdvantage&&attackDisadvantage?roll:attackDisadvantage?Math.min(roll,secondD20!):attackAdvantage?Math.max(roll,secondD20!):roll;
- const critical=effectiveRoll===20||(effectiveRoll===19&&campaign.partyAllies?.some(a=>a.id===attackerId&&a.level===3&&a.subclassId==='champion'));
+ const critical=effectiveRoll===20||(effectiveRoll===19&&campaign.partyAllies?.some(a=>a.id===attackerId&&(a.level??0)>=3&&a.subclassId==='champion'));
  const hit=critical||(effectiveRoll!==1&&effectiveRoll+attackModifier>=targetAC);
  const criticalHit=hit&&(critical||(target.conditions.includes('Unconscious')&&distanceFeet<=5));
  if(battle.savageAttackerPending){

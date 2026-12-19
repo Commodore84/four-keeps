@@ -10,9 +10,10 @@ import {damageCompanion,companionAttackRollMode} from './companionEncounter';
 const now='2026-11-29T14:00:00Z',dice=(faces:number)=>Math.min(12,faces);
 function setup(cls:'fighter'|'cleric'|'bard'|'barbarian'|'ranger'|'paladin'|'warlock'|'rogue'|'monk'|'wizard'|'sorcerer'|'druid'|'ranger',level=1){
  const c=newCampaign('NPC mechanics','npc-mechanics',now);
- const named={...c,characterIdentity:{name:'Nighthawk',classId:'rogue',speciesId:'elf',backgroundId:'wayfarer',draftId:'draft',pronouns:'',appearance:'',personality:'',backstory:''}};
- let party=recruitPartyAlly(named,{id:'ally-12345',name:'Mara',classId:cls,membership:'temporary'},true,now);
- for(let i=1;i<level;i++)party=advancePartyAlly(party,'ally-12345',true,i===2?npcSubclassForClass(cls)[0].id:undefined);
+ const named={...c,...(level>3?{character:{...c.character!,level}}:{}),characterIdentity:{name:'Nighthawk',classId:'rogue',speciesId:'elf',backgroundId:'wayfarer',draftId:'draft',pronouns:'',appearance:'',personality:'',backstory:''}};
+ let party=recruitPartyAlly(named,{id:'ally-12345',name:'Mara',classId:cls,membership:level>3?'permanent':'temporary'},true,now);
+ if(level>3)party=advancePartyAlly(party,'ally-12345',true,npcSubclassForClass(cls)[0].id);
+ else for(let i=1;i<level;i++)party=advancePartyAlly(party,'ally-12345',true,i===2?npcSubclassForClass(cls)[0].id:undefined);
  const scene={size:8,objective:'NPC testing',starts:[{x:1,y:1}],obstacles:[],difficult:[],cover:[],exits:[{x:0,y:1}],
   actors:[{id:'rat',label:'Giant rat',profile:'giant-rat' as const,side:'enemies' as const,square:{x:5,y:1}}]};
  const ready=proposeAdventureEncounter(beginAdventureSession(party,now),'Giant rat','npc-test',now,scene);
@@ -277,4 +278,34 @@ describe('level 1–3 NPC class actions and resources',()=>{
   expect(life.companionEncounter!.participants.nighthawk.hp).toBe(ordinary.companionEncounter!.participants.nighthawk.hp+3);
  });
 
+});
+
+
+describe('bounded high-level companion combat',()=>{
+ it.each([[5,2],[11,3]])('Champion level %i has %i attacks per Action and valid resource caps',(level,count)=>{
+  let c=setup('fighter',level),b=c.companionEncounter!;
+  expect(c.partyAllies![0]).toMatchObject({level,subclassId:'champion',mechanicsPending:false,maxHp:npcLevelHp('fighter',level)});
+  expect(b.participants['ally-12345'].attackModifier).toBe(level===11?9:7);
+  c={...c,companionEncounter:{...b,participants:{...b.participants,rat:{...b.participants.rat,hp:300,maxHp:300}}}};
+  const attack={kind:'attack',actor:'ally-12345',target:'rat',weaponName:'Longbow'};
+  const critical=(faces:number)=>faces===20?19:1;
+  for(let i=0;i<count;i++)c=executeDmTactics(c,[attack],critical);
+  expect(c.companionEncounter!.phaseThree!.actors['ally-12345'].attacksThisTurn).toBe(count);
+  expect(c.companionEncounter!.participants.rat.hp).toBe(300-4*count);
+  expect(()=>executeDmTactics(c,[attack],critical)).toThrow();
+  c=executeDmTactics(c,[{kind:'class-action',actor:'ally-12345',name:'Action Surge'}],dice);
+  for(let i=0;i<count;i++)c=executeDmTactics(c,[attack],critical);
+  expect(()=>executeDmTactics(c,[attack],critical)).toThrow();
+  expect(npcClassResourceCaps('fighter',level)).toEqual({'Action Surge':1,'Second Wind':level>=10?4:3});
+ });
+ it('Thief level 11 uses six Sneak Attack dice and scaled AC and attack bonus',()=>{
+  let c=setup('rogue',11),b=c.companionEncounter!;
+  const rogue=b.participants['ally-12345'];
+  expect(rogue.armorClass).toBe(16);
+  expect(rogue.attackModifier).toBe(9);
+  c={...c,companionEncounter:{...b,participants:{...b.participants,rat:{...b.participants.rat,x:b.participants.nighthawk.x+1,y:b.participants.nighthawk.y,hp:100,maxHp:100}}}};
+  const next=executeDmTactics(c,[{kind:'attack',actor:'ally-12345',target:'rat',weaponName:'Shortbow'}],faces=>faces===20?15:1);
+  expect(next.companionEncounter!.participants.rat.hp).toBe(88);
+  expect(next.companionEncounter!.phaseThree!.actors['ally-12345'].sneakAttackUsed).toBe(true);
+ });
 });

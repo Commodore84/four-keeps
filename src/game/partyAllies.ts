@@ -3,7 +3,7 @@ import {TACTICAL_PROFILES,type CombatScenario,type ScenarioActor,type Square} fr
 import {battlefieldBlocked} from './battlefield';
 import {validateBattlefieldAccess} from './battlefieldGenerator';
 import {NPC_CLASS_IDS,npcCombatProfile,type NpcClassId} from './npcClassKits';
-import {npcLevelHp,validNpcResourceUsage,type NpcClassResource} from './npcClassResources';
+import {npcLevelHp,npcLevelCap,validNpcResourceUsage,type NpcClassResource} from './npcClassResources';
 import {validNpcSubclass,type NpcSubclassId} from './npcSubclasses';
 import {MAX_NPC_COMPANIONS,combatReadyCompanions} from './partyAdventure';
 import {mergeWorld} from './world';
@@ -42,7 +42,7 @@ const valid=(a:unknown):a is PartyAlly=>{
  return typeof v.id==='string'&&/^ally-[a-z0-9]{5,16}$/.test(v.id)&&
   typeof v.name==='string'&&v.name.trim()===v.name&&v.name.length>=2&&v.name.length<=40&&
   (profiles.includes(v.profile)?v.classId===undefined&&v.level===undefined&&v.subclassId===undefined&&v.resourceUsed===undefined:
-   v.classId!==undefined&&NPC_CLASS_IDS.includes(v.classId)&&v.profile===npcCombatProfile(v.classId)&&Number.isInteger(v.level)&&v.level!>=1&&v.level!<=3&&(v.level===3?validNpcSubclass(v.classId,v.level!,v.subclassId):v.subclassId===undefined)&&
+   v.classId!==undefined&&NPC_CLASS_IDS.includes(v.classId)&&v.profile===npcCombatProfile(v.classId)&&Number.isInteger(v.level)&&v.level!>=1&&v.level!<=npcLevelCap(v.classId)&&(v.level!>=3?validNpcSubclass(v.classId,3,v.subclassId):v.subclassId===undefined)&&
     (v.resourceUsed===undefined||validNpcResourceUsage(v.classId,v.level!,v.resourceUsed)))&&
   (v.preferredRole===undefined||PARTY_ROLES.includes(v.preferredRole))&&
   (v.temperamentMode===undefined||v.temperamentMode==='dm'||v.temperamentMode==='custom')&&
@@ -68,7 +68,7 @@ export function validDepartedPartyAllies(value:unknown):value is PartyAlly[]{
   new Set(value.map(a=>a.id)).size===value.length;
 }
 /** Legacy classed allies were party companions; ordinary guards/NPCs remain temporary.
- * Mechanical NPC support is only levels 1–3. Never synthesize higher-level features.
+ * Higher levels are allowed only for the bounded supported class kits.
  */
 export const isPermanentCompanion=(a:PartyAlly)=>a.membership==='permanent'||(a.membership===undefined&&!!a.classId);
 export function syncPermanentParty(campaign:Campaign,playerLevel=campaign.character?.level??1):Campaign{
@@ -78,7 +78,7 @@ export function syncPermanentParty(campaign:Campaign,playerLevel=campaign.charac
  return {...campaign,partyAllies:campaign.partyAllies.map(a=>{
   if(!isPermanentCompanion(a))return a;
   // Never downgrade historical class mechanics or discard already earned resources.
-  const supported=!!a.subclassId?3:2;
+  const supported=a.classId&&a.subclassId?npcLevelCap(a.classId):2;
   const level=a.classId?(inCombat?a.level??1:Math.max(a.level??1,Math.min(playerLevel,supported))):undefined;
   const maxHp=a.classId?npcLevelHp(a.classId,level!)+(a.subclassId==='draconic'?3:0):a.maxHp;
   return {...a,membership:'permanent' as const,xp,partyLevel:playerLevel,
@@ -220,7 +220,7 @@ export function restorePartyAllyShortRest(campaign:Campaign,id:string,confirmed:
  };
  if(ally.classId==='warlock')used['Pact Slot']=0;
  if(ally.classId==='monk')used['Focus Point']=0;
- if(ally.classId==='fighter')recoverOne('Second Wind');
+ if(ally.classId==='fighter'){recoverOne('Second Wind');if(ally.level>=2)used['Action Surge']=0;}
  if(ally.classId==='cleric'||ally.classId==='paladin'&&ally.level>=3)recoverOne('Channel Divinity');
  if(ally.classId==='druid')recoverOne('Wild Shape');
  return {...campaign,partyAllies:campaign.partyAllies!.map(a=>a.id===id?{...a,resourceUsed:used}:a)};

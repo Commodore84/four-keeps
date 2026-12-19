@@ -12,6 +12,7 @@ import {getMonster} from './monsterCompendium';
 import type {DamageType} from './subclassCombatRules';
 import {withPartyAllies,savePartyBattleHealth} from './partyAllies';
 import {performNpcClassAction} from './npcClassActions';
+import {npcAbilityIncrease,npcProgressedWeapon,npcAttackCount} from './npcClassResources';
 import {castNpcVerifiedSpell} from './npcSpellcasting';
 import {recordMonsterSighting,recordMonsterAbility} from './monsterKnowledge';
 import type {Campaign} from './campaign';
@@ -61,10 +62,12 @@ export function startTacticalEncounter(campaign:Campaign,start:Square,random=rol
  const grouped=new Map<string,number[]>();
  const rolls=[entry,...scenario.actors.map(actor=>{
   const profile=TACTICAL_PROFILES[actor.profile];
+  const ally=campaign.partyAllies?.find(a=>a.id===actor.id);
+  const initiativeModifier=profile.initiative+(ally?.classId?npcAbilityIncrease(ally.classId,ally.level??1,'dex'):0);
   const grouping=actor.side==='enemies'?actor.profile+':'+String(!!actor.surprised):actor.id;
   let dice=grouped.get(grouping);
-  if(!dice){dice=initiative(actor.id,profile.initiative,!!actor.surprised).dice;grouped.set(grouping,dice);}
-  return {actor:actor.id,dice,modifier:profile.initiative,total:Math.min(...dice)+profile.initiative};
+  if(!dice){dice=initiative(actor.id,initiativeModifier,!!actor.surprised).dice;grouped.set(grouping,dice);}
+  return {actor:actor.id,dice,modifier:initiativeModifier,total:Math.min(...dice)+initiativeModifier};
  })];
  // The shared initializer accepts only verified positive legacy totals. The tactical
  // order below uses the actual checks, including totals of zero and below.
@@ -78,8 +81,8 @@ export function startTacticalEncounter(campaign:Campaign,start:Square,random=rol
   }}};
  }
  for(const actor of scenario.actors){
-  const profile=TACTICAL_PROFILES[actor.profile],weapon=profile.weapons[0];
-  next=addCompanionEnemy(next,actor.id,1,actor.square,profile.hp,profile.ac,weapon.bonus,profile.speed,weapon.reach,weapon.modifier,weapon.dice,scenario);
+  const profile=TACTICAL_PROFILES[actor.profile],ally=campaign.partyAllies?.find(a=>a.id===actor.id),weapon=ally?.classId?npcProgressedWeapon(ally.classId,ally.level??1,profile.weapons[0]):profile.weapons[0];
+  next=addCompanionEnemy(next,actor.id,1,actor.square,profile.hp,profile.ac+(ally?.classId==='rogue'?npcAbilityIncrease('rogue',ally.level??1,'dex'):0),weapon.bonus,profile.speed,weapon.reach,weapon.modifier,weapon.dice,scenario);
  }
  const battle=next.companionEncounter!,participants={...battle.participants};
  const species=campaign.characterIdentity?.speciesId;
@@ -301,7 +304,8 @@ function profileActor(campaign:Campaign,id:string):ScenarioActor|undefined{
 }
 function npcAbility(campaign:Campaign,id:string,ability:'str'|'dex'|'con'):number{
  const profile=profileActor(campaign,id);
- return profile?TACTICAL_PROFILES[profile.profile][ability]:abilityModifier(statsWithTemporaryEffects(campaign)?.scores[ability]??10);
+ const ally=campaign.partyAllies?.find(a=>a.id===id);
+ return profile?TACTICAL_PROFILES[profile.profile][ability]+(ally?.classId?npcAbilityIncrease(ally.classId,ally.level??1,ability):0):abilityModifier(statsWithTemporaryEffects(campaign)?.scores[ability]??10);
 }
 
 export function tacticalMove(campaign:Campaign,id:string,destination:Square,random=rollDie):Campaign{
@@ -708,7 +712,7 @@ export function executeDmTactics(campaign:Campaign,value:unknown,random=rollDie)
    if(!source)throw Error('Unknown reaction actor.');
    if(step.take===false)next=declineTacticalOpportunity(next,step.actor);
    else{
-    const targetId=battle.pendingOpportunity.moverId,target=battle.participants[targetId],weapon=TACTICAL_PROFILES[source.profile].weapons[0];
+    const targetId=battle.pendingOpportunity.moverId,target=battle.participants[targetId],rawWeapon=TACTICAL_PROFILES[source.profile].weapons[0],ally=next.partyAllies?.find(a=>a.id===source.id),weapon=ally?.classId?npcProgressedWeapon(ally.classId,ally.level??1,rawWeapon):rawWeapon;
     const roll=die(random,20);
     next=resolveCompanionOpportunityAttack(next,source.id,targetId,roll,weapon.bonus,target.armorClass??10,rollDamage(weapon.dice,roll===20,random),weapon.modifier,weapon.type);
    }
@@ -728,14 +732,16 @@ export function executeDmTactics(campaign:Campaign,value:unknown,random=rollDie)
   else if(step.kind==='attack'){
    if(typeof step.target!=='string'||sameSide(battle,active,step.target)||!battle.participants[step.target]||battle.participants[step.target].hp<=0)throw Error('Select an active opponent.');
    const profile=TACTICAL_PROFILES[npc.profile],monster=getMonster(npc.profile);
-   const maxAttacks=(npc.profile==='scout'||npc.profile==='brown-bear')?2:1;
+   const ally=next.partyAllies?.find(a=>a.id===active);
+   const maxAttacks=(npc.profile==='scout'||npc.profile==='brown-bear')?2:npcAttackCount(ally?.classId,ally?.level??1);
    const resource=state.actors[active],attacks=resource.attacksThisTurn??0;
    if(attacks>=maxAttacks||(battle.participants[active].actionUsed&&attacks===0))
     throw Error('This NPC has no attacks remaining in its current Action.');
    if(step.weaponName!==undefined&&typeof step.weaponName!=='string')
     throw Error('Select a verified NPC attack name.');
-   const weapon=step.weaponName===undefined?profile.weapons[step.ranged===true?1:0]:
+   const rawWeapon=step.weaponName===undefined?profile.weapons[step.ranged===true?1:0]:
     profile.weapons.find(w=>w.name===step.weaponName);
+   const weapon=rawWeapon&&ally?.classId?npcProgressedWeapon(ally.classId,ally.level??1,rawWeapon):rawWeapon;
    if(!weapon||weapon.ammunition!==undefined&&resource.ammunition<1)
     throw Error('The NPC lacks the requested weapon or ammunition.');
    if(npc.profile==='brown-bear'&&resource.attackNames?.includes(weapon.name))
@@ -754,7 +760,6 @@ export function executeDmTactics(campaign:Campaign,value:unknown,random=rollDie)
    const ac=step.target==='nighthawk'?nighthawkEquippedDefense(next)?.armorClass:battle.participants[step.target].armorClass;
    if(ac===null||ac===undefined)throw Error('Target armor class unavailable.');
    const advantageBonus=npc.profile==='goblin-warrior'&&attackAdvantage&&!attackDisadvantage?die(random,4):0;
-   const ally=next.partyAllies?.find(a=>a.id===active);
    const source=state.actors[active],classId=ally?.classId;
    const subclassCritical=kept===20||(kept===19&&ally?.subclassId==='champion');
    const inspired=source?.inspiration?die(random,6):0;
@@ -762,7 +767,7 @@ export function executeDmTactics(campaign:Campaign,value:unknown,random=rollDie)
     (weapon.name==='Shortbow'||weapon.name==='Shortsword')&&!attackDisadvantage&&
     (attackAdvantage||Object.entries(battle.participants).some(([aid,member])=>aid!==active&&member.hp>0&&
      member.faction===battle.participants[active].faction&&!member.conditions.some(c=>['Incapacitated','Stunned','Unconscious','Paralyzed'].includes(c))&&distanceFeet(member,target)<=5));
-   const sneak=eligibleSneak?rollDamage((ally!.level??1)>=3?'2d6':'1d6',kept===20,random):0;
+   const sneak=eligibleSneak?rollDamage(Math.ceil((ally!.level??1)/2)+'d6',kept===20,random):0;
    const frenzy=ally?.subclassId==='berserker'&&!!source?.rageActive&&!!source.recklessAttack&&!source.frenzyUsed&&weapon.name==='Greataxe';
    const frenzyDamage=frenzy?die(random,6)+die(random,6)+(subclassCritical?die(random,6)+die(random,6):0):0;
    const sacredBonus=ally?.subclassId==='devotion'&&source?.sacredWeapon?3:0;
