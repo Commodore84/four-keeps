@@ -94,3 +94,5 @@
 - Initial 44/45 tests passed; ordinary Shield name collided with the magic compendium. Corrected mundane weapon/armor/shield catalog precedence at `1cabab746ccda57166c4f9169f53ff609d911f67`. Next rerun focused inventory test and TypeScript.
 
 - Corrected inventory 3/3 passed. TypeScript caught readonly monster weapon tuple and unused UI import; type-only correction pushed `19a01f0d0ee1083b4f1b78cccb4de9de8e768490` (second corrective cycle). Next verify exact tree and TypeScript, then magic increment if green.
+
+- Increment 1 verification at `19a01f0d0ee1083b4f1b78cccb4de9de8e768490`: 3/3 inventory tests passed, reuse 42/42 NPC combat/unified membership/party tests from unchanged substantive code, final TypeScript and diff check passed. Two corrective cycles used (Shield collision, readonly type). Bounded equipment supports permanent Fighter/Rogue; temporary and other kits unchanged. Next: supported magic discovery, identification and transfer/passive effects.
