@@ -2,10 +2,14 @@ import {describe,it,expect} from 'vitest';
 import {newCampaign,awardExperience,isCampaign,type Campaign} from './campaign';
 import {beginAdventureSession} from './adventureSession';
 import {applyDmSceneAction,resolveSceneCheck,sceneCheckRequest} from './explorationScene';
-import {awardVerifiedSceneXp} from './noncombatXp';
+import {awardVerifiedSceneXp,awardVerifiedNarrativeXp} from './noncombatXp';
 import {recruitPartyAlly} from './partyAllies';
 import {createBackup,parseBackup} from './backup';
 import {applyQuestActions} from './questEngine';
+import {applyThreadActions} from './campaignThreads';
+import {prepareAdventureAction,commitAdventureAction} from './adventureOrchestrator';
+import {mergeWorld} from './world';
+import {advancementStatus} from './advancementEligibility';
 
 const now='2026-12-18T20:00:00Z';
 const layout={type:'show',id:'hidden-study',title:'Hidden Study',battlefield:{width:6,height:6,objects:[
@@ -89,5 +93,48 @@ describe('meaningful verified scene XP',()=>{
   const opened=awardVerifiedSceneXp(unlock.before,resolveSceneCheck(unlock.before,'door-token',true),'door-token',unlock.intent,now);
   expect(opened.xpAwards?.at(-1)).toMatchObject({amount:50,source:'infiltration'});
   expect(opened.xp).toBe(60);
+ });
+});
+
+
+describe('Rogue campaign noncombat XP acceptance',()=>{
+ it.each([[1,300,50],[10,85000,150]])('retains distinct scene, narrative and quest XP through level %i threshold and backup', (level,target,narrativeAmount)=>{
+  const startXp=target-25-narrativeAmount-100;
+  let c=fixture();
+  c=awardExperience({...c,character:{...c.character!,level}},startXp,'Earlier campaign XP','earlier','legacy',now);
+  c=recruitPartyAlly(c,{id:'ally-abcde',name:'Tess',classId:'fighter'},true,now);
+  c=recruitPartyAlly(c,{id:'ally-guard',name:'Escort',profile:'guard',membership:'escort'},true,now);
+  const scene=bind(c,'ledger','discover');
+  const discovered=awardVerifiedSceneXp(scene.before,resolveSceneCheck(scene.before,'token',true),'token',scene.intent,now);
+  expect(discovered.xp).toBe(startXp+25);
+  const established=applyThreadActions({...discovered,world:mergeWorld(discovered.world,{npcs:[{name:'Mara',role:'Clerk',location:c.location}]})},
+   [{type:'thread',id:'safe-passage',title:'Secure safe passage',summary:'The clerk must agree to let refugees pass.'}],'establish-passage',now);
+  const before=prepareAdventureAction(established,'Negotiate a safe passage for the refugees.','negotiate-passage',now);
+  const after=applyThreadActions(commitAdventureAction(before,'negotiate-passage','Mara agrees to guarantee safe passage.',now),
+   [{type:'consequence',id:'passage-guaranteed',threadId:'safe-passage',subjectKind:'npc',subjectId:'mara',detail:'The clerk guarantees safe passage for the refugees.'},{type:'resolve',id:'safe-passage'}],'negotiate-passage',now);
+  const nomination={category:'negotiation',threadId:'safe-passage',consequenceId:'passage-guaranteed'};
+  const negotiated=awardVerifiedNarrativeXp(before,after,'negotiate-passage',nomination,undefined,now);
+  expect(negotiated.xp).toBe(target-100);
+  const quest={type:'discover',id:'deliver-letter',title:'Deliver the letter',kind:'side',summary:'Take the sealed letter to its recipient.',objectives:[{id:'deliver',text:'Deliver letter'}],rewardXp:100};
+  const accepted=applyQuestActions(negotiated,[quest,{type:'accept',id:quest.id}],'accept-letter',now);
+  const completion=[{type:'objective',id:quest.id,objectiveId:'deliver'},{type:'complete',id:quest.id}];
+  const finished=applyQuestActions(accepted,completion,'deliver-letter',now);
+  expect(finished.xp).toBe(target);
+  expect(finished.xpAwards?.slice(-3).map(a=>[a.source,a.amount])).toEqual([['discovery',25],['negotiation',narrativeAmount],['quest',100]]);
+  expect(finished.partyAllies?.map(a=>a.xp)).toEqual([target,0]);
+  expect(finished.character?.level).toBe(level);
+  expect(advancementStatus(finished)).toMatchObject({level,target:level+1,eligible:true,rested:false});
+  expect(finished.journal.filter(e=>e.text.includes('enough experience for level '+(level+1)+'.'))).toHaveLength(1);
+  const restored=parseBackup(JSON.stringify(createBackup(finished)));
+  expect(restored.xpAwards).toEqual(finished.xpAwards);
+  expect(restored.partyAllies).toEqual(finished.partyAllies);
+  expect(restored.campaignConsequences).toEqual(finished.campaignConsequences);
+  expect(restored.quests).toEqual(finished.quests);
+  expect(advancementStatus(restored)).toEqual(advancementStatus(finished));
+  expect(applyQuestActions(restored,completion,'deliver-letter',now)).toBe(restored);
+  const retry=bind({...restored,explorationScene:c.explorationScene},'ledger','discover','retry-token');
+  const retryResolved=resolveSceneCheck(retry.before,'retry-token',true);
+  expect(awardVerifiedSceneXp(retry.before,retryResolved,'retry-token',retry.intent,now)).toBe(retryResolved);
+  expect(awardVerifiedNarrativeXp(restored,restored,'negotiate-passage',nomination)).toBe(restored);
  });
 });
