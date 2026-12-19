@@ -104,3 +104,5 @@
 - Increment 2 verified at `6dd5a7e84958c3ca34b2086c23b859b0b711e74c`: magic discovery/identification, bounded companion protection items and attunement; 81/81 targeted magic/companion tests, TypeScript and diff checks passed. Charged items remain player-only; unsupported magic effects remain blocked/manual. Next: bounded verified adventure loot and acceptance.
 
 - Increment 3 checkpoint `7071d11d06c84eaec1a2d00fae1577111cf4affb` (not yet accepted): deterministic bounded quest, narrative/mapped accomplishment and combat victory loot; optional persisted award ledger; unidentified magic uses Increment 2. Existing merchant stock/pricing unchanged. Next: targeted loot, merchant and DM tests plus TypeScript.
+
+- Increment 3 correction 1 `e1c9e08971b235c5dc6fe86331ccc08b8110cd6c`: initial 118/119 (sale fixture omitted required open merchant); corrected fixture without modifying merchant gate, added mapped-scene and API assertions. Next: rerun changed test files and TypeScript.
