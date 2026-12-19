@@ -90,3 +90,5 @@
 ## Package 3 increment 1 — equipment checkpoint (2026-12-18)
 
 - Based on accepted `b02f40bd878c07e11d8ac662b7704e6df64c1f18`. WIP `29f7d78244524f08313617cdb70aa318c112e9f3` tree `93911927169e5a9588c3194264275e7122bd723e` on dev/package3-equipment. Adds saved personal inventory to permanent Fighter/Rogue companions, materializing their existing implicit kit once (legacy saves optional); safe gear/coin transfers with ownership, equipment and quantity restrictions; melee/bow/armor/shield choices, recalculated AC/attack, ammunition persistence, self-healing potions outside combat and compact existing party controls. Retains existing player merchant, loadout, discard and consumable systems. Other companion kits remain fixed. Persistent magic transfer blocked pending increment 2. Unverified; next targeted inventory, NPC combat/party and TypeScript. No deployment.
+
+- Initial 44/45 tests passed; ordinary Shield name collided with the magic compendium. Corrected mundane weapon/armor/shield catalog precedence at `1cabab746ccda57166c4f9169f53ff609d911f67`. Next rerun focused inventory test and TypeScript.
