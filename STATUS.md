@@ -66,3 +66,5 @@
 ## Accelerated package 2 — increment 1 checkpoint (2026-12-18)
 
 - Starting from accepted XP candidate `0b7caefb85331c2805dacf438326c561bad80fa3`. WIP `4c8fc8ee8fe028657ed5a857fd632dc6606fc8e9` on `dev/package2-advancement`, tree `8bcda8292070322955dfc88100225f9660396cc9`, corrects actual Arcane Trickster spell additions at levels 4–11 and slots at level 4, separates origin benefits, adds choices to existing sheet and clears stale choices after save. Legacy incomplete marker-only records retain previous 9/10 workflow. Updated affected existing regression expectations and browser inputs (not weakened). Unverified; next run targeted imported/rested Rogue tests and TypeScript. Browser deferred to package 6; no deployment.
+
+- First targeted run: 59/61 passed, including all 28 combat tests. Two progression fixtures lacked newly required spell choices; corrected fixture inputs without weakening assertions, WIP `ccbbba481f8ee3db7be7cd640ff5ba3d6b9a7dfc`. Next rerun the two affected test files and TypeScript.
