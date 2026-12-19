@@ -6,6 +6,7 @@ import {npcClassResourceCaps,npcLevelHp} from './npcClassResources';
 import {npcSubclassForClass} from './npcSubclasses';
 import {executeDmTactics,finishTacticalEncounter,startTacticalEncounter,tacticalEndTurn,tacticalAction} from './tacticalCombat';
 import {performNpcClassAction} from './npcClassActions';
+import {npcDecisionBrief} from './partyAutonomy';
 import {damageCompanion,companionAttackRollMode} from './companionEncounter';
 const now='2026-11-29T14:00:00Z',dice=(faces:number)=>Math.min(12,faces);
 function setup(cls:'fighter'|'cleric'|'bard'|'barbarian'|'ranger'|'paladin'|'warlock'|'rogue'|'monk'|'wizard'|'sorcerer'|'druid'|'ranger',level=1){
@@ -289,7 +290,11 @@ describe('bounded high-level companion combat',()=>{
   c={...c,companionEncounter:{...b,participants:{...b.participants,rat:{...b.participants.rat,hp:300,maxHp:300}}}};
   const attack={kind:'attack',actor:'ally-12345',target:'rat',weaponName:'Longbow'};
   const critical=(faces:number)=>faces===20?19:1;
-  for(let i=0;i<count;i++)c=executeDmTactics(c,[attack],critical);
+  for(let i=0;i<count;i++){
+   expect(npcDecisionBrief(c)?.attacksRemaining).toBe(count-i);
+   c=executeDmTactics(c,[attack],critical);
+  }
+  expect(npcDecisionBrief(c)?.attacksRemaining).toBe(0);
   expect(c.companionEncounter!.phaseThree!.actors['ally-12345'].attacksThisTurn).toBe(count);
   expect(c.companionEncounter!.participants.rat.hp).toBe(300-4*count);
   expect(()=>executeDmTactics(c,[attack],critical)).toThrow();

@@ -46,6 +46,17 @@ describe('DM party independence input',()=>{
   expect(sent.instructions).toContain('The player controls nighthawk');
   expect(sent.instructions).toContain('COMPANION AUTONOMY');
  });
+ it('retains supported high-level companion facts and bounds remaining attacks',async()=>{
+  const fetch=setup(),res=response(),state=baseState();
+  await handler({method:'POST',headers:{'x-four-keeps-access':'test-access-code-at-least-sixteen'},body:{tacticalTurn:true,message:'NPC turn',character,gameState:{...state,
+   partyAllies:[{...member,classId:'fighter',subclassId:'champion',level:11},{...member,name:'Other',level:11}],
+   partyDecision:{...state.partyDecision,actionAvailable:false,attacksRemaining:2}}}},res);
+  expect(res.statusCode).toBe(200);
+  const content=JSON.parse(fetch.mock.calls[0][1].body).input[0].content;
+  expect(content).toContain('"classId":"fighter","level":11');
+  expect(content).toContain('"classId":"cleric","level":3');
+  expect(content).toContain('"attacksRemaining":2');
+ });
  it('rejects an inactive or mismatched NPC decision brief at the API boundary',async()=>{
   const fetch=setup(),res=response();
   const state={...baseState(),partyDecision:{...baseState().partyDecision,
