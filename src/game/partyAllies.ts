@@ -7,6 +7,7 @@ import {npcLevelHp,npcLevelCap,validNpcResourceUsage,type NpcClassResource} from
 import {validNpcSubclass,type NpcSubclassId} from './npcSubclasses';
 import {MAX_NPC_COMPANIONS,combatReadyCompanions} from './partyAdventure';
 import {mergeWorld} from './world';
+import {validCompanionInventory,withCompanionAmmo,type CompanionInventory} from './companionInventory';
 
 /** Trial NPC allies are not full 2024 PC class sheets and do not inflate XP budgets. */
 export type PartyAllyProfile='guard'|'scout'|'bandit'|(`npc-${NpcClassId}`);
@@ -33,6 +34,7 @@ export interface PartyAlly{
  membership?:'permanent'|'temporary'|'escort'|'hireling'|'summon';
  /** Narrative party level; verified NPC combat mechanics may lag above supported levels. */ partyLevel?:number;
  mechanicsPending?:boolean;
+ inventory?:CompanionInventory;
  currentHp:number;maxHp:number;joinedAt:string;
 }
 const profiles=['guard','scout','bandit'];
@@ -52,7 +54,7 @@ const valid=(a:unknown):a is PartyAlly=>{
   (v.membership===undefined||['permanent','temporary','escort','hireling','summon'].includes(v.membership))&&
   (v.partyLevel===undefined||(Number.isInteger(v.partyLevel)&&v.partyLevel>=1&&v.partyLevel<=20))&&
   (v.mechanicsPending===undefined||typeof v.mechanicsPending==='boolean')&&
-  typeof v.active==='boolean'&&
+  typeof v.active==='boolean'&&validCompanionInventory(v)&&
   Number.isInteger(v.maxHp)&&v.maxHp===(v.classId?npcLevelHp(v.classId,v.level!)+(v.subclassId==='draconic'?3:0):(TACTICAL_PROFILES as Record<string,{hp:number}>)[v.profile]?.hp)&&
   Number.isInteger(v.currentHp)&&v.currentHp>=0&&v.currentHp<=v.maxHp&&
   typeof v.joinedAt==='string'&&!Number.isNaN(Date.parse(v.joinedAt));
@@ -180,7 +182,7 @@ export function savePartyBattleHealth(campaign:Campaign):Campaign{
  if(!battle||!campaign.partyAllies?.length)return campaign;
  return {...campaign,partyAllies:campaign.partyAllies.map(a=>{
   const actor=battle.participants[a.id];
-  return actor?{...a,currentHp:Math.min(a.maxHp,Math.max(0,actor.hp)),
+  return actor?{...withCompanionAmmo(a,battle.phaseThree?.actors[a.id]?.ammunition),currentHp:Math.min(a.maxHp,Math.max(0,actor.hp)),
    ...(a.classId?{resourceUsed:{...battle.phaseThree?.actors[a.id]?.classUsed}}:{})}:a;
  })};
 }

@@ -1,5 +1,6 @@
 import type {Campaign} from './campaign';
 import {TACTICAL_PROFILES,distanceFeet} from './combatScenario';
+import {companionWeapons} from './companionInventory';
 import {npcClassResourceCaps,npcAttackCount} from './npcClassResources';
 import {combatReadyCompanions,travelingCompanions} from './partyAdventure';
 
@@ -19,7 +20,7 @@ export function npcDecisionBrief(campaign:Campaign){
  const sameSide=sides.filter(([otherId,other])=>
   otherId!==id&&other.hp>0&&other.faction===actor.faction);
  const threats=sides.filter(([,other])=>other.hp>0&&other.faction!==actor.faction);
- const usable=source.profile in TACTICAL_PROFILES?TACTICAL_PROFILES[source.profile].weapons:[];
+ const usable=source.profile in TACTICAL_PROFILES?companionWeapons(companion,TACTICAL_PROFILES[source.profile].weapons):[];
  const resource=phase.actors[id];
  const movementLeft=Math.max(0,actor.speedFeet+actor.dashFeet-actor.movementSpentFeet);
  const spells=resource?.spellUses?Object.fromEntries(Object.entries(resource.spellUses)

@@ -1,4 +1,6 @@
 import {useState} from 'react';
+import {CompanionInventoryPanel} from './CompanionInventoryPanel';
+import {hasCompanionInventory} from '../game/companionInventory';
 import type {Campaign} from '../game/campaign';
 import {isPermanentCompanion,recruitPartyAlly,setPartyAllyActive,dismissPartyAlly,updatePartyAllyHp,advancePartyAlly,restorePartyAllyResources,restorePartyAllyShortRest,restoreTravelingCompanions} from '../game/partyAllies';
 import {npcClassResourceCaps} from '../game/npcClassResources';
@@ -67,6 +69,7 @@ export function PartyAllyPanel({campaign,saving,onChange}:{
      Resources used: {Object.entries(npcClassResourceCaps(ally.classId,ally.level)).map(([key,maximum])=>
       key+' '+(ally.resourceUsed?.[key as keyof typeof ally.resourceUsed]??0)+'/'+maximum).join(' · ')||'None'}
     </p>}
+    {hasCompanionInventory(ally)&&campaign.inventoryLedger&&<CompanionInventoryPanel campaign={campaign} ally={ally} disabled={saving||working||unavailable||!ally.active} apply={apply}/>}
     <div className="flex flex-wrap items-center gap-3">
      <label className="flex items-center gap-1"><input type="checkbox" checked={ally.active} disabled={saving||working||unavailable||!ally.currentHp}
       onChange={value=>void apply(()=>setPartyAllyActive(campaign,ally.id,value.target.checked),'Updated '+ally.name+' in party')}/>Travels with party</label>
