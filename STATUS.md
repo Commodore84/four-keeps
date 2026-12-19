@@ -139,3 +139,5 @@
 Package 5 increment 1 WIP pushed: `21c5c4b7c50b78485d64f31a699921f8403be36a` (tree `18e67ead93b79bf907940f0a38e124c908cad243`) on `dev/package5-combat`. Rogue roll/cover/critical parity, dual Cunning Strike and Withdraw control, save/Evasion checks, higher-level Thief Fast Hands and focused test. Unverified; next run tactical/Rogue/class-action tests and TypeScript before increment 2.
 
 Package 5 increment 1 verified at `21c5c4b7c50b78485d64f31a699921f8403be36a`: 87/87 targeted tests (tactical, imported Rogue, Arcane Trickster, NPC class actions); `npx tsc -b` passed. Next increment: persisted tactical encounter aftermath and interruption handling. No deployment or full release gate execution.
+
+Package 5 increment 2 WIP `ede5e1a0acb1950b61ce3d496922125aba35318a` (tree `2794ecc4d4362e91438dd818601249b6440717d4`): tactical outcomes now queue a stable, persisted DM aftermath through existing loot handoff, and unresolved movement blocks turn actions or exit. New victory/retreat/defeat and replay assertions. Next targeted lifecycle, party and reward tests and TypeScript; unverified.
