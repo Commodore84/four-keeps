@@ -6,8 +6,8 @@ Continuous D&D 2024 campaign through level 10–11, Rogue first. Create characte
 
 ## Ordered runs
 ### Phase 1 — Character and party progression
-1. Unified XP and party membership: finish existing verification; permanent companions level with player, temporary companions separate; preserve identity, equipment and resources on departure/rejoin.
-2. Intelligent noncombat XP: meaningful exploration, discoveries, negotiation, infiltration, problem-solving and quests; fair awards, canonical deduplication, persistent ledger and announcements.
+1. Unified XP and party membership — **functionally accepted** for supported mechanics; permanent companions level with player, temporary companions separate; preserve identity, equipment and resources on departure/rejoin.
+2. Intelligent noncombat XP — **in progress** (verified mapped scene XP complete; narrative accomplishments pending): meaningful exploration, discoveries, negotiation, infiltration, problem-solving and quests; fair awards, canonical deduplication, persistent ledger and announcements.
 3. Rogue and companion advancement through 11: safe-rest eligibility, HP, hit dice, proficiency, Expertise, subclass features, feats/ASI and functional companion mechanics; block unsupported mechanics.
 ### Phase 2 — Equipment, rewards and economy
 4. Inventory/equipment: buy, sell, equip, unequip, transfer, drop, consume; companion inventory, gold, comparisons and stat recalculation.
@@ -43,4 +43,4 @@ Medium: languages, criminal reputation/wanted status, guilds/factions, downtime,
 Low/deferred: property/strongholds, Bastions, multiclassing, all other player classes, optional mechanics beyond level 11, major UI redesign and cosmetic map work.
 
 ## Execution
-One narrow run per request. Start with unfinished Run 1; check existing CI once, preserve newer production work, fix confirmed blockers only. Do not begin Run 2 automatically. Targeted tests for routine work; preserve required release gates. Record exact SHA, evidence, blockers and next action in STATUS.md. Do not mark acceptance complete without evidence.
+One narrow run per request. Resume the earliest unfinished run; check relevant CI once, preserve newer production work, fix confirmed blockers only. Do not begin the next run automatically. Targeted tests for routine work; preserve required release gates. Record exact SHA, evidence, blockers and next action in STATUS.md. Do not mark acceptance complete without evidence.
