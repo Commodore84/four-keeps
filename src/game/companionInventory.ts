@@ -67,7 +67,7 @@ function adjust(ledger:Ledger,name:string,delta:number):Ledger{
  const entry=ledger.gear.find(g=>g.name.toLowerCase()===name.toLowerCase());
  return {...ledger,gear:entry?ledger.gear.flatMap(g=>g===entry?(next?[{...g,quantity:next}]:[]):[g]):[...ledger.gear,{name,quantity:next}]};
 }
-const isPersistentMagic=(name:string)=>MAGIC_ITEMS.some(i=>i.name.toLowerCase()===name.toLowerCase())&&!isHealingPotion(name);
+const isPersistentMagic=(name:string)=>!Object.values(ITEM_BY_ID).some(i=>i.name.toLowerCase()===name.toLowerCase()&&['weapon','armor','shield'].includes(i.category))&&MAGIC_ITEMS.some(i=>i.name.toLowerCase()===name.toLowerCase())&&!isHealingPotion(name);
 export function transferCompanionItem(c:Campaign,allyId:string,name:string,amount:number,toCompanion:boolean,expectedQuantity:number):Campaign{
  const {ally,inv,player}=editable(c,allyId);
  if(isPersistentMagic(name))throw Error('Use the supported magic item transfer workflow; charged or attuned items cannot be moved as ordinary gear.');
