@@ -18,7 +18,7 @@ export type LootAward={id:string;itemName:Item;quantity:number;source:Source};
 const sources=['quest','thread','scene','combat'];
 const known=(name:unknown):name is Item=>typeof name==='string'&&Object.hasOwn(POLICY,name);
 export function validLootAwards(value:unknown):boolean{
- return value===undefined||Array.isArray(value)&&value.length<=2000&&value.every(a=>a&&typeof a.id==='string'&&a.id.length>5&&a.id.length<=512&&known(a.itemName)&&a.quantity===POLICY[a.itemName].quantity&&sources.includes(a.source))&&new Set(value.map(a=>a.id)).size===value.length;
+ return value===undefined||Array.isArray(value)&&value.length<=2000&&value.every(a=>{const name:unknown=a?.itemName;return a&&typeof a.id==='string'&&a.id.length>5&&a.id.length<=512&&known(name)&&a.quantity===POLICY[name].quantity&&sources.includes(a.source);})&&new Set(value.map(a=>a.id)).size===value.length;
 }
 /** Settled quest, verified XP evidence, or genuine persisted victory handoff.
  * Nomination alone cannot mint goods. One item award per canonical event. */
