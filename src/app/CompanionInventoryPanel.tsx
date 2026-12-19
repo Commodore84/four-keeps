@@ -1,7 +1,7 @@
 import {useState} from 'react';
 import type {Campaign} from '../game/campaign';
 import type {PartyAlly} from '../game/partyAllies';
-import {companionInventory,companionEquipmentChoices,companionArmorClass,companionWeapons,transferCompanionItem,transferCompanionCoins,equipCompanionItem,useCompanionHealingPotion,type CompanionLoadout} from '../game/companionInventory';
+import {companionInventory,companionEquipmentChoices,companionArmorClass,companionWeapons,transferCompanionItem,transferCompanionCoins,equipCompanionItem,useCompanionHealingPotion} from '../game/companionInventory';
 import {formatFrontierPrice,walletCopper} from '../game/frontierShop';
 import {isHealingPotion} from '../game/healingPotions';
 

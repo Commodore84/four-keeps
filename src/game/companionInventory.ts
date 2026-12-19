@@ -105,8 +105,8 @@ export function useCompanionHealingPotion(c:Campaign,allyId:string,name:HealingP
  return save(c,{...ally,currentHp:hp},{...inv,...adjust(inv,name,-1)});
 }
 /** For legacy fixed kits keep the verified existing profile; explicit gear never falls back to a removed weapon. */
-export function companionWeapons(ally:PartyAlly|undefined,base:TacticalWeapon[]):TacticalWeapon[]{
- if(!ally?.inventory||!hasCompanionInventory(ally))return ally?.classId?base.map(w=>npcProgressedWeapon(ally.classId!,ally.level??1,w)):base;
+export function companionWeapons(ally:PartyAlly|undefined,base:readonly TacticalWeapon[]):TacticalWeapon[]{
+ if(!ally?.inventory||!hasCompanionInventory(ally))return ally?.classId?base.map(w=>npcProgressedWeapon(ally.classId!,ally.level??1,w)):[...base];
  const inv=ally.inventory,level=ally.level??1,cls=ally.classId!,kit=NPC_CLASS_KITS[cls];
  const str=kit.str+npcAbilityIncrease(cls,level,'str'),dex=kit.dex+npcAbilityIncrease(cls,level,'dex');
  const weapon=(id:string|undefined,ranged:boolean):TacticalWeapon|undefined=>{
