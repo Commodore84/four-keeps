@@ -4,23 +4,32 @@
 @tailwind utilities;
 
 :root { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color-scheme: dark; background-color: #191b20; }
-/* The app owns the whole physical screen, including the iPhone home-indicator
-   band. Percentage and dvh heights disagree on iOS and were clipping the
-   bottom of every page. A fixed shell is exactly the visual viewport. */
+/* The shell is the visible viewport. Do not use screen.height or 100vh —
+   both are taller than the installed iPhone glass and scroll past it. */
 html, body, #root {
   background-color: #191b20;
   margin: 0;
   width: 100%;
-  height: 100%;
+  height: var(--app-h, 100dvh);
+  max-height: var(--app-h, 100dvh);
   overflow: hidden;
   overscroll-behavior: none;
 }
-#root { position: fixed; inset: 0; }
-.four-keeps-screen {
+#root {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: auto;
+  width: 100%;
+  height: var(--app-h, 100dvh);
+  max-height: var(--app-h, 100dvh);
+  overflow: hidden;
+}
+.four-keeps-screen {
   display: flex;
   flex-direction: column;
+  height: 100%;
   min-height: 0;
   overflow: hidden;
   background-color: #191b20;
@@ -196,7 +205,7 @@ four-keeps-home-card-chevron {
   padding-bottom: .65rem;
   margin-bottom: .6rem;
 }
-[aria-label="Character creator"] > div:first-child > h3 {
+[aria-label="Character creator"] [data-creator-scroll] > h2 + div > h3 {
   padding-bottom: .45rem;
   border-bottom: 1px solid rgba(196,166,108,.4);
   margin-bottom: .4rem;
@@ -216,10 +225,11 @@ four-keeps-home-card-chevron {
 /* Shared navigation uses the same physical-iPhone-safe top offset on every
    interior page; home retains its own larger hero treatment. */
 .four-keeps-shared-header {
-  /* Same iPhone Home Screen PWA safe zone on every interior/in-game route. */
-  padding-top: calc(max(.5rem, env(safe-area-inset-top)) + 2.5rem);
+  /* Solid band under the clock. A hair below the safe area so the wordmark
+     is not in the status-bar blur, without the old extra toolbar gap. */
+  padding-top: calc(env(safe-area-inset-top, 0px) + 1.75rem);
   padding-bottom: .5rem;
-  min-height: calc(max(.5rem, env(safe-area-inset-top)) + 2.5rem + 3rem + .5rem + 1px);
+  min-height: calc(env(safe-area-inset-top, 0px) + 1.75rem + 3rem + .5rem + 1px);
 }
 .four-keeps-header-row { height: 3rem; min-height: 3rem; }
 .four-keeps-header-logo {
@@ -259,7 +269,7 @@ four-keeps-home-card-chevron {
 /* Contextual Help keeps the Character Builder mounted underneath while
    reserving the exact same shared header and iPhone status-bar clearance. */
 .four-keeps-character-help-layer {
-  top: calc(max(.5rem, env(safe-area-inset-top)) + 2.5rem + 3rem + .5rem + 1px);
+  top: calc(env(safe-area-inset-top, 0px) + 1.75rem + 3rem + .5rem + 1px);
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
 }
@@ -282,7 +292,7 @@ html::before {
   right: 0;
   height: env(safe-area-inset-top, 0px);
   background-color: #191b20;
-  z-index: 10000;
+  z-index: 40;
   pointer-events: none;
 }
 
@@ -300,10 +310,23 @@ html::before {
   box-shadow: 0 8px 24px rgba(0,0,0,.45), 0 0 0 1px rgba(196,166,108,.35);
 }
 
-/* Page shells fill the screen. Scroll inside the page, not by clipping it.
-   Only the home-indicator inset is reserved — no extra dead zone. */
-[aria-label="Character creator"] [data-creator-scroll] {
-  padding-bottom: max(1.25rem, env(safe-area-inset-bottom, 0px));
+/* The creator card is exactly the screen under the header. Its content
+   scrolls inside that card, so the panel does not grow past the glass. */
+.four-keeps-characters-page {
+  min-height: 0;
+  flex: 1 1 auto;
+}
+[aria-label="Character creator"] {
+  flex: 1 1 auto;
+  align-self: stretch;
+  min-height: 0;
+  margin-bottom: 0;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+[data-creator-scroll] {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+  -webkit-overflow-scrolling: touch;
 }
 
 [aria-label="Page content"] {

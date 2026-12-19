@@ -2489,7 +2489,7 @@ export function App() {
   if(portalScreen!=='adventure')return <div className="four-keeps-screen text-parchment">
     {/* On iPhone this app scrolls in a nested panel, not the document; a native status-bar tap cannot scroll that panel. Offer an app-owned top-edge target without changing the visible navigation. */}
     {portalScreen!=='home'&&portalScreen!=='characters'&&<button type="button" aria-label="Scroll to top" title="Scroll to top" onClick={()=>scrollPortalToTop()} className="fixed inset-x-0 top-0 z-[70] h-[max(24px,env(safe-area-inset-top))] cursor-pointer bg-transparent md:hidden" />}
-    {portalScreen!=='home'&&<header aria-label="Four Keeps persistent header" className="four-keeps-shared-header sticky top-0 z-[55] shrink-0 border-b border-gold/30 bg-ink/95 px-4 backdrop-blur">
+    {portalScreen!=='home'&&<header aria-label="Four Keeps persistent header" className="four-keeps-shared-header sticky top-0 z-[55] shrink-0 border-b border-gold/30 bg-ink px-4">
       <div className="four-keeps-header-row relative mx-auto flex max-w-3xl items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <button type="button" aria-label="Open navigation menu" aria-expanded={portalMenuOpen} aria-controls="four-keeps-portal-navigation" onClick={()=>setPortalMenuOpen(open=>!open)} className="four-keeps-header-logo flex shrink-0 items-center justify-center rounded-lg border border-gold/35 text-gold"><img src="/four-keeps-emblem.svg" alt="" aria-hidden="true" className="h-8 w-8 object-contain"/></button>
@@ -2516,8 +2516,8 @@ export function App() {
           <button type="button" onClick={refreshAppPreservingSaves} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-parchment active:bg-white/10"><RefreshCw size={19}/>Refresh</button>
         </nav></>}
     </header>}
-    <div ref={portalScrollRef} className={`min-h-0 flex-1 overscroll-contain bg-ink touch-pan-y ${portalScreen==='characters'?'overflow-hidden':'overflow-y-auto'}`} style={{WebkitOverflowScrolling:'touch'}} aria-label="Page content">
-    <div className={`mx-auto flex w-full max-w-3xl flex-col px-5 ${portalScreen==='characters'?'h-full min-h-0 pb-[max(.75rem,env(safe-area-inset-bottom))] pt-4':`min-h-full pb-[max(1rem,env(safe-area-inset-bottom))] ${portalScreen==='home'?'four-keeps-home-safe-content gap-5':'space-y-5 pt-4'}`}`}>
+    <div ref={portalScrollRef} className={`min-h-0 flex-1 overscroll-contain bg-ink touch-pan-y ${portalScreen==='characters'?'flex flex-col overflow-hidden':'overflow-y-auto'}`} style={{WebkitOverflowScrolling:'touch'}} aria-label="Page content">
+    <div className={`mx-auto flex w-full max-w-3xl flex-col px-5 ${portalScreen==='characters'?'min-h-0 flex-1 pt-3':`min-h-full pb-[max(1rem,env(safe-area-inset-bottom))] ${portalScreen==='home'?'four-keeps-home-safe-content gap-5':'space-y-5 pt-4'}`}`}>
       {portalScreen==='home'&&<header className="flex flex-col items-center gap-2 border-b border-gold/20 pb-4 pt-2">
         <h1 className="flex flex-col items-center gap-2 text-center text-3xl font-semibold text-white">
           <img src="/four-keeps-emblem.svg" alt="" aria-hidden="true" className="h-20 w-20 object-contain"/>
@@ -2544,7 +2544,7 @@ export function App() {
           </nav>
         </div>
       </section>}
-      {portalScreen==='characters'&&<div className="flex min-h-0 flex-1 flex-col gap-4"><h2 className="four-keeps-interior-heading shrink-0">My Characters</h2><CharacterCreator onOpenHelp={d=>{setHelpBuilderDraft(d);setHelpOverlay(true);}} accessCode={accessCode} onOpenSettings={()=>{setActiveView('settings');setPortalScreen('adventure');}} onAccessCodeChange={setAccessCode} initialCharacterId={editCharacterTarget?.id} initialStep={editCharacterTarget?.step} onBeginAdventure={(draftId)=>{const selected=readCharacterDrafts().find(item=>item.id===draftId);if(!selected)return;setSelectedCharacterDraft(draftId);setNewTitle(`${selected.identity.name || "New Hero"}’s Adventure`);setPortalScreen('new');}}/></div>}
+      {portalScreen==='characters'&&<div className="flex min-h-0 flex-1 flex-col"><CharacterCreator onOpenHelp={d=>{setHelpBuilderDraft(d);setHelpOverlay(true);}} accessCode={accessCode} onOpenSettings={()=>{setActiveView('settings');setPortalScreen('adventure');}} onAccessCodeChange={setAccessCode} initialCharacterId={editCharacterTarget?.id} initialStep={editCharacterTarget?.step} onBeginAdventure={(draftId)=>{const selected=readCharacterDrafts().find(item=>item.id===draftId);if(!selected)return;setSelectedCharacterDraft(draftId);setNewTitle(`${selected.identity.name || "New Hero"}’s Adventure`);setPortalScreen('new');}}/></div>}
       {portalScreen==='characters'&&helpOverlay&&<div className="four-keeps-character-help-layer fixed inset-x-0 bottom-0 z-[45] overflow-y-auto bg-ink px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-4" role="dialog" aria-modal="false" aria-label="Character Help">
       <div className="mx-auto max-w-3xl"><HelpHub context={helpContextSnapshot({screen:helpBuilderDraft?'Character Builder: '+helpBuilderDraft.step:'Characters',character:helpBuilderDraft,campaign:null,campaignCount:campaigns.length,draftCount:readCharacterDrafts().length,hasAccess:!!accessCode})} accessCode={accessCode} topics={FOUR_KEEPS_HELP_TOPICS}/></div>
     </div>}
@@ -2582,7 +2582,7 @@ export function App() {
   </div>;
   return <div className="four-keeps-screen bg-ink text-parchment">
     <div className="mx-auto flex h-full min-h-0 w-full max-w-3xl flex-1 flex-col overflow-hidden">
-      <header aria-label="Four Keeps persistent header" className="four-keeps-shared-header relative z-50 shrink-0 border-b border-gold/30 bg-ink/95 px-4 backdrop-blur">
+      <header aria-label="Four Keeps persistent header" className="four-keeps-shared-header relative z-50 shrink-0 border-b border-gold/30 bg-ink px-4">
         {adventureIsScrollable&&<button type="button" aria-label="Scroll to top of conversation" onClick={()=>scrollAdventureTo('top')} className="absolute inset-x-0 top-0 z-10 h-5" title="Scroll to top"/>}
         <div className="four-keeps-header-row relative mx-auto flex max-w-3xl items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2"><button type="button" aria-label="Open navigation menu" aria-expanded={navigationOpen} aria-controls="four-keeps-navigation" onClick={()=>setNavigationOpen(open=>!open)} className="four-keeps-header-logo flex shrink-0 items-center justify-center rounded-lg border border-gold/35 text-gold" title="Navigate"><img src="/four-keeps-emblem.svg" alt="" aria-hidden="true" className="h-[27px] w-[27px] object-contain"/></button><h1 className="four-keeps-title four-keeps-header-wordmark truncate text-parchment">Four Keeps</h1>{campaign?.combatLab&&!sceneMode&&<span aria-label="Combat Lab session" className="ml-1 shrink-0 rounded border border-gold/35 px-1.5 py-0.5 text-[10px] font-semibold text-gold" title={'Test encounter · '+campaign.combatLab.seed}>TEST<span className="sr-only"> · Seed: {campaign.combatLab.seed}</span></span>}</div>
