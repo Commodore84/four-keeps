@@ -196,3 +196,21 @@ it('uses Reliable Talent for a proficient tool without the paired skill',async()
  const result=response();await handler(req({checkToken:issued.body.checkRequest.token,dice:[2],gameState:state}),result);
  expect(result.body.checkResult).toMatchObject({effectiveRoll:10,modifier:6,total:16,success:true});
 });
+
+it.each(['short','long'])('adjudicates actual %s rest duration at the saved location',async(restRequest)=>{
+ const fetch=setup({narration:'Shelter is unsafe.',restDecision:'denied'}),res=response();
+ await handler(req({message:'I rest at the roadside ruins.',restRequest,restWaitMinutes:600,character,gameState:{characterIdentity:{name:'Raven',classId:'rogue'},adventureSession:{site:'watchtower',status:'exploring'},location:'Roadside ruins',elapsedMinutes:700}}),res);
+ expect(res.body.restDecision).toBe('denied');
+ const sent=JSON.parse(fetch.mock.calls[0][1].body);
+ expect(sent.instructions).toContain(restRequest==='short'?'one-hour Short Rest':'eight-hour Long Rest');
+ expect(sent.input[0].content).toContain('Roadside ruins');expect(sent.input[0].content).toContain('"elapsedMinutes":700');
+});
+
+it('returns bounded elapsed minutes only after an uncertain check resolves',async()=>{
+ setup({narration:'Search the cellar.',checkRequest:{skill:'Investigation',difficulty:'moderate',mode:'normal'},timeAdvanceMinutes:20});
+ const issued=response();await handler(req({message:'I search.',character}),issued);
+ expect(issued.body.timeAdvanceMinutes).toBe(0);
+ setup({narration:'The search consumed twenty minutes.',timeAdvanceMinutes:20});
+ const resolved=response();await handler(req({checkToken:issued.body.checkRequest.token,dice:[1]}),resolved);
+ expect(resolved.body.timeAdvanceMinutes).toBe(20);
+});

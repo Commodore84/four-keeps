@@ -3,6 +3,7 @@ import {establishOpeningOpportunities,openingOpportunityContext} from '../game/o
 import {attachDialogueSegments} from '../game/dialogueSegments';
 import {applyThreadActions,threadDmContext} from '../game/campaignThreads';
 import {applyQuestActions,questDmContext} from '../game/questEngine';
+import {adventureRestIntent} from '../game/adventureRestIntent';
 import {awardVerifiedAdventureLoot} from '../game/adventureLoot';
 import {awardVerifiedSceneXp,awardVerifiedNarrativeXp,narrativeCheckActionId} from '../game/noncombatXp';
 import {WildernessTravelPanel} from './WildernessTravelPanel';
@@ -1091,7 +1092,7 @@ export function App() {
         .map(entry => ({ role: entry.kind === 'player' ? 'user' : 'assistant', content: entry.text }));
       const response = await requestDm({ method:'POST', headers:{ 'Content-Type':'application/json','x-four-keeps-access':accessCode },
         body:JSON.stringify({ checkToken:pending.token, dice, luckyUsed:usingLucky, character:locked.character ?? prototypeNighthawk, gameState:{ questPayouts:locked.questPayouts??[],quests:questDmContext(locked),campaignThreads:threadDmContext(locked),magicWishlist:magicWishlistNames(locked.id),scene:adventureMemory(locked).scene,...campaignPlayerContext(locked),partyAllies:partyAdventureContext(locked).members,partyInteractions:partyInteractionBrief(locked), familiar:locked.familiar ?? null, elapsedMinutes:locked.elapsedMinutes ?? 0, concentration:locked.concentration??null, spellEffects:(locked.spellEffects??[]).slice(-12), recentEvents:locked.journal.filter(e=>e.kind==='system').slice(-8).map(e=>e.text) }, history, worldFacts:locked.worldFacts ?? [], world:locked.world ?? emptyWorld() }) });
-      const result: { narration?:string; narrationSegments?:unknown; newFacts?:string[]; worldUpdates?:unknown; combatStart?:{enemyName:string;templateId?:string;battlefield?:unknown}|null;checkResult?:{skill:string;tool?:string;npcId?:string;mode:'normal'|'advantage'|'disadvantage';luckyUsed?:boolean;dice:number[];kept:number;effectiveRoll?:number;modifier:number;total:number;success:boolean;sceneXp?:unknown}; error?:string; sceneAction?:unknown;questActions?:unknown;threadActions?:unknown;narrativeXp?:unknown;lootReward?:unknown } = await response.json();
+      const result: { timeAdvanceMinutes?:number; narration?:string; narrationSegments?:unknown; newFacts?:string[]; worldUpdates?:unknown; combatStart?:{enemyName:string;templateId?:string;battlefield?:unknown}|null;checkResult?:{skill:string;tool?:string;npcId?:string;mode:'normal'|'advantage'|'disadvantage';luckyUsed?:boolean;dice:number[];kept:number;effectiveRoll?:number;modifier:number;total:number;success:boolean;sceneXp?:unknown}; error?:string; sceneAction?:unknown;questActions?:unknown;threadActions?:unknown;narrativeXp?:unknown;lootReward?:unknown } = await response.json();
       if (!response.ok || !result.narration || !result.checkResult) throw new Error(result.error || 'Check resolution failed');
       const r = result.checkResult;
       if((locked.pendingSceneCheck?.npcId??null)!==(r.npcId??null))
@@ -1115,6 +1116,7 @@ export function App() {
       let settled=r.success&&!result.combatStart&&!result.sceneAction&&!(Array.isArray(result.questActions)&&result.questActions.length)
         ?awardVerifiedNarrativeXp(locked,next,checkActionId,result.narrativeXp,true):next;
       if(r.success&&!result.combatStart&&!locked.pendingMerchantNegotiation)settled=awardVerifiedAdventureLoot(locked,settled,checkActionId,result.lootReward,true);
+      if(!result.combatStart&&Number.isInteger(result.timeAdvanceMinutes)&&result.timeAdvanceMinutes!>0&&result.timeAdvanceMinutes!<=1440)settled=advanceProvisionsClock(settled,{...settled,elapsedMinutes:(settled.elapsedMinutes??0)+result.timeAdvanceMinutes!});
       await localCampaignStorage.save(settled);
       setCampaign(settled);
       setCampaigns(items => items.map(item => item.id === settled.id ? settled : item));
@@ -1420,13 +1422,8 @@ export function App() {
     }
     const testDamage=/^\s*(?:test damage|damage test)\s+(\d+)\s*$/i.exec(draft);
     if(testDamage){const amount=Number(testDamage[1]);if(amount>=1&&amount<=100){setPendingTestDamage(amount);return;}}
-    const lower=draft.toLowerCase();
-    const explicit=/\b(short rest|long rest)\b/.exec(lower);
-    const natural=/\b(rest|resting|rests|sleep|sleeping|nap|napping|bed down|turn in for the night|take a break|lie down|lay down)\b/.test(lower) && /\b(want|would like|i'd like|try|take|start|begin|settle|spend|sleep|rest|resting|nap|bed|turn|lie|lay)\b/.test(lower);
-    const shortTime=/\b(an? hour|one hour|60 minutes|short rest|nap|brief break)\b/.test(lower);
-    const longTime=/\b(eight hours|8 hours|overnight|until morning|through the night|long rest|sleep for the night)\b/.test(lower);
-    if(explicit || natural && (shortTime || longTime || campaign?.characterIdentity)) {
-      const kind=explicit?explicit[1].startsWith('long')?'long':'short':longTime?'long':'short';
+    const kind=adventureRestIntent(draft,!!campaign?.characterIdentity);
+    if(kind){
       setPendingRest(kind);setRestRolls([]);setRestApproved(false);setRestNarration('');setRestTrance(false);setRestPortent(['','']);
       await requestRestApproval(kind);
       return;
@@ -1450,7 +1447,7 @@ export function App() {
     setSaving(true);setNotice('The Dungeon Master is evaluating your rest request…');
     try {
       const history=campaign.journal.filter(e=>e.kind==='player'||e.kind==='dm').slice(-12).map(e=>({role:e.kind==='player'?'user':'assistant',content:e.text}));
-      const response=await requestDm({method:'POST',headers:{'Content-Type':'application/json','x-four-keeps-access':accessCode},body:JSON.stringify({message:draft,restRequest:kind,restWaitMinutes:waitMinutes,character:campaign.character??prototypeNighthawk,gameState:{partyAllies:partyAdventureContext(campaign).members,partyInteractions:partyInteractionBrief(campaign),characterIdentity:campaign.characterIdentity??null,adventureSession:campaign.adventureSession??null,familiar:campaign.familiar??null,elapsedMinutes:campaign.elapsedMinutes??0,recentEvents:campaign.journal.filter(e=>e.kind==='system').slice(-8).map(e=>e.text)},history,worldFacts:campaign.worldFacts??[],world:campaign.world??emptyWorld()})});
+      const response=await requestDm({method:'POST',headers:{'Content-Type':'application/json','x-four-keeps-access':accessCode},body:JSON.stringify({message:draft,restRequest:kind,restWaitMinutes:waitMinutes,character:campaign.character??prototypeNighthawk,gameState:{...campaignPlayerContext(campaign),partyAllies:partyAdventureContext(campaign).members,partyInteractions:partyInteractionBrief(campaign),familiar:campaign.familiar??null,elapsedMinutes:campaign.elapsedMinutes??0,recentEvents:campaign.journal.filter(e=>e.kind==='system').slice(-8).map(e=>e.text)},history,worldFacts:campaign.worldFacts??[],world:campaign.world??emptyWorld()})});
       const result:{narration?:string;restDecision?:'approved'|'denied';error?:string}=await response.json();
       if(!response.ok||!result.narration||!['approved','denied'].includes(result.restDecision??''))throw new Error(result.error??'Rest adjudication failed');
       if(result.restDecision==='approved'){setRestWaitMinutes(waitMinutes);setRestNarration(result.narration);setRestApproved(true);setNotice('Rest approved. Choose your recovery options below.');return;}
@@ -1652,7 +1649,7 @@ export function App() {
       const negotiated = target && result.checkRequest && ['Persuasion','Deception','Intimidation'].includes(result.checkRequest.skill) && current.adventureSession?.site==='frontier' && current.adventureSession.status==='exploring'
         ? beginMerchantNegotiation(narrated,target,result.checkRequest.token,result.checkRequest.skill) : narrated;
       const travelled = result.travelDestination && current.adventureSession?.status==='exploring' && ['frontier','crossroads','watchtower'].includes(result.travelDestination)
-        ? (()=>{try{return travelAdventure(negotiated,result.travelDestination as AdventureSite)}catch{return negotiated}})()
+        ? travelAdventure(negotiated,result.travelDestination as AdventureSite)
         : negotiated;
       // Exploration and combat share one validated physical scene and commit.
       const sceneCombat=!!current.characterIdentity&&!!current.adventureSession&&!!result.combatStart;
