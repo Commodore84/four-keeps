@@ -102,7 +102,7 @@ import {accessibleOrdinaryAttacks,combatHeldWeapons} from '../game/ordinaryWeapo
 import {ITEMS as ORDINARY_ITEMS} from '../game/creationEquipment';
 import type { View } from '../game/types';
 import { emptyWorld } from '../game/world';
-import { prototypeNighthawk, abilities, abilityModifier, skillAbility, skillModifier, savingThrowModifier, rogueSneakAttackDice, rollCheck, describeCheck, type Skill, type RollMode } from '../game/checks';
+import { prototypeNighthawk, abilities, abilityModifier, skillAbility, skillModifier, savingThrowModifier, rogueSneakAttackDice, rollCheck, resolveCheck, describeCheck, type Skill, type RollMode } from '../game/checks';
 
 type SpellSheetMetadata = {time:string;range:string;duration:string;components:string};
 const spellSheetMetadata: Record<string,SpellSheetMetadata> = {
@@ -924,7 +924,7 @@ export function App() {
     setSaving(true);
     try {
       const result = rollCheck(statsWithTemporaryEffects(campaign) ?? prototypeNighthawk, skill, equipmentRollMode(campaign,mode,skillAbility[skill],skill==='Stealth'));
-      const next = addRoll(campaign, describeCheck(result));
+      const next = addRoll(campaign, describeCheck(result,campaign.characterIdentity?.name));
       await localCampaignStorage.save(next);
       setCampaign(next);
       setCampaigns(items => items.map(item => item.id === next.id ? next : item));
@@ -1079,9 +1079,7 @@ export function App() {
         return;
       }
       if(locked.merchantCartNegotiation?.checkToken===pending.token){
-        const used=dice.length===1?dice[0]:mode==='advantage'?Math.max(...dice):Math.min(...dice);
-        const modifier=skillModifier(locked.character??prototypeNighthawk,pending.skill as Parameters<typeof skillModifier>[1]);
-        const total=used+modifier;
+        const {selected:used,modifier,total}=resolveCheck(statsWithTemporaryEffects(locked)??prototypeNighthawk,pending.skill as Skill,mode,dice);
         const next=resolveCartNegotiation({...locked,pendingCheck:undefined},pending.token,total);
         const success=next.merchantCartNegotiation?.success;
         const narration=success?'The merchant agrees to your proposed discount. Confirm the updated order to purchase.':'The merchant declines your offer. You may still buy at the listed price.';
@@ -1093,7 +1091,7 @@ export function App() {
         .map(entry => ({ role: entry.kind === 'player' ? 'user' : 'assistant', content: entry.text }));
       const response = await requestDm({ method:'POST', headers:{ 'Content-Type':'application/json','x-four-keeps-access':accessCode },
         body:JSON.stringify({ checkToken:pending.token, dice, luckyUsed:usingLucky, character:locked.character ?? prototypeNighthawk, gameState:{ questPayouts:locked.questPayouts??[],quests:questDmContext(locked),campaignThreads:threadDmContext(locked),magicWishlist:magicWishlistNames(locked.id),scene:adventureMemory(locked).scene,...campaignPlayerContext(locked),partyAllies:partyAdventureContext(locked).members,partyInteractions:partyInteractionBrief(locked), familiar:locked.familiar ?? null, elapsedMinutes:locked.elapsedMinutes ?? 0, concentration:locked.concentration??null, spellEffects:(locked.spellEffects??[]).slice(-12), recentEvents:locked.journal.filter(e=>e.kind==='system').slice(-8).map(e=>e.text) }, history, worldFacts:locked.worldFacts ?? [], world:locked.world ?? emptyWorld() }) });
-      const result: { narration?:string; narrationSegments?:unknown; newFacts?:string[]; worldUpdates?:unknown; combatStart?:{enemyName:string;templateId?:string;battlefield?:unknown}|null;checkResult?:{skill:string;tool?:string;npcId?:string;mode:'normal'|'advantage'|'disadvantage';luckyUsed?:boolean;dice:number[];kept:number;modifier:number;total:number;success:boolean;sceneXp?:unknown}; error?:string; sceneAction?:unknown;questActions?:unknown;threadActions?:unknown;narrativeXp?:unknown;lootReward?:unknown } = await response.json();
+      const result: { narration?:string; narrationSegments?:unknown; newFacts?:string[]; worldUpdates?:unknown; combatStart?:{enemyName:string;templateId?:string;battlefield?:unknown}|null;checkResult?:{skill:string;tool?:string;npcId?:string;mode:'normal'|'advantage'|'disadvantage';luckyUsed?:boolean;dice:number[];kept:number;effectiveRoll?:number;modifier:number;total:number;success:boolean;sceneXp?:unknown}; error?:string; sceneAction?:unknown;questActions?:unknown;threadActions?:unknown;narrativeXp?:unknown;lootReward?:unknown } = await response.json();
       if (!response.ok || !result.narration || !result.checkResult) throw new Error(result.error || 'Check resolution failed');
       const r = result.checkResult;
       if((locked.pendingSceneCheck?.npcId??null)!==(r.npcId??null))
@@ -1101,12 +1099,12 @@ export function App() {
       const actor=locked.pendingSceneCheck?.npcId
         ? locked.world?.npcs.find(n=>n.id===locked.pendingSceneCheck?.npcId)?.name??'NPC'
         : locked.characterIdentity?.name??'Nighthawk';
-      const rollText = actor+' · '+r.skill+(r.tool?' with '+r.tool:'')+': '+(r.dice.length === 1 ? String(r.dice[0]) : r.dice.join(' / ')+' ('+(r.luckyUsed?'Lucky ':'')+r.mode+': '+r.kept+')')+' '+(r.modifier >= 0 ? '+' : '−')+Math.abs(r.modifier)+' = '+r.total+'.';
+      const rollText = actor+' · '+r.skill+(r.tool?' with '+r.tool:'')+': '+(r.dice.length === 1 ? String(r.dice[0]) : r.dice.join(' / ')+' ('+(r.luckyUsed?'Lucky ':'')+r.mode+': '+r.kept+')')+(r.effectiveRoll!==undefined&&r.effectiveRoll!==r.kept?' (Reliable Talent: '+r.kept+' → '+r.effectiveRoll+')':'')+' '+(r.modifier >= 0 ? '+' : '−')+Math.abs(r.modifier)+' = '+r.total+'.';
       const narrated = attachDialogueSegments(addExchange(locked, rollText, result.narration, new Date().toISOString(), result.newFacts ?? [], result.worldUpdates),result.narrationSegments,result.narration,locked.world,result.worldUpdates);
       const resolvedScene=resolveSceneCheck(narrated,pending.token,r.success);
       let questResolved=resolvedScene;
       const checkActionId=narrativeCheckActionId(pending.token);
-      try{questResolved=applyQuestActions(resolvedScene,result.questActions,checkActionId);questResolved=applyThreadActions(questResolved,result.threadActions,checkActionId);}
+      try{questResolved=applyQuestActions(resolvedScene,r.success?result.questActions:Array.isArray(result.questActions)?result.questActions.filter(a=>!['objective','complete'].includes(a?.type)):[],checkActionId);questResolved=applyThreadActions(questResolved,result.threadActions,checkActionId);}
       catch(error){console.warn('Rejected invalid check-result quest actions',error);}
       const verified=locked.pendingMerchantNegotiation?.checkToken===pending.token
         ? resolveMerchantNegotiation(questResolved,pending.token,r.success,r.total) : questResolved;
@@ -1645,6 +1643,7 @@ export function App() {
       const sceneCheck=result.checkRequest?.sceneCheck?
         sceneCheckRequest(prepared,result.checkRequest.sceneCheck,result.checkRequest,prepared.pendingAdventureAction?.message??message):undefined;
       if(result.checkRequest?.sceneCheck&&!sceneCheck)throw Error('Scene investigation is out of reach or does not match the saved feature.');
+      if(result.checkRequest){result.newFacts=[];result.worldUpdates=undefined;}
       const narrated = attachDialogueSegments(aiSession
         ? {...commitAdventureAction(prepared,actionId!,result.narration,new Date().toISOString(),result.newFacts??[],result.worldUpdates),pendingClarification:undefined,pendingCheck:result.checkRequest??undefined}
         : addExchange(current, message, result.narration, new Date().toISOString(), result.newFacts ?? [], result.worldUpdates, result.checkRequest ?? undefined),
@@ -2861,7 +2860,7 @@ export function App() {
              (campaign.world?.npcs.find(n=>n.id===campaign.pendingSceneCheck?.npcId)?.name??'NPC')+' · ':
              '')+campaign.pendingCheck.skill}</button>
            {!campaign.pendingCheck.dice&&campaign.pendingCheck.luckyEligible&&luckPoints(campaign).remaining>0&&!campaign.pendingSceneCheck?.npcId&&<button type='button' disabled={saving||!dmMode} onClick={()=>void resolvePendingCheck(true)} className='w-full rounded-lg border border-gold/50 p-2 text-sm text-gold disabled:opacity-40'>Use Lucky · {luckPoints(campaign).remaining} points left</button>}
-           {campaign.pendingCheck.dice && (() => { const dice = campaign.pendingCheck.dice; const effectiveMode=campaign.pendingCheck.luckyUsed?luckyRollMode(campaign.pendingCheck.mode):campaign.pendingCheck.mode; const used = dice.length === 1 ? dice[0] : effectiveMode === 'advantage' ? Math.max(...dice) : Math.min(...dice); const modifier = skillModifier(campaign.character ?? prototypeNighthawk, campaign.pendingCheck.skill as Parameters<typeof skillModifier>[1]); return <div role="status" aria-live="polite" className="rounded-lg border border-gold/30 bg-ink/60 p-3"><p className="text-xs uppercase tracking-widest text-gold">Nighthawk · {campaign.pendingCheck.skill} check</p><p className="mt-2 text-xl font-semibold">{dice.length === 1 ? String(dice[0]) : dice.join(' / ')+' ('+effectiveMode+(campaign.pendingCheck.luckyUsed?' · Lucky':'')+': '+used+')'} <span className="text-parchment/70">{modifier >= 0 ? '+' : '−'}{Math.abs(modifier)} =</span> {used + modifier}</p><p className="mt-1 text-xs text-parchment/65">{saving ? 'Waiting for the Dungeon Master. Your roll is saved.' : 'Roll saved. Retry the DM response without rerolling.'}</p></div>; })()}
+           {campaign.pendingCheck.dice && <div role="status" aria-live="polite" className="rounded-lg border border-gold/30 bg-ink/60 p-3"><p className="text-xs uppercase tracking-widest text-gold">{campaign.pendingSceneCheck?.npcId?campaign.world?.npcs.find(n=>n.id===campaign.pendingSceneCheck?.npcId)?.name??'NPC':campaign.characterIdentity?.name??'Nighthawk'} · {campaign.pendingCheck.skill} check</p><p className="mt-2 text-xl font-semibold">{campaign.pendingCheck.dice.join(' / ')}</p><p className="mt-1 text-xs text-parchment/65">{saving ? 'Waiting for the Dungeon Master. Your roll is saved.' : 'Roll saved. Retry the DM response without rerolling.'} The final modifier and total are shown after adjudication.</p></div>}
           <p className="text-xs text-parchment/60">The target number is hidden. Your roll is saved before adjudication.</p>
         </div>}
         {activeView==='adventure' && campaign?.pendingAftermath && !campaign.combat && <div className="mt-4 space-y-3 rounded-xl border border-gold/50 bg-panel p-4" role="status"><p className="eyebrow">Combat concluded · aftermath pending</p><p className="text-sm">{campaign.pendingAftermath.playerDefeated?'Nighthawk':' '+campaign.pendingAftermath.opponent} was knocked unconscious in the nonlethal sparring match. The result is saved; the DM narration can be retried without repeating combat.</p><button type="button" disabled={saving} className="w-full rounded-lg bg-gold p-3 font-semibold text-ink disabled:opacity-40" onClick={()=>void retryCombatAftermath()}>{saving?'Contacting DM…':'Continue aftermath'}</button></div>}

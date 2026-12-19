@@ -38,3 +38,10 @@ describe('deterministic skill checks', () => {
    expect(resolveCheck(rogue,'Stealth','normal',[20]).selected).toBe(20);
   });
  });
+
+it('uses the same Reliable Talent and exhaustion math for local merchant persuasion',()=>{
+ const rogue={...prototypeNighthawk,classId:'rogue',level:11,proficiencyBonus:4,proficientSkills:['Persuasion' as const],expertiseSkills:['Persuasion' as const],exhaustionLevel:2};
+ const result=resolveCheck(rogue,'Persuasion','normal',[1]);
+ expect(result).toMatchObject({selected:10,modifier:4,total:14});
+ expect(describeCheck(result,'Raven')).toContain('Reliable Talent: 1 → 10');
+});

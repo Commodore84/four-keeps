@@ -168,3 +168,31 @@ it('Lucky cancels sealed disadvantage instead of stacking dice',async()=>{
  await handler(req({checkToken:issued.body.checkRequest.token,dice:[12],luckyUsed:true,character}),resolved);
  expect(resolved.body.checkResult).toMatchObject({mode:'normal',kept:12,luckyUsed:true});
 });
+
+it.each(['Stealth','Sleight of Hand','Investigation','Persuasion','Deception'])('seals %s, accounts for exhaustion and preserves consequence boundaries',async(skill)=>{
+ const state={characterIdentity:{name:'Raven',classId:'rogue'},adventureSession:{site:'frontier',status:'exploring'}};
+ const rogue={...character,level:11,proficiencyBonus:4,proficientSkills:[skill],expertiseSkills:[skill],exhaustionLevel:2};
+ setup({narration:'The outcome is uncertain.',checkRequest:{skill,difficulty:'hard',mode:'normal'},newFacts:['Success already claimed'],worldUpdates:{places:[{name:'Premature discovery'}]}});
+ const issued=response();await handler(req({message:'I attempt the risky action.',character:rogue,gameState:state}),issued);
+ expect(issued.body.checkRequest.token).toBeTruthy();
+ expect(issued.body.newFacts).toEqual([]);expect(issued.body.worldUpdates).toEqual({});
+ setup({narration:'The attempt fails, leaving the guard suspicious.',questActions:[{type:'objective',id:'secret-job',objectiveId:'succeed'},{type:'complete',id:'secret-job'},{type:'fail',id:'secret-job'}]});
+ const failed=response();await handler(req({checkToken:issued.body.checkRequest.token,dice:[1],gameState:state,character:{...rogue,exhaustionLevel:0}}),failed);
+ const ability=skill==='Stealth'||skill==='Sleight of Hand'?3:skill==='Investigation'?2:0;
+ expect(failed.body.checkResult).toMatchObject({kept:1,effectiveRoll:10,modifier:ability+8-4,total:10+ability+8-4,success:false});
+ expect(failed.body.questActions).toEqual([{type:'fail',id:'secret-job'}]);
+ setup({narration:'The action succeeds.',questActions:[{type:'objective',id:'secret-job',objectiveId:'succeed'}]});
+ const success=response();await handler(req({checkToken:issued.body.checkRequest.token,dice:[20],gameState:state}),success);
+ expect(success.body.checkResult.success).toBe(true);
+ expect(success.body.questActions).toEqual([{type:'objective',id:'secret-job',objectiveId:'succeed'}]);
+});
+
+it('uses Reliable Talent for a proficient tool without the paired skill',async()=>{
+ const tool="Thieves' Tools",state={characterIdentity:{name:'Raven',classId:'rogue'},adventureSession:{site:'frontier',status:'exploring'},equipment:{owned:[{name:tool,quantity:1}],tools:[tool],toolProficiencies:[tool]}};
+ setup({narration:'The lock resists.',checkRequest:{skill:'Sleight of Hand',tool,difficulty:'moderate',mode:'normal'}});
+ const issued=response();await handler(req({message:'I pick the lock.',character:{...character,level:7,proficiencyBonus:3},gameState:state}),issued);
+ expect(issued.body.checkRequest.mode).toBe('normal');
+ setup({narration:'The lock clicks open.'});
+ const result=response();await handler(req({checkToken:issued.body.checkRequest.token,dice:[2],gameState:state}),result);
+ expect(result.body.checkResult).toMatchObject({effectiveRoll:10,modifier:6,total:16,success:true});
+});
