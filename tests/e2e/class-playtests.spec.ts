@@ -606,18 +606,32 @@ test('imported Arcane Trickster advances through levels nine and ten with persis
  await sheet.getByLabel('Level-up hit points').fill('5');
  await sheet.getByRole('checkbox',{name:'I confirm these level-up choices'}).check();
  await sheet.getByRole('button',{name:'Confirm and save level 9'}).click();
- await expect(sheet).toContainText('Level 9');
- await sheet.getByLabel('Arcane Trickster new spell 1').selectOption('Detect Magic');
+ // "Level 9" also appears in the unsaved confirmation heading. Wait for the
+ // actual saved level and the next form; otherwise the previous save can reset
+ // the new spell selection after Playwright selects it.
+ await expect.poll(async()=> (await saved(page))?.character?.level).toBe(9);
+ const form=sheet.getByLabel('Imported character level-up');
+ await expect(form.getByRole('heading',{name:'Level 10 — Confirm advancement'})).toBeVisible();
+ await expect(sheet.getByLabel('Persistent character summary')).toContainText('Level 9');
+ await expect(form.getByRole('checkbox',{name:'I confirm these level-up choices'})).not.toBeChecked();
+ const newSpell=form.getByLabel('Arcane Trickster new spell 1');
+ await newSpell.selectOption('Detect Magic');
+ await expect(newSpell).toHaveValue('Detect Magic');
  await sheet.getByLabel('Level-up improvement').selectOption('Ability Score Improvement');
  await sheet.getByLabel('First ASI ability').selectOption('Dex');
  await sheet.getByLabel('Second ASI ability').selectOption('Dex');
  await sheet.getByRole('checkbox',{name:'I confirm these level-up choices'}).check();
- await sheet.getByRole('button',{name:'Confirm and save level 10'}).click();
- await expect(sheet).toContainText('Level 10');
+ await expect(newSpell).toHaveValue('Detect Magic');
+ const confirm=form.getByRole('button',{name:'Confirm and save level 10'});
+ await expect(confirm, 'valid new spell and ASI must enable advancement').toBeEnabled();
+ await confirm.click();
+ await expect.poll(async()=> (await saved(page))?.character?.level).toBe(10);
+ await expect(sheet.getByLabel('Persistent character summary')).toContainText('Level 10');
  const record=await saved(page);
  expect(record.character.preparedSpells).toContain('Hold Person');
  expect(record.character.preparedSpells).toContain('Detect Magic');
  expect(record.character.spellSlots.level2).toBe(3);
+ expect(record.character.scores.dex).toBe(19);
  await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();await navigate(page,'Player');await ensureAdvancementOpen(page);
  await expect(page.getByLabel('Imported player character')).toContainText('Level 10');
 });
@@ -4847,10 +4861,32 @@ test('iPhone player approves NPC level 2 and 3 and confirms resource recovery',a
  await ally.getByRole('button',{name:'Recover short-rest resources'}).click();
  await expect(ally).toContainText('DM confirms Kell completed a Short Rest');
  await ally.getByRole('button',{name:'Confirm short rest'}).click();
- await expect.poll(async()=> (await saved(page))?.partyAllies?.[0]?.resourceUsed).toEqual({});
+ // A fresh Fighter has no spent uses. Short-rest recovery records an
+ // explicit zero for Action Surge, mechanically equivalent to an absent key.
+ await expect.poll(async()=> (await saved(page))?.partyAllies?.[0]?.resourceUsed).toEqual({'Action Surge':0});
+ await expect(ally).toContainText('Second Wind 0/2');
+ await expect(ally).toContainText('Action Surge 0/1');
+ // Exercise actual spent resources, not only the fresh representation.
+ await page.evaluate(async()=>{
+  const db=await new Promise<IDBDatabase>((resolve,reject)=>{const req=indexedDB.open('four-keeps-local',1);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
+  const tx=db.transaction('campaigns','readwrite'),store=tx.objectStore('campaigns');
+  const c:any=await new Promise(resolve=>{const req=store.getAll();req.onsuccess=()=>resolve(req.result[0]);});
+  c.partyAllies[0].resourceUsed={'Second Wind':2,'Action Surge':1};store.put(c);
+  await new Promise<void>((resolve,reject)=>{tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);});db.close();
+ });
+ await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();await navigate(page,'Player');
+ await party.locator('summary').first().click();
+ await expect(ally).toContainText('Second Wind 2/2');await expect(ally).toContainText('Action Surge 1/1');
+ await ally.getByRole('button',{name:'Recover short-rest resources'}).click();
+ await ally.getByRole('button',{name:'Confirm short rest'}).click();
+ await expect.poll(async()=> (await saved(page))?.partyAllies?.[0]?.resourceUsed).toEqual({'Second Wind':1,'Action Surge':0});
+ await page.reload();await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Continue Adventure'}).click();await navigate(page,'Player');
+ await party.locator('summary').first().click();
+ await expect(ally).toContainText('Second Wind 1/2');await expect(ally).toContainText('Action Surge 0/1');
  await ally.getByRole('button',{name:'Restore class resources after long rest'}).click();
  await ally.getByRole('button',{name:'Confirm rest'}).click();
  await expect.poll(async()=> (await saved(page))?.partyAllies?.[0]?.resourceUsed).toEqual({});
+ await expect(ally).toContainText('Second Wind 0/2');await expect(ally).toContainText('Action Surge 0/1');
  await page.screenshot({path:'test-results/iphone-npc-level3-resources.png',fullPage:false});
  await party.getByLabel('Companion name').fill('Mara');
  await party.getByLabel('Party membership').selectOption('permanent');

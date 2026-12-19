@@ -2,7 +2,10 @@ import {describe,it,expect} from 'vitest';
 import {newCampaign,isCampaign} from './campaign';
 import {buildSoloEncounter} from './encounterDirector';
 import {startTacticalEncounter,finishTacticalEncounter} from './tacticalCombat';
-import {recruitPartyAlly,dismissPartyAlly,setPartyAllyActive,updatePartyAllyHp,withPartyAllies,validPartyAllies} from './partyAllies';
+import {recruitPartyAlly,dismissPartyAlly,setPartyAllyActive,updatePartyAllyHp,withPartyAllies,validPartyAllies,advancePartyAlly,restorePartyAllyShortRest,restorePartyAllyResources} from './partyAllies';
+
+import {npcClassResourceCaps} from './npcClassResources';
+import {createBackup,parseBackup} from './backup';
 
 const make=()=>newCampaign('Disposable party','party-trial','2026-11-29T00:00:00Z');
 const ally=(id:string,name:string,profile:'guard'|'scout'|'bandit'='guard')=>({id,name,profile});
@@ -36,6 +39,26 @@ describe('DM-confirmed optional NPC companions',()=>{
   expect(()=>dismissPartyAlly(a,'ally-12345',false)).toThrow('Confirm');
   expect(dismissPartyAlly(a,'ally-12345',true).partyAllies).toEqual([]);
   expect(()=>dismissPartyAlly({...a,adventureSession:{status:'encounter',site:'frontier',characterSource:'campaign-character',visited:['frontier'],interactions:[]}},'ally-12345',true)).toThrow('combat');
+ });
+ it('recovers a Champion’s actual short-rest uses and preserves availability through backup',()=>{
+  const id='ally-12345';
+  let c=recruitPartyAlly(make(),{id,name:'Kell',classId:'fighter',membership:'temporary'},true);
+  c=advancePartyAlly(advancePartyAlly(c,id,true),id,true,'champion');
+  const available=(campaign:typeof c)=>{
+   const ally=campaign.partyAllies![0],caps=npcClassResourceCaps('fighter',3);
+   return [caps['Second Wind']!-(ally.resourceUsed?.['Second Wind']??0),caps['Action Surge']!-(ally.resourceUsed?.['Action Surge']??0)];
+  };
+  expect(available(c)).toEqual([2,1]);
+  const fresh=restorePartyAllyShortRest(c,id,true);
+  expect(fresh.partyAllies![0].resourceUsed).toEqual({'Action Surge':0});
+  expect(available(fresh)).toEqual(available(c));
+  const spent={...c,partyAllies:[{...c.partyAllies![0],resourceUsed:{'Second Wind':2,'Action Surge':1}}]};
+  expect(available(spent)).toEqual([0,0]);
+  const recovered=restorePartyAllyShortRest(spent,id,true);
+  expect(recovered.partyAllies![0].resourceUsed).toEqual({'Second Wind':1,'Action Surge':0});
+  const restored=parseBackup(JSON.stringify(createBackup(recovered)));
+  expect(available(restored)).toEqual([1,1]);
+  expect(available(restorePartyAllyResources(restored,id,true))).toEqual([2,1]);
  });
  it('joins the existing tactical turn order and keeps independent HP after victory',()=>{
   let c=recruit(make(),'ally-12345','Tess');

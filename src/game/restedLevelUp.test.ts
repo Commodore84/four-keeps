@@ -39,6 +39,22 @@ describe('V47 Run 3 safe long rest advancement',()=>{
   expect(c.xp).toBe(2700);
   expect(restedLevelUpIssues(c,{...choice,featPlan:'Ability Score Improvement',abilityIncreases:{Dex:2},arcaneSpells:['Detect Magic']})).toEqual([]);
  });
+ it('accepts a distinct legacy level-ten spell and legal ASI without relaxing modern requirements',()=>{
+  const base=imported(8,64000);
+  const ready=rested({...base,importedSubclassId:'rogue-arcane-trickster',character:{...base.character!,subclass:undefined,scores:{...base.character!.scores,dex:17,con:14},preparedSpells:['Shield','Magic Missile','Sleep','Charm Person','Disguise Self']}});
+  const nine=applyRestedLevelUp(ready,{...choice,arcaneSpells:['Hold Person']});
+  const ten={...choice,featPlan:'Ability Score Improvement',abilityIncreases:{Dex:2},arcaneSpells:['Detect Magic']};
+  const spellIssue='Choose distinct supported Wizard spells to reach the Arcane Trickster prepared-spell progression.';
+  expect(restedLevelUpIssues(nine,ten)).toEqual([]);
+  expect(restedLevelUpIssues(nine,{...ten,arcaneSpells:[]})).toContain(spellIssue);
+  expect(restedLevelUpIssues(nine,{...ten,arcaneSpells:['Hold Person']})).toContain(spellIssue);
+  const next=applyRestedLevelUp(nine,ten);
+  expect(next.character).toMatchObject({level:10,scores:{dex:19},spellSlots:{level2:3}});
+  expect(next.character!.preparedSpells).toEqual(expect.arrayContaining(['Hold Person','Detect Magic']));
+  const modern={...nine,character:{...nine.character!,subclass:'Arcane Trickster' as const,cantrips:['Mage Hand','Message','Minor Illusion'],scores:{...nine.character!.scores,dex:19}}};
+  expect(restedLevelUpIssues(modern,ten)).toEqual(expect.arrayContaining(['Invalid Dex increase.','Choose the additional Wizard cantrip for Arcane Trickster progression.']));
+  expect(restedLevelUpIssues(modern,{...ten,abilityIncreases:{Dex:1,Con:1},arcaneCantrips:['Fire Bolt']})).toEqual([]);
+ });
  it('does not authorize higher levels from experience awarded after rest',()=>{
   let c=rested(imported(1,300));
   c=awardExperience(c,600,'Later encounter','later-award');
