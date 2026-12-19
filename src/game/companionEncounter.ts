@@ -545,7 +545,7 @@ export function setCompanionTactics(campaign:Campaign,actorId:string,faction:str
  if(!actor||!faction.trim()||faction.length>40||!Number.isInteger(reachFeet)||reachFeet<5||reachFeet>30||reachFeet%5!==0)throw Error('Invalid actor faction or reach');
  return save(campaign,{...battle,participants:{...battle.participants,[actorId]:{...actor,faction:faction.trim(),reachFeet}},log:[...battle.log,actorId+' faction/reach configured']});
 }
-const INCAPACITATING:CompanionCondition[]=['Incapacitated','Paralyzed','Stunned','Unconscious'];
+const INCAPACITATING:CompanionCondition[]=['Incapacitated','Paralyzed','Petrified','Stunned','Unconscious'];
 const IMMOBILE:CompanionCondition[]=['Grappled','Restrained','Paralyzed','Petrified','Stunned','Unconscious'];
 function cannotAct(actor:CompanionEncounter['participants'][string]):boolean{return actor.conditions.some(c=>INCAPACITATING.includes(c))}
 function requireDazeChoice(actor:CompanionEncounter['participants'][string],choice:'movement'|'action'):void{
@@ -1401,7 +1401,7 @@ export function attackCompanion(campaign:Campaign,attackerId:string,targetId:str
  const effectiveRoll=elvenAccuracyReroll!==undefined?Math.max(Math.max(roll,secondD20!),elvenAccuracyReroll):attackAdvantage&&attackDisadvantage?roll:attackDisadvantage?Math.min(roll,secondD20!):attackAdvantage?Math.max(roll,secondD20!):roll;
  const critical=effectiveRoll===20||(effectiveRoll===19&&campaign.partyAllies?.some(a=>a.id===attackerId&&(a.level??0)>=3&&a.subclassId==='champion'));
  const hit=critical||(effectiveRoll!==1&&effectiveRoll+attackModifier>=targetAC);
- const criticalHit=hit&&(critical||(target.conditions.includes('Unconscious')&&distanceFeet<=5));
+ const criticalHit=hit&&(critical||(target.conditions.some(c=>c==='Unconscious'||c==='Paralyzed')&&distanceFeet<=5));
  if(battle.savageAttackerPending){
   const pending=battle.savageAttackerPending,turnKey=battle.round+':'+battle.turnIndex;
   if(attackerId!=='nighthawk'||!verifiedWeaponId||!hasEarnedFeat(campaign,'savage-attacker')||
@@ -1417,7 +1417,7 @@ export function attackCompanion(campaign:Campaign,attackerId:string,targetId:str
  const reactionEligible=hit&&battle.phaseThree&&targetId==='nighthawk'&&attacker.actorKind==='enemy'&&!target.reactionUsed&&
   !cannotAct(target)&&target.hp>0&&damageRoll+damageModifier>0;
  const uncanny=!!reactionEligible&&campaign.characterIdentity?.classId==='rogue'&&(campaign.character?.level??0)>=5&&
-  !target.conditions.includes('Blinded')&&!attacker.conditions.includes('Invisible');
+  companionCanSee(battle,target,attacker);
  const slots=campaign.character?.spellSlots;
  const shield=!!reactionEligible&&!!slots&&slots.usedLevel1<slots.level1&&!!campaign.character?.preparedSpells?.includes('Shield')&&!armorEffects(campaign).untrainedArmor;
  if(uncanny||shield)return save(campaign,{...battle,participants:{...battle.participants,[attackerId]:used},
@@ -1938,6 +1938,7 @@ export function importedRogueCunningAction(campaign:Campaign,choice:'Dash'|'Dise
  const battle=activeActor(campaign,'nighthawk'),actor=battle.participants.nighthawk;
  if(campaign.characterIdentity?.classId!=='rogue'||(campaign.character?.level??1)<2)throw Error('Cunning Action requires an imported Rogue of level 2 or higher');
  if(battle.mode!=='unified'||actor.bonusActionUsed||actor.hp<=0||cannotAct(actor))throw Error('Cunning Action is unavailable on this turn');
+ requireDazeChoice(actor,'action');
  const updated={...actor,bonusActionUsed:true,dashFeet:choice==='Dash'?actor.dashFeet+actor.speedFeet:actor.dashFeet,disengaged:choice==='Disengage'||actor.disengaged};
  return save(campaign,{...battle,participants:{...battle.participants,nighthawk:updated},log:[...battle.log,'Player Cunning Action: '+choice+' (bonus action)']});
 }
@@ -2013,14 +2014,14 @@ export function attackImportedRogue(campaign:Campaign,targetId:string,roll:numbe
   throw Error('A thrown Light extra must explicitly select its Thrown mode');
  const mode=extra?(extra.kind==='nick'?'light-nick':extra.kind==='dual-wielder'?'dual-wielder':'light-bonus'):
   useOffhand?(trainedWeaponMastery(campaign,item)==='Nick'?'light-nick':'light-bonus'):thrown?'thrown':'weapon';
- const advantage=battle.luckyAttack===true||battle.weaponVex?.target===targetId&&battle.round<=battle.weaponVex.round+1||!!(actor.rogueSteadyAim||(actor.rogueHidden&&!(actor.rogueDetectedBy??[]).includes(targetId)))||actor.conditions.includes('Invisible')||target.conditions.some(c=>['Blinded','Paralyzed','Restrained','Stunned','Unconscious'].includes(c))||(target.conditions.includes('Prone')&&distance<=5);
- const disadvantage=verifiedWeaponDisadvantage(campaign,battle,item,targetId,thrown)||armorEffects(campaign).untrainedArmor||target.dodging||(target.rogueHidden&&!(target.rogueDetectedBy??[]).includes('nighthawk'))||target.conditions.includes('Invisible')||actor.conditions.some(c=>['Poisoned','Blinded','Restrained'].includes(c))||(target.conditions.includes('Prone')&&distance>5);
- const ally=Object.entries(battle.participants).some(([id,p])=>id!=='nighthawk'&&id!==targetId&&p.hp>0&&p.faction!=='enemies'&&Math.max(Math.abs(p.x-target.x),Math.abs(p.y-target.y))<=1&&!p.conditions.includes('Incapacitated'));
+ const {attackAdvantage,attackDisadvantage}=companionAttackRollMode(actual,'nighthawk',targetId,equipped.weaponId,thrown,extra&&thrown?weaponProfile.normalRange:undefined);
+ const advantage=!!attackAdvantage,disadvantage=!!attackDisadvantage;
+ const ally=Object.entries(battle.participants).some(([id,p])=>id!=='nighthawk'&&id!==targetId&&p.hp>0&&p.faction!=='enemies'&&Math.max(Math.abs(p.x-target.x),Math.abs(p.y-target.y))<=1&&!cannotAct(p));
  if(disadvantage&&!advantage||!(advantage&&!disadvantage||ally))throw Error('Sneak Attack requires advantage or an adjacent eligible ally, without disadvantage');
  const elvenEligible=campaign.importedEarnedFeats?.some(f=>f.name==='Elven Accuracy'&&f.legacyApproved&&f.level<=(ch.level??0))&&['Dexterity','Intelligence','Wisdom','Charisma'].includes(equipped.ability);
  if(elvenAccuracyReroll!==undefined&&(!elvenEligible||!advantage||disadvantage||secondD20===undefined||!Number.isInteger(elvenAccuracyReroll)||elvenAccuracyReroll<1||elvenAccuracyReroll>20))throw Error('Elven Accuracy requires eligible uncancelled advantage and a verified reroll');
  const hitRoll=elvenAccuracyReroll!==undefined?Math.max(roll,secondD20!,elvenAccuracyReroll):advantage!==disadvantage?(advantage?Math.max(roll,secondD20!):Math.min(roll,secondD20!)):roll;
- const critical=hitRoll===20;
+ const critical=hitRoll===20||hitRoll!==1&&distance<=5&&target.conditions.some(c=>c==='Unconscious'||c==='Paralyzed');
  const diceCount=Math.ceil((ch.level??1)/2)*(critical?2:1);
  if(sneakDice.length!==diceCount||sneakDice.some(n=>!Number.isInteger(n)||n<1||n>6))throw Error('Provide '+diceCount+' verified Sneak Attack d6 rolls');
  const strikes=cunningStrike?(Array.isArray(cunningStrike)?cunningStrike:[cunningStrike]):[];
@@ -2036,7 +2037,10 @@ export function attackImportedRogue(campaign:Campaign,targetId:string,roll:numbe
  if(diceCost>Math.ceil((ch.level??1)/2))throw Error('Insufficient Sneak Attack dice for Cunning Strike');
  if(advantage!==disadvantage&&secondD20===undefined)throw Error('Advantage or disadvantage requires second d20');
  if(!Number.isInteger(weaponDamageDice)||weaponDamageDice<1||weaponDamageDice>100)throw Error('Invalid weapon damage roll');
- const hit=hitRoll===20||(hitRoll!==1&&hitRoll+attackModifier>=targetAC+(battle.phaseThree&&battle.cover?.some(p=>p.x===target.x&&p.y===target.y)?2:0));
+ const physical=battle.phaseThree?.scenario.battlefield;
+ const cover=physical?battlefieldCover(physical,actor,target):battle.phaseThree&&battle.cover?.some(p=>p.x===target.x&&p.y===target.y)?2:0;
+ if(cover==='total')throw Error('Target has total cover.');
+ const hit=hitRoll===20||(hitRoll!==1&&hitRoll+attackModifier>=targetAC+cover);
  const resolved=attackWithCampaignAmmunition(actual,item,(reserved,ammunitionName)=>attackCompanion(reserved,'nighthawk',targetId,roll,attackModifier,targetAC,weaponDamageDice+(hit?sneakDice.slice(diceCost*(critical?2:1)).reduce((a,b)=>a+b,0):0),damageModifier,weaponProfile.damageType??'Piercing',rangeFeet,secondD20,elvenAccuracyReroll,equipped.weaponId,poisonDie,ammunitionName,mode,thrown?weaponProfile.normalRange:undefined,!!extra&&thrown));
  const result=thrown?spendThrownWeapon(resolved,item,targetId):resolved;
  if(!hit)return commitExtra(result);

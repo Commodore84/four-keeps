@@ -76,6 +76,15 @@ describe('structured tactical combat',()=>{
   expect(hit.companionEncounter?.participants.nighthawk.rogueSneakUsed).toBe(true);
   expect(hit.inventoryLedger?.gear.find(row=>row.name==='Arrows')?.quantity).toBe(5);
  });
+ it('uses Help for level-11 Sneak Attack with two Cunning Strike effects',()=>{
+  const original=begin('rogue',11),battle=original.companionEncounter!;
+  const prepared={...original,companionEncounter:{...battle,participants:{...battle.participants,bandit:{...battle.participants.bandit,hp:100,maxHp:100}},phaseThree:{...battle.phaseThree!,help:{by:'guard',target:'bandit'}}}};
+  const rolls=[18,18,1,1];
+  const hit=tacticalPlayerAttack(prepared,'bandit',{sneak:true,cunning:['Trip','Poison']},faces=>faces===20?(rolls.shift()??1):1);
+  expect(hit.companionEncounter?.participants.nighthawk.rogueSneakUsed).toBe(true);
+  expect(hit.companionEncounter?.participants.bandit.conditions).toEqual(expect.arrayContaining(['Prone','Poisoned']));
+  expect(hit.inventoryLedger?.gear.find(row=>row.name==='Arrows')?.quantity).toBe(5);
+ });
  it('pauses NPC attacks before Uncanny Dodge and commits damage once across reload',()=>{
   const npc=tacticalEndTurn(begin('rogue',5),middle);
   const pending=executeDmTactics(npc,[{kind:'attack',actor:'bandit',target:'nighthawk',ranged:true},{kind:'end',actor:'bandit'}],middle);
