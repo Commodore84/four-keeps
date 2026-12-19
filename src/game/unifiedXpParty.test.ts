@@ -2,6 +2,7 @@ import {describe,it,expect} from 'vitest';
 import {newCampaign,awardExperience,isCampaign} from './campaign';
 import {recruitPartyAlly,dismissPartyAlly,setPartyAllyActive,syncPermanentParty,advancePartyAlly,updatePartyAllyHp} from './partyAllies';
 import {createBackup,parseBackup} from './backup';
+import {TACTICAL_PROFILES} from './combatScenario';
 import {recordAdvancementRest,advancementStatus} from './advancementEligibility';
 
 const base=()=>newCampaign('Unified XP','unified-xp','2026-12-17T00:00:00.000Z');
@@ -89,6 +90,26 @@ describe('V52 unified player-led XP and membership',()=>{
   expect(()=>recruitPartyAlly(c,{id:'ally-fresh',name:'Tess',classId:'fighter'},true)).toThrow('party slot');
   c=recruitPartyAlly(archived,{id:'ally-fresh',name:'tess',classId:'fighter'},true);
   expect(c.partyAllies![0]).toMatchObject({id:'ally-abcde',active:false,currentHp:0});
+  expect(c.departedPartyAllies).toEqual([]);
+  expect(isCampaign(c)).toBe(true);
+ });
+ it('preserves the existing class equipment kit and spent resources across departure, backup and rejoin',()=>{
+  let c=recruitPartyAlly(base(),{id:'ally-abcde',name:'Tess',classId:'fighter'},true);
+  c=syncPermanentParty({...c,character:{...c.character!,level:2}});
+  c=updatePartyAllyHp(c,'ally-abcde',5,true);
+  c={...c,partyAllies:c.partyAllies!.map(a=>({...a,resourceUsed:{'Action Surge':1,'Second Wind':1}}))};
+  const before=c.partyAllies![0];
+  const equipment=TACTICAL_PROFILES[before.profile];
+  expect(equipment.weapons.map(w=>w.name)).toEqual(['Longsword','Longbow']);
+  expect(isCampaign(c)).toBe(true);
+  c=dismissPartyAlly(c,before.id,true);
+  c=parseBackup(JSON.stringify(createBackup(c)));
+  expect(c.departedPartyAllies![0]).toEqual({...before,active:false});
+  c=awardExperience(c,300,'While away','while-away');
+  c=recruitPartyAlly(c,{id:'ally-fresh',name:'tess',classId:'fighter'},true);
+  const after=c.partyAllies![0];
+  expect(after).toEqual({...before,xp:300});
+  expect(TACTICAL_PROFILES[after.profile]).toEqual(equipment);
   expect(c.departedPartyAllies).toEqual([]);
   expect(isCampaign(c)).toBe(true);
  });
