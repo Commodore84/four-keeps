@@ -5,12 +5,17 @@ import {NPC_CLASS_KITS} from './npcClassKits';
 import {npcAbilityIncrease,npcProficiency,npcProgressedWeapon} from './npcClassResources';
 import type {TacticalWeapon} from './combatScenario';
 import {discardInventoryItem} from './inventoryDiscard';
+import {ownedMagicWearables} from './magicEquipment';
+import {completePlayerRest} from './playerRecovery';
+import {restoreTravelingCompanions} from './partyAllies';
 import {MAGIC_ITEMS} from './magicWishlist';
 import {healingPotionAmount,isHealingPotion,type HealingPotionName} from './healingPotions';
 
 type Ledger=NonNullable<Campaign['inventoryLedger']>;
 export type CompanionLoadout={melee?:string;ranged?:string;armor?:string;shield?:string};
-export type CompanionInventory=Ledger&{loadout:CompanionLoadout};
+export const companionProtectionItems=['Cloak of Protection','Ring of Protection'] as const;
+export type CompanionProtectionItem=typeof companionProtectionItems[number];
+export type CompanionInventory=Ledger&{loadout:CompanionLoadout;magic?:Partial<Record<CompanionProtectionItem,{worn:boolean;attuned:boolean}>>};
 const denominations={CP:1,SP:10,EP:50,GP:100,PP:1000} as const;
 const emptyCoins=()=>({CP:0,SP:0,EP:0,GP:0,PP:0});
 const coinTotal=(currency:Ledger['currency'])=>Object.entries(denominations).reduce((sum,[key,rate])=>sum+currency[key as keyof typeof denominations]*rate,0);
@@ -45,6 +50,7 @@ export function validCompanionInventory(ally:PartyAlly):boolean{
  if(!inv||!inv.currency||!Array.isArray(inv.gear)||!inv.loadout||typeof inv.loadout!=='object'||Array.isArray(inv.loadout))return false;
  if(!Object.keys(denominations).every(key=>Number.isSafeInteger(inv.currency[key as keyof typeof denominations])&&inv.currency[key as keyof typeof denominations]>=0)||!Number.isSafeInteger(coinTotal(inv.currency)))return false;
  if(inv.gear.length>500||!inv.gear.every(g=>g&&typeof g.name==='string'&&g.name.trim()===g.name&&g.name.length>0&&g.name.length<=160&&Number.isSafeInteger(g.quantity)&&g.quantity>0)||new Set(inv.gear.map(g=>g.name.toLowerCase())).size!==inv.gear.length)return false;
+ if(inv.magic!==undefined&&(!inv.magic||typeof inv.magic!=='object'||Array.isArray(inv.magic)||Object.entries(inv.magic).some(([name,state])=>!companionProtectionItems.includes(name as CompanionProtectionItem)||!state||typeof state.worn!=='boolean'||typeof state.attuned!=='boolean'||quantity(inv,name)<1)))return false;
  return Object.entries(inv.loadout).every(([slot,id])=>['melee','ranged','armor','shield'].includes(slot)&&typeof id==='string'&&companionEquipmentChoices(ally,slot as keyof CompanionLoadout).some(item=>item.id===id))&&!(inv.loadout.shield&&inv.loadout.ranged);
 }
 export function materializeCompanionInventories(c:Campaign):Campaign{
@@ -70,19 +76,23 @@ function adjust(ledger:Ledger,name:string,delta:number):Ledger{
 const isPersistentMagic=(name:string)=>!Object.values(ITEM_BY_ID).some(i=>i.name.toLowerCase()===name.toLowerCase()&&['weapon','armor','shield'].includes(i.category))&&MAGIC_ITEMS.some(i=>i.name.toLowerCase()===name.toLowerCase())&&!isHealingPotion(name);
 export function transferCompanionItem(c:Campaign,allyId:string,name:string,amount:number,toCompanion:boolean,expectedQuantity:number):Campaign{
  const {ally,inv,player}=editable(c,allyId);
- if(isPersistentMagic(name))throw Error('Use the supported magic item transfer workflow; charged or attuned items cannot be moved as ordinary gear.');
+ if(isPersistentMagic(name)){
+  if(!companionProtectionItems.includes(name as CompanionProtectionItem))throw Error('Only supported passive magic wearables and healing potions can be transferred; charged items stay with the player.');
+  if(toCompanion?ownedMagicWearables(c).some(item=>item.name===name&&(item.worn||item.attuned)):!!(inv.magic?.[name as CompanionProtectionItem]?.worn||inv.magic?.[name as CompanionProtectionItem]?.attuned))throw Error('Remove and end attunement before transferring this magic item.');
+ }
  const source=toCompanion?player:inv,row=source.gear.find(g=>g.name===name);
  if(!row||row.quantity!==expectedQuantity||!Number.isSafeInteger(amount)||amount<1||amount>row.quantity)throw Error('Inventory changed or quantity invalid.');
  if(toCompanion){
   const next=discardInventoryItem(c,name,amount,expectedQuantity,'Transferred to '+ally.name);
   return save(next,ally,{...inv,...adjust(inv,name,amount)});
  }
- const reduced=adjust(inv,name,-amount),loadout={...inv.loadout};
+ const reduced=adjust(inv,name,-amount),loadout={...inv.loadout},magic={...inv.magic};
+ if(!quantity(reduced,name)&&companionProtectionItems.includes(name as CompanionProtectionItem))delete magic[name as CompanionProtectionItem];
  if(!quantity(reduced,name))for(const slot of Object.keys(loadout) as (keyof CompanionLoadout)[])if(ITEM_BY_ID[loadout[slot]??'']?.name===name)delete loadout[slot];
  const nextPlayer=adjust(player,name,amount);
  const legacySupply={Dagger:'daggers',Arrows:'arrows',Caltrops:'caltrops','Ball Bearings':'ballBearings'} as const;
  const key=legacySupply[name as keyof typeof legacySupply];
- return save({...c,inventoryLedger:nextPlayer,...(c.equipment&&key?{equipment:{...c.equipment,[key]:quantity(nextPlayer,name)}}:{})},ally,{...inv,...reduced,loadout});
+ return save({...c,inventoryLedger:nextPlayer,...(c.equipment&&key?{equipment:{...c.equipment,[key]:quantity(nextPlayer,name)}}:{})},ally,{...inv,...reduced,loadout,magic});
 }
 export function transferCompanionCoins(c:Campaign,allyId:string,copper:number,toCompanion:boolean):Campaign{
  const {ally,inv,player}=editable(c,allyId);
@@ -104,6 +114,22 @@ export function useCompanionHealingPotion(c:Campaign,allyId:string,name:HealingP
  const hp=Math.min(ally.maxHp,ally.currentHp+healingPotionAmount(name,rollDie));
  return save(c,{...ally,currentHp:hp},{...inv,...adjust(inv,name,-1)});
 }
+export function companionProtectionBonus(ally:PartyAlly|undefined):number{
+ if(!ally?.inventory)return 0;
+ return companionProtectionItems.filter(name=>quantity(ally.inventory!,name)>0&&ally.inventory!.magic?.[name]?.worn&&ally.inventory!.magic?.[name]?.attuned).length;
+}
+export function wearCompanionMagic(c:Campaign,allyId:string,name:CompanionProtectionItem,worn:boolean):Campaign{
+ const {ally,inv}=editable(c,allyId);
+ if(!companionProtectionItems.includes(name)||!quantity(inv,name))throw Error('Unsupported or unowned magic wearable.');
+ return save(c,ally,{...inv,magic:{...inv.magic,[name]:{worn,attuned:inv.magic?.[name]?.attuned??false}}});
+}
+export function attuneCompanionMagic(c:Campaign,allyId:string,name:CompanionProtectionItem,end:boolean,confirmedSafe:boolean):Campaign{
+ const {inv}=editable(c,allyId);
+ if(!confirmedSafe||!companionProtectionItems.includes(name)||!quantity(inv,name)||!!inv.magic?.[name]?.attuned===!end)throw Error('Confirm a safe short rest and a new attunement choice.');
+ const rested=restoreTravelingCompanions(completePlayerRest(c,'short',{confirmedSafe}),'short',true);
+ const next=editable(rested,allyId);
+ return save(rested,next.ally,{...next.inv,magic:{...next.inv.magic,[name]:{worn:next.inv.magic?.[name]?.worn??false,attuned:!end}}});
+}
 /** For legacy fixed kits keep the verified existing profile; explicit gear never falls back to a removed weapon. */
 export function companionWeapons(ally:PartyAlly|undefined,base:readonly TacticalWeapon[]):TacticalWeapon[]{
  if(!ally?.inventory||!hasCompanionInventory(ally))return ally?.classId?base.map(w=>npcProgressedWeapon(ally.classId!,ally.level??1,w)):[...base];
@@ -120,7 +146,7 @@ export function companionWeapons(ally:PartyAlly|undefined,base:readonly Tactical
 export function companionArmorClass(ally:PartyAlly|undefined,base:number):number{
  if(!ally?.inventory||!hasCompanionInventory(ally))return base+(ally?.classId==='rogue'?npcAbilityIncrease('rogue',ally.level??1,'dex'):0);
  const dex=NPC_CLASS_KITS[ally.classId!].dex+npcAbilityIncrease(ally.classId!,ally.level??1,'dex'),armor=ITEM_BY_ID[ally.inventory.loadout.armor??''];
- return (armor?armor.baseAC!+(armor.armorGroup==='Heavy'?0:Math.min(dex,armor.dexCap??99)):10+dex)+(ally.inventory.loadout.shield?2:0);
+ return (armor?armor.baseAC!+(armor.armorGroup==='Heavy'?0:Math.min(dex,armor.dexCap??99)):10+dex)+(ally.inventory.loadout.shield?2:0)+companionProtectionBonus(ally);
 }
 export function withCompanionAmmo(ally:PartyAlly,remaining:number|undefined):PartyAlly{
  if(!ally.inventory||!ally.inventory.loadout.ranged||remaining===undefined)return ally;

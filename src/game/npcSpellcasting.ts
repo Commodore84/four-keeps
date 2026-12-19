@@ -1,3 +1,5 @@
+import {companionProtectionBonus} from './companionInventory';
+import {npcAbilityIncrease} from './npcClassResources';
 import type {Campaign} from './campaign';
 import {damageCompanion,attackCompanion,companionAttackRollMode,companionCanSee} from './companionEncounter';
 import {distanceFeet} from './combatScenario';
@@ -85,7 +87,7 @@ export function castNpcVerifiedSpell(campaign:Campaign,id:string,spell:string,
    const npc=campaign.partyAllies?.find(a=>a.id===victimId);
    const player=victimId==='nighthawk'?statsWithTemporaryEffects(campaign):undefined;
    const modifier=player?savingThrowModifier(player,'con'):
-    npc?.classId?NPC_CLASS_KITS[npc.classId].con:
+    npc?.classId?NPC_CLASS_KITS[npc.classId].con+npcAbilityIncrease(npc.classId,npc.level??1,'con')+companionProtectionBonus(npc):
     typeof con==='number'?Math.floor((con-10)/2):0;
    const save=die(random,20)+modifier;
    const applied=save>=13+(innate?1:0)?Math.floor(baseDamage/2):baseDamage;

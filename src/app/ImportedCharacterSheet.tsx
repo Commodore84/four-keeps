@@ -1,3 +1,4 @@
+import {MagicDiscoveryPanel} from './MagicDiscoveryPanel';
 import {DetailRow,SheetSection,StatTile} from './CharacterSheetUI';
 import {luckPoints} from '../game/rogueFeats';
 import {isHealingPotion} from '../game/healingPotions';
@@ -424,6 +425,7 @@ export function ImportedCharacterSheet({campaign,saving,onChange,consumables,all
    <span>{formatFrontierPrice(walletCopper(campaign.inventoryLedger?.currency))}</span>
    <span>{carriedWeight(campaign).weight.toFixed(1)} / {carryingCapacity(campaign)??'—'} lb</span>
   </div>
+  <MagicDiscoveryPanel campaign={campaign} saving={saving} onChange={onChange}/>
   <InventoryEquipment campaign={campaign} saving={saving} onChange={onChange}/>
   {consumables}
  </section>
