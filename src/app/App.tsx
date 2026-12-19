@@ -3,6 +3,7 @@ import {establishOpeningOpportunities,openingOpportunityContext} from '../game/o
 import {attachDialogueSegments} from '../game/dialogueSegments';
 import {applyThreadActions,threadDmContext} from '../game/campaignThreads';
 import {applyQuestActions,questDmContext} from '../game/questEngine';
+import {awardVerifiedAdventureLoot} from '../game/adventureLoot';
 import {awardVerifiedSceneXp,awardVerifiedNarrativeXp,narrativeCheckActionId} from '../game/noncombatXp';
 import {WildernessTravelPanel} from './WildernessTravelPanel';
 import {rerollPendingCheckWithInspiration} from '../game/heroicInspiration';
@@ -1092,7 +1093,7 @@ export function App() {
         .map(entry => ({ role: entry.kind === 'player' ? 'user' : 'assistant', content: entry.text }));
       const response = await requestDm({ method:'POST', headers:{ 'Content-Type':'application/json','x-four-keeps-access':accessCode },
         body:JSON.stringify({ checkToken:pending.token, dice, luckyUsed:usingLucky, character:locked.character ?? prototypeNighthawk, gameState:{ questPayouts:locked.questPayouts??[],quests:questDmContext(locked),campaignThreads:threadDmContext(locked),magicWishlist:magicWishlistNames(locked.id),scene:adventureMemory(locked).scene,...campaignPlayerContext(locked),partyAllies:partyAdventureContext(locked).members,partyInteractions:partyInteractionBrief(locked), familiar:locked.familiar ?? null, elapsedMinutes:locked.elapsedMinutes ?? 0, concentration:locked.concentration??null, spellEffects:(locked.spellEffects??[]).slice(-12), recentEvents:locked.journal.filter(e=>e.kind==='system').slice(-8).map(e=>e.text) }, history, worldFacts:locked.worldFacts ?? [], world:locked.world ?? emptyWorld() }) });
-      const result: { narration?:string; narrationSegments?:unknown; newFacts?:string[]; worldUpdates?:unknown; combatStart?:{enemyName:string;templateId?:string;battlefield?:unknown}|null;checkResult?:{skill:string;tool?:string;npcId?:string;mode:'normal'|'advantage'|'disadvantage';luckyUsed?:boolean;dice:number[];kept:number;modifier:number;total:number;success:boolean;sceneXp?:unknown}; error?:string; sceneAction?:unknown;questActions?:unknown;threadActions?:unknown;narrativeXp?:unknown } = await response.json();
+      const result: { narration?:string; narrationSegments?:unknown; newFacts?:string[]; worldUpdates?:unknown; combatStart?:{enemyName:string;templateId?:string;battlefield?:unknown}|null;checkResult?:{skill:string;tool?:string;npcId?:string;mode:'normal'|'advantage'|'disadvantage';luckyUsed?:boolean;dice:number[];kept:number;modifier:number;total:number;success:boolean;sceneXp?:unknown}; error?:string; sceneAction?:unknown;questActions?:unknown;threadActions?:unknown;narrativeXp?:unknown;lootReward?:unknown } = await response.json();
       if (!response.ok || !result.narration || !result.checkResult) throw new Error(result.error || 'Check resolution failed');
       const r = result.checkResult;
       if((locked.pendingSceneCheck?.npcId??null)!==(r.npcId??null))
@@ -1113,8 +1114,9 @@ export function App() {
       const next=validCombat?proposeAdventureEncounter(verified,result.combatStart!.enemyName,
         'check-'+pending.token,undefined,result.combatStart!.battlefield,result.combatStart!.templateId)
         :r.success&&!result.combatStart?awardVerifiedSceneXp(locked,verified,pending.token,r.sceneXp):verified;
-      const settled=r.success&&!result.combatStart&&!result.sceneAction&&!(Array.isArray(result.questActions)&&result.questActions.length)
+      let settled=r.success&&!result.combatStart&&!result.sceneAction&&!(Array.isArray(result.questActions)&&result.questActions.length)
         ?awardVerifiedNarrativeXp(locked,next,checkActionId,result.narrativeXp,true):next;
+      if(r.success&&!result.combatStart&&!locked.pendingMerchantNegotiation)settled=awardVerifiedAdventureLoot(locked,settled,checkActionId,result.lootReward,true);
       await localCampaignStorage.save(settled);
       setCampaign(settled);
       setCampaigns(items => items.map(item => item.id === settled.id ? settled : item));
@@ -1601,7 +1603,7 @@ export function App() {
         catch(error){if(!aiSession||attempt>=1)throw error;continue;}
         if(response.ok||!aiSession||attempt>=1||![429,500,502,503,504].includes(response.status))break;
       }
-      const result: { timeAdvanceMinutes?:number; narration?: string; narrationSegments?:unknown;newFacts?: string[]; worldUpdates?: unknown; questActions?:unknown; threadActions?:unknown; narrativeXp?:unknown; checkRequest?: { skill:string; tool?:string; mode:'normal'|'advantage'|'disadvantage'; reason:string; token:string;sceneCheck?:unknown } | null; combatStart?:{enemyName:string;battlefield?:unknown;templateId?:string}|null; npcRecruitmentOffer?:{name:string;classId:string;willing:true}|null; magicSaleOffer?:{buyer:string;questId:string;itemName:string;quantity:number;proceedsCp:number}|null; merchantDiscount?:{itemId:string;percent:number}|null; clarificationRequest?:{question:string}|null; travelDestination?:string|null; mapActions?:unknown; sceneAction?:unknown; merchantVisit?:unknown; error?: string } = await response.json();
+      const result: { timeAdvanceMinutes?:number; narration?: string; narrationSegments?:unknown;newFacts?: string[]; worldUpdates?: unknown; questActions?:unknown; threadActions?:unknown; narrativeXp?:unknown;lootReward?:unknown; checkRequest?: { skill:string; tool?:string; mode:'normal'|'advantage'|'disadvantage'; reason:string; token:string;sceneCheck?:unknown } | null; combatStart?:{enemyName:string;battlefield?:unknown;templateId?:string}|null; npcRecruitmentOffer?:{name:string;classId:string;willing:true}|null; magicSaleOffer?:{buyer:string;questId:string;itemName:string;quantity:number;proceedsCp:number}|null; merchantDiscount?:{itemId:string;percent:number}|null; clarificationRequest?:{question:string}|null; travelDestination?:string|null; mapActions?:unknown; sceneAction?:unknown; merchantVisit?:unknown; error?: string } = await response.json();
       if (!response.ok || !result.narration) throw new Error(result.error || 'DM request failed');
       // Inventory is structured data for the opt-in storefront, never generated DM prose.
       const rawMerchantNarration=result.narration;
@@ -1702,6 +1704,8 @@ export function App() {
         !result.combatStart&&!result.travelDestination&&!result.sceneAction&&!result.merchantVisit&&!result.merchantDiscount&&
         !result.npcRecruitmentOffer&&!result.magicSaleOffer&&!(Array.isArray(result.questActions)&&result.questActions.length))
         mapped=awardVerifiedNarrativeXp(prepared,mapped,actionId,result.narrativeXp);
+      if(aiSession&&actionId&&!guarded.inventoryDump&&!result.checkRequest&&!result.clarificationRequest&&!result.combatStart&&!result.travelDestination&&!result.merchantVisit&&!result.merchantDiscount&&!result.npcRecruitmentOffer&&!result.magicSaleOffer)
+        mapped=awardVerifiedAdventureLoot(prepared,mapped,actionId,result.lootReward);
       await localCampaignStorage.save(mapped);
       setCampaign(mapped);
       setCampaigns((items) => items.map((item) => item.id === mapped.id ? mapped : item));
@@ -2206,9 +2210,10 @@ export function App() {
           characterIdentity:current.characterIdentity??null,
           location:current.location,currentHitPoints:current.character?.currentHitPoints,
           maxHitPoints:current.character?.maxHitPoints}})});
-      const result:{narration?:string;narrationSegments?:unknown;error?:string}=await response.json();
+      const result:{narration?:string;narrationSegments?:unknown;lootReward?:unknown;error?:string}=await response.json();
       if(!response.ok||!result.narration?.trim())throw Error(result.error??'DM follow-up unavailable.');
-      const next=attachDialogueSegments(commitPostCombatFollowUp(current,pending.id,result.narration),result.narrationSegments,result.narration,current.world,undefined);
+      const narrated=attachDialogueSegments(commitPostCombatFollowUp(current,pending.id,result.narration),result.narrationSegments,result.narration,current.world,undefined);
+      const next=awardVerifiedAdventureLoot(current,narrated,pending.id,result.lootReward);
       await localCampaignStorage.save(next);
       setCampaign(latest=>latest?.id===next.id?next:latest);
       setCampaigns(items=>items.map(item=>item.id===next.id?next:item));
