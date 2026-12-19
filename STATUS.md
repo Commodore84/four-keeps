@@ -50,3 +50,5 @@
 
 - WIP candidate pushed to `dev/run2-complete`: `4fc41b97eef3e84bfd35fae8cb71433a615e8ca9` (tree `e5b39d79294a21545ee1ab4453090ce829af13e2`). Centralized deterministic scene and narrative amounts in `noncombatXpPolicy.ts`, documented progression through level 11, preserved existing quest/combat amounts and saves, and suppressed mapped rewards when promised quest objectives progress or any XP already settles in the same action. Added targeted policy and overlap tests. Not yet verified; prior increment evidence remains recorded above.
 - Next: verify exact pushed tree with focused Vitest and TypeScript; address confirmed failures only (maximum two corrections), then increment 3. No deployment or changes to full release gates.
+
+- Increment 2 verified: exact remote tree matched local staged tree, then 25/25 targeted Vitest tests passed across scene XP (4), narrative XP (9), policy (2), quest engine (5), encounter rewards (5); `npx tsc -b` and `git diff --check` passed. No corrective cycles. Next: increment 3 integrated Rogue campaign acceptance and targeted browser availability check.
