@@ -90,7 +90,8 @@ export function startTacticalEncounter(campaign:Campaign,start:Square,random=rol
  const battle=next.companionEncounter!,participants={...battle.participants};
  const species=campaign.characterIdentity?.speciesId;
  const darkvision=['elf','tiefling','dwarf','orc','gnome'].includes(species??'')?species==='dwarf'?120:60:undefined;
- participants.nighthawk={...participants.nighthawk,faction:'allies',initiative:entry.total,darkvision};
+ participants.nighthawk={...participants.nighthawk,faction:'allies',initiative:entry.total,darkvision,
+  armorClass:nighthawkEquippedDefense(next)?.armorClass??participants.nighthawk.armorClass};
  for(const actor of scenario.actors){
  const monster=getMonster(actor.profile);
  participants[actor.id]={...participants[actor.id],

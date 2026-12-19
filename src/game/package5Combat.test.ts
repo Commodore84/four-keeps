@@ -71,7 +71,7 @@ describe('Package 5 representative combat acceptance',()=>{
     c=reload(c);
     if(enemyAlive().length)c=tacticalEndTurn(c,roll);
    }else if(id==='ally-fighter'||id==='ally-rogue'){
-    if(id==='ally-fighter'&&!fighterAttacks)c=executeDmTactics(c,[{kind:'class-action',actor:id,name:'Action Surge'}],roll);
+    if(id==='ally-fighter'&&!fighterAttacks)c=executeDmTactics(c,[{kind:'class-action',actor:id,name:'Second Wind'}],roll);
     c=executeDmTactics(c,[{kind:'attack',actor:id,target:enemyAlive()[0],weaponName:id==='ally-fighter'?'Longbow':'Shortbow'}],roll);
     if(id==='ally-fighter')fighterAttacks++;else thiefAttacks++;
     if(enemyAlive().length)c=executeDmTactics(c,[{kind:'end',actor:id}],roll);
@@ -92,7 +92,7 @@ describe('Package 5 representative combat acceptance',()=>{
   expect(awardVerifiedAdventureLoot(ended,rewarded,id,loot)).toBe(rewarded);
   if(level>1){
    expect(rewarded.partyAllies?.map(a=>[a.level,a.xp])).toEqual([[level,rewarded.xp],[level,rewarded.xp]]);
-   expect(rewarded.partyAllies?.find(a=>a.id==='ally-fighter')?.resourceUsed?.['Action Surge']).toBe(1);
+   expect(rewarded.partyAllies?.find(a=>a.id==='ally-fighter')?.resourceUsed?.['Second Wind']).toBe(1);
   }
   const recovered=reload(rest(rewarded));
   expect(recovered.character?.currentHitPoints).toBe(recovered.character?.maxHitPoints);
@@ -100,7 +100,7 @@ describe('Package 5 representative combat acceptance',()=>{
   expect(recovered.xp).toBe(rewarded.xp);
   if(level>1){
    expect(recovered.character?.spellSlots?.usedLevel1).toBe(0);
-   expect(recovered.partyAllies?.find(a=>a.id==='ally-fighter')?.resourceUsed?.['Action Surge']??0).toBe(0);
+   expect(recovered.partyAllies?.find(a=>a.id==='ally-fighter')?.resourceUsed?.['Second Wind']??0).toBe(0);
   }
   if(level===11)expect(magicProtectionBonus(recovered)).toBe(1);
  });
